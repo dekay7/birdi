@@ -1,0 +1,116 @@
+# Roadmap: Birdi
+
+## Overview
+
+Birdi goes from an empty repository to the author's daily-driver alarm in six phases that follow the blueprint's build order. Phase 1 builds the reliable core: the Linux-testable BirdiCore scheduling logic, the XcodeGen project and CI, local SwiftData models, the rolling 14-day AlarmKit scheduler, Alarms Home, the Alarm Editor, Skip Next, I'm Up and Wake-Up Check. Phase 2 adds the signature wake-up experience in Bedside Mode: the screen sunrise, pre-alarm soundscapes and the final sound library. Phase 3 adds Heavy Sleeper challenges enforced by a 30-minute backup alarm chain. Phase 4 adds the Morning Briefing, the Apple Watch haptic companion and `.birdi` portability. Phase 5 spends the paid-account entitlements on iCloud sync, HomeKit lights and WeatherKit. Phase 6 polishes copy, mascot art and transitions, and closes the project with the 2-week daily-driver trial that defines v1 success.
+
+Apple Developer enrollment was purchased on 2026-12-17 and is still processing. Phase 1 is therefore ordered so Linux and simulator work comes first, and signing, bundle ID registration, the App Store Connect API key, the TestFlight workflow and the on-device AlarmKit spike come last, gated on enrollment being active.
+
+Granularity is not set in config; the 6-phase structure follows the blueprint as directed by the user.
+
+## Phases
+
+**Phase Numbering:**
+- Integer phases (1, 2, 3): Planned milestone work
+- Decimal phases (2.1, 2.2): Urgent insertions (marked with INSERTED)
+
+Decimal phases appear between their surrounding integers in numeric order.
+
+- [ ] **Phase 1: Core Alarm Engine & Local Data** - Linux-tested scheduling core, XcodeGen project and CI, local models, rolling AlarmKit scheduler, Alarms Home and Editor, Skip Next, I'm Up, Wake-Up Check, then TestFlight and the device spike once enrollment is active
+- [ ] **Phase 2: Sunrise Engine & Audio** - Bedside Mode, Kelvin sunrise ramp, pre-alarm soundscapes, foreground Active Alarm view and the final 6 loops + 4 tones
+- [ ] **Phase 3: Heavy Sleeper Challenges** - Shake, Tap, Mantra and Photo Hunt challenges, 30-minute backup chain, escape hatch and permission fallbacks
+- [ ] **Phase 4: Briefing, Watch & Portability** - Morning Briefing with wake streak and calendar, Apple Watch haptic taps, `.birdi` export/import and reset flows
+- [ ] **Phase 5: Paid Entitlements & Ecosystem** - App Groups, CloudKit sync, real HomeKit sunrise lights and WeatherKit weather
+- [ ] **Phase 6: UX Curation & Polish** - Final icon, mascot art, copy audit, typography and transitions, plus the 2-week daily-driver trial
+
+## Phase Details
+
+### Phase 1: Core Alarm Engine & Local Data
+**Goal**: The user can set one-time and repeating alarms that ring at the correct wall-clock time, skip a single day, wake up early, and optionally confirm they are awake, all backed by a Linux-tested scheduling core and a CI pipeline that ships signed builds to TestFlight.
+**Depends on**: Nothing (first phase)
+**Requirements**: FND-01, FND-02, FND-03, FND-04, FND-05, FND-06, FND-07, DATA-01, DATA-02, DATA-03, DATA-04, DATA-05, DATA-06, SCHED-01, SCHED-02, SCHED-03, SCHED-04, SCHED-05, SCHED-06, SCHED-07, ACT-01, ACT-02, ACT-03, CHK-01, CHK-02, HOME-01, HOME-02, HOME-03, EDIT-01, EDIT-02, WGT-01, SET-01
+**Success Criteria** (what must be TRUE):
+  1. User can create, edit, enable or disable, and delete one-time and repeating alarms from Alarms Home; the Next Alarm card shows the next ring time and sunrise start time; an empty list shows the mascot placeholder; and denying alarm permission shows a banner explaining that alarms cannot ring until enabled in iOS Settings
+  2. User can tap Skip Next to skip exactly one day of a repeating alarm (a one-time alarm is disabled instead), tap I'm Up inside the sunrise window to cancel that day's ring, and with Wake-Up Check on gets an "Are you up?" notification where tapping "I'm up" stops the follow-up alarm and ignoring it lets the alarm ring 30 seconds later
+  3. `swift test` on Linux passes for BirdiCore covering DST spring-forward and fall-back, the 14-day rolling window, skip and Wake-Up Check timing, and GitHub Actions on every push generates the project, builds all targets for the simulator, runs tests, and fails when `sounds.json` lists an NC/ND license, a missing file or an unlisted sound
+  4. (Needs active enrollment) A signed TestFlight build produced by the CI deploy workflow installs on the user's iPhone, and an alarm set in it rings at the chosen time with the chosen bundled tone while the app is closed and the phone is locked, showing the BirdiWidgets Lock Screen alert
+  5. (Needs active enrollment) After a time zone change, and after several days without opening the app, alarms still ring at the correct local time, and the device spike has recorded AlarmKit's custom tone format, length and location limits and the foreground banner behavior
+**Plans**: TBD
+**Sequencing (enrollment gate)**: Build in this order. (A) Linux first, no Apple account needed: BirdiCore with `swift test`, `project.yml`, sound manifest and license check, simulator build and test CI. (B) Simulator-verifiable app work: BirdiShared models and protocols, `BirdiAlarmMetadata`, AlarmScheduler, Alarms Home, Alarm Editor, Settings toggle, Skip Next, I'm Up, Wake-Up Check, BirdiWidgets. (C) Last, only once Apple Developer enrollment is active: bundle ID registration, App Store Connect app record and API key, signing, TestFlight deploy workflow, and the on-device AlarmKit spike (FND-05, FND-06, FND-07; success criteria 4 and 5). Phase 1 cannot close until (C) is done.
+**UI hint**: yes
+
+### Phase 2: Sunrise Engine & Audio
+**Goal**: The user can start Bedside Mode at night and wake to a screen sunrise and a gentle nature soundscape that finish exactly as the alarm rings, with the final sound library in place.
+**Depends on**: Phase 1 (scheduler, models, and the device spike's AlarmKit tone limits)
+**Requirements**: BED-01, BED-02, BED-03, BED-04, SUN-01, SUN-02, SUN-03, AUD-01, AUD-02, AUD-03, ACT-04, SND-01, SET-02, SET-03
+**Success Criteria** (what must be TRUE):
+  1. User can start Bedside Mode from the Next Alarm card and see a pure black screen with an ultra-dim red-shifted clock that drifts a few pixels each minute, tap to peek, swipe up to exit, and sees brightness and auto-lock restored on exit, with a warning on entry when unplugged and an automatic exit with "Bedside Mode paused to save battery. Your alarm is still set." below 15% battery
+  2. In Bedside Mode during the sunrise window (10, 15, 20 or 30 minutes) the screen ramps from 1800K to 5500K and from 0% to 100% brightness with an I'm Up button, the chosen pre-alarm loop fades in up to the alarm's max volume through the speaker, a phone call pauses it and it resumes if the call ends before the alarm time, and outside Bedside Mode nothing plays or ramps while the Alarm Editor says so plainly
+  3. When an alarm fires while Birdi is open, the user sees a full-screen Active Alarm view with Slide to Wake, and dismissing it restores the pre-Bedside brightness
+  4. The 6 pre-alarm loops and 4 alarm tones are real CC0 or CC BY recordings, the CI license check passes with them, Settings, About, Acknowledgements credits each one, and Settings explains the Guided Access tip and keeping the phone uncovered
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 3: Heavy Sleeper Challenges
+**Goal**: A user who sets Heavy Sleeper on an alarm cannot silence it without proving they are awake, and the alarm keeps coming back for up to 30 minutes even if they force-quit or tap Stop on the Lock Screen.
+**Depends on**: Phase 2 (Active Alarm view and Bedside Mode)
+**Requirements**: HS-01, HS-02, HS-03, HS-04, HS-05, HS-06, HS-07, HS-08, HS-09, HS-10, HS-11, HS-12
+**Success Criteria** (what must be TRUE):
+  1. User can turn on Heavy Sleeper for an alarm, pick Shake, Tap, Mantra or Photo Hunt, and when the alarm rings the challenge view shows a progress counter and the alarm only dismisses after the challenge is completed (50 shakes or taps by default, the spoken mantra phrase, or a photo of one of the target objects)
+  2. If the user force-quits Birdi or taps Stop on the Lock Screen, backup alarms keep ringing about every 60 seconds until the challenge is completed, and at 30 minutes they stop and the user sees "Birdi stopped ringing after 30 minutes. Your next alarm is still set."
+  3. User can hold "Can't complete challenge?" for 5 seconds to fall back to the Tap challenge
+  4. If camera, microphone or speech access is denied or revoked, the challenge switches to Tap with a plain-English message (shown in-app on next open if notifications are denied), and with the Privacy Photo Picker on, Photo Hunt works from a recent photo without any Photo Library permission
+  5. An unanswered Wake-Up Check alarm rings with the Heavy Sleeper challenge when Heavy Sleeper is on
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 4: Briefing, Watch & Portability
+**Goal**: After waking the user sees a Morning Briefing with their streak and day, an Apple Watch gives a silent wrist tap before the alarm, and alarms can be moved between installs with a `.birdi` file.
+**Depends on**: Phase 3 (wake streak needs challenge and backup-chain results in WakeRecord)
+**Requirements**: BRF-01, BRF-02, BRF-03, BRF-04, BRF-05, WCH-01, WCH-02, WCH-03, WCH-04, PRT-01, PRT-02, PRT-03, PRT-04, PRT-05, SET-04, SET-05
+**Success Criteria** (what must be TRUE):
+  1. After dismissing an alarm in the app the user sees a Morning Briefing with the mascot, a greeting, the wake streak and today's calendar events; if the alarm was dismissed from the Lock Screen the briefing appears once on the next open within 3 hours; and if calendar access is denied the calendar section is simply absent
+  2. The wake streak counts consecutive scheduled days where the user woke without exhausting the backup chain or failing a Wake-Up Check, and days with no alarm or a skipped alarm neither add to it nor reset it
+  3. User wearing an Apple Watch from TestFlight feels silent wrist taps 5 minutes before the alarm, none when the Watch is charging, and can turn Watch Haptics off in Settings
+  4. User can export alarms to a `.birdi` file, import one with an alarm-count preview and a Merge or Replace choice, and see the imported alarms scheduled right away
+  5. User can run Reset App Settings (alarms kept) and Full Factory Reset (all alarms cancelled and history wiped), and see each permission's current state with a link to iOS Settings
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 5: Paid Entitlements & Ecosystem
+**Goal**: The user's alarms follow them across devices, a smart-home sunrise mirrors the screen sunrise when they are home, and the Morning Briefing shows the weather.
+**Depends on**: Phase 4 (`.birdi` import, Briefing and SunriseEngine protocols to swap into) and an active paid Apple Developer account
+**Requirements**: SYNC-01, SYNC-02, SYNC-03, HKT-01, HKT-02, HKT-03, HKT-04, HKT-05, WX-01, WX-02
+**Success Criteria** (what must be TRUE):
+  1. After the App Groups and iCloud entitlements are turned on, all existing alarms are still there, and an alarm created on one signed-in device appears on another while each device still schedules and rings its own alarms
+  2. User can pick HomeKit lights for an alarm and, when they are home, the lights follow the sunrise curve; the alarm still runs screen sunrise only, with a plain-English message, when HomeKit is denied, lights are unreachable, location is off or the user is away
+  3. If the user changes a bulb by hand during the sunrise, Birdi stops overriding it for that session
+  4. Importing a `.birdi` file on a new device prompts the user to map their lights, and the Morning Briefing shows today's weather, with a manual city or ZIP option or no weather section if location is denied
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 6: UX Curation & Polish
+**Goal**: Birdi looks and reads as finished after real daily use, and the 2-week daily-driver trial proves v1 works.
+**Depends on**: Phase 5
+**Requirements**: POL-01, POL-02, POL-03, POL-04, VAL-01
+**Success Criteria** (what must be TRUE):
+  1. The final App Icon carries the Birdi mascot, the final mascot art appears in the Empty Alarms state and the Morning Briefing header, and it appears nowhere else in the app
+  2. A copy audit finds every notification, alert and tip is short, plain English and free of em dashes
+  3. Typography and transitions reflect the notes the user kept during daily use, and the user confirms the app feels finished
+  4. The user has used Birdi as their only alarm for 14 straight days with zero missed or wrong-time alarms
+**Plans**: TBD
+**UI hint**: yes
+
+## Progress
+
+**Execution Order:**
+Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
+
+| Phase | Plans Complete | Status | Completed |
+|-------|----------------|--------|-----------|
+| 1. Core Alarm Engine & Local Data | 0/TBD | Not started | - |
+| 2. Sunrise Engine & Audio | 0/TBD | Not started | - |
+| 3. Heavy Sleeper Challenges | 0/TBD | Not started | - |
+| 4. Briefing, Watch & Portability | 0/TBD | Not started | - |
+| 5. Paid Entitlements & Ecosystem | 0/TBD | Not started | - |
+| 6. UX Curation & Polish | 0/TBD | Not started | - |

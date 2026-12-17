@@ -1,0 +1,13 @@
+{
+  "source_path": "/home/darsh/Documents/birdi/docs/BIRDI_BLUEPRINT.md",
+  "type": "SPEC",
+  "confidence": "medium",
+  "manifest_override": false,
+  "title": "Birdi: Finalized Engineering & Product Blueprint (v1.2)",
+  "summary": "Engineering and product blueprint for the Birdi iOS alarm app: toolchain, module architecture, data models, scheduling, permissions, and phased roadmap.",
+  "scope": ["Birdi iOS app", "AlarmKit", "BirdiCore", "BirdiShared", "BirdiWatch", "BirdiWidgets", "SwiftData schema", "XcodeGen project.yml", "GitHub Actions CI", "TestFlight deployment", "Sunrise Engine", "Heavy Sleeper challenges", "Sound Library", ".birdi config export/import", "LightControlService", "WeatherProvider"],
+  "cross_refs": [],
+  "locked": false,
+  "precedence": null,
+  "notes": "Mixed signals. Contains technical SPEC content (data models, service layer, module table, scheduling model, edge-case checklist) plus product-vision and principles sections and a phased roadmap. No ADR Status field or numbered ADR filename, and no user stories or acceptance-criteria sections, so PRD and ADR were ruled out. Classified as SPEC by dominant technical-contract content. Not locked. Cross-references were not checked beyond the first 50 lines and the section headers."
+}
