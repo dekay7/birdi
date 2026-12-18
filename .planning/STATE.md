@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 01
 current_phase_name: Core Alarm Engine & Local Data
 status: executing
-stopped_at: Completed 01-14-PLAN.md
-last_updated: "2026-12-18T19:06:08.447Z"
+stopped_at: Completed 01-17-PLAN.md
+last_updated: "2026-12-18T21:22:58.676Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 01 execution started
-state_head: b72bc350a830f7504cd0cf1b0b0435de4425dc9c
+state_head: 6e302bc7816d619c181ef2961f9ede0c22ff25de
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 17
-  completed_plans: 15
+  completed_plans: 16
   percent: 0
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-17)
 ## Current Position
 
 Phase: 01 (Core Alarm Engine & Local Data) — EXECUTING
-Plan: 15 of 17
+Plan: 16 of 17
 Status: Ready to execute
 Last activity: 2026-12-18 — Phase 01 execution started
 
@@ -71,6 +71,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 01 P15 | 21 min | 2 tasks | 13 files |
 | Phase 01 P13 | 20 min | 3 tasks | 10 files |
 | Phase 01 P14 | 20 min | 3 tasks | 12 files |
+| Phase 01 P17 | 31 min | 3 tasks | 13 files |
 
 ## Accumulated Context
 
@@ -118,6 +119,8 @@ Recent decisions affecting current work:
 - [Phase 01]: 01-14: a failed Wake-Up Check notification add cancels the paired check alarm directly and does not resync at once; afterResync runs inside the pass, so waiting on resyncAll would deadlock and a fire-and-forget resync would loop. The next pass retries the pair
 - [Phase 01]: 01-14: every lifecycle resync and confirm read the notification permission first, because a background refresh or an I'm up tap can start a fresh process where includeWakeUpChecks is false and a pass would cancel every check alarm
 - [Phase 01]: 01-14: AppDelegate owns the services graph and lifecycle and registers the notification delegate before the first scene; the delegate reads a Sendable payload and never takes an AlarmKit ID from it
+- [Phase 01]: Notification delegate methods are the completion-handler forms and call UIKit's completion from a main-actor Task, once on every path (supersedes the 01-14 async decision); guard 8 in check_guards.sh rejects the async form
+- [Phase 01]: Time zone notice lists only alarms whose next ring moves to a different calendar day (user decision); the last seen zone is stored first so repeated checks are idempotent, and the notification post is its own task that no resync awaits
 
 ### Pending Todos
 
@@ -139,6 +142,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-12-18T19:06:08.369Z
-Stopped at: Completed 01-14-PLAN.md
+Last session: 2026-12-18T21:22:58.596Z
+Stopped at: Completed 01-17-PLAN.md
 Resume file: None
