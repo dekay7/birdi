@@ -15,17 +15,25 @@ enum ResyncIssue: Equatable {
     case engine(String)
 }
 
-/// Turns the stored alarms into AlarmKit alarms (SCHED-02, SCHED-03, SCHED-06).
+/// Turns the stored alarms into AlarmKit alarms (SCHED-02, SCHED-03, SCHED-06, SCHED-07, SET-01).
 ///
 /// The rules live in BirdiCore: `desiredOccurrences` says what should be scheduled, `reconcile` says what
 /// AlarmKit still holds, and `resyncPlan` diffs the two. This class only applies the diff and records
 /// every change in the per-device store.
+///
+/// Everything runs on the main actor, and `resyncAll` is single-flight: a call made while a pass is
+/// running does not start a second pass beside it. It asks for one more pass after the running one, and
+/// any number of such calls share that one follow-up, so the schedule always ends up matching the data as
+/// it stands when the last caller returns.
 @MainActor
 @Observable
 final class AlarmScheduler {
+    /// The system's answer, for the denied banner on Home (SCHED-07).
     private(set) var authorization: EngineAuthorization
     private(set) var lastIssue: ResyncIssue?
     private(set) var lastResync: Date?
+    /// How many passes have run. Tests use it to prove that calls coalesce.
+    private(set) var passCount = 0
 
     /// Plan 01-14 turns this on once Wake-Up Check scheduling exists.
     @ObservationIgnored var includeWakeUpChecks = false
@@ -35,6 +43,8 @@ final class AlarmScheduler {
     @ObservationIgnored var orphanExclusions: () -> Set<UUID> = { [] }
     /// Plan 01-11 records dismissals and disables rung one-time alarms from the reconcile result.
     @ObservationIgnored var eventHandler: ((ReconcileResult) async -> Void)?
+    /// How long `startObserving` waits after an AlarmKit change before resyncing.
+    @ObservationIgnored var liveAlarmDebounce: Duration = .seconds(1)
 
     @ObservationIgnored private let modelContext: ModelContext
     @ObservationIgnored private let engine: any AlarmEngine
@@ -44,6 +54,11 @@ final class AlarmScheduler {
     @ObservationIgnored private let policy: WindowPolicy
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let calendar: () -> Calendar
+
+    @ObservationIgnored private var runningPass: Task<Void, Never>?
+    @ObservationIgnored private var needsAnotherPass = false
+    @ObservationIgnored private var authorizationRequest: Task<EngineAuthorization, Never>?
+    @ObservationIgnored private var observers: [Task<Void, Never>] = []
 
     init(
         modelContext: ModelContext,
@@ -71,21 +86,132 @@ final class AlarmScheduler {
         store.load()
     }
 
-    /// Brings AlarmKit in line with the stored alarms.
-    func resyncAll(reason: ResyncReason) async {
-        await performPass(reason: reason)
+    // MARK: Authorization (SCHED-07)
+
+    /// Asks the system for permission the first time it is needed, which is the first alarm save.
+    ///
+    /// Several callers racing before the first answer share one request: the first creates it and the rest
+    /// await the same result. Once the system has answered, this just reports the answer.
+    @discardableResult
+    func requestAuthorizationIfNeeded() async -> EngineAuthorization {
+        if let pending = authorizationRequest {
+            return await pending.value
+        }
+        guard engine.authorization == .notDetermined else {
+            authorization = engine.authorization
+            return authorization
+        }
+        let engine = self.engine
+        let request = Task { @MainActor in await engine.requestAuthorization() }
+        authorizationRequest = request
+        let answer = await request.value
+        authorization = answer
+        authorizationRequest = nil
+        return answer
     }
 
-    // MARK: One pass
+    // MARK: Ring toggle (SET-01)
+
+    /// Changes "Ring Alarms on This Device" and resyncs. Setting the value it already has does nothing.
+    func setRingAlarmsOnThisDevice(_ value: Bool) async {
+        guard settings.ringAlarmsOnThisDevice != value else { return }
+        settings.ringAlarmsOnThisDevice = value
+        await resyncAll(reason: .settingsChange)
+    }
+
+    // MARK: Observing the system
+
+    /// Follows AlarmKit: a newly granted permission resyncs at once, and a change in the live alarms resyncs
+    /// after a short quiet period (a stopped alarm, or this class's own scheduling settling).
+    func startObserving() {
+        guard observers.isEmpty else { return }
+
+        let authorizationStream = engine.authorizationChanges()
+        observers.append(
+            Task { [weak self] in
+                for await state in authorizationStream {
+                    guard let self else { return }
+                    let wasAuthorized = self.authorization == .authorized
+                    self.authorization = state
+                    if state == .authorized, !wasAuthorized {
+                        await self.resyncAll(reason: .authorizationChange)
+                    }
+                }
+            }
+        )
+
+        let liveStream = engine.liveAlarmChanges()
+        observers.append(
+            Task { [weak self] in
+                var pending: Task<Void, Never>?
+                for await _ in liveStream {
+                    pending?.cancel()
+                    guard let delay = self?.liveAlarmDebounce else { return }
+                    pending = Task { [weak self] in
+                        try? await Task.sleep(for: delay)
+                        guard !Task.isCancelled, let self else { return }
+                        await self.resyncAll(reason: .alarmEvent)
+                    }
+                }
+                pending?.cancel()
+            }
+        )
+    }
+
+    func stopObserving() {
+        for task in observers { task.cancel() }
+        observers.removeAll()
+    }
+
+    // MARK: Resync
+
+    /// Brings AlarmKit in line with the stored alarms.
+    ///
+    /// A call during a running pass marks that one more pass is needed and waits for it. The loop below
+    /// clears the mark as each pass begins, so every request made before a pass starts is covered by that
+    /// pass, and every request made during it gets exactly one follow-up.
+    func resyncAll(reason: ResyncReason) async {
+        if let running = runningPass {
+            needsAnotherPass = true
+            await running.value
+            return
+        }
+        let task = Task { @MainActor [self] in
+            repeat {
+                needsAnotherPass = false
+                await performPass(reason: reason)
+            } while needsAnotherPass
+            runningPass = nil
+        }
+        runningPass = task
+        await task.value
+    }
 
     private func performPass(reason: ResyncReason) async {
+        passCount += 1
         authorization = engine.authorization
+
+        // SET-01: with ringing off, this device's alarms are cancelled and none are scheduled. Only
+        // AlarmKit and the per-device store change; the alarms themselves are never touched.
+        if !settings.ringAlarmsOnThisDevice {
+            await cancelAllForRingOff()
+            lastResync = now()
+            return
+        }
+
+        // SCHED-07: without permission nothing is scheduled and nothing is shown as an error. The banner
+        // on Home reads `authorization`.
+        guard authorization == .authorized else {
+            lastResync = now()
+            return
+        }
+
         lastIssue = nil
         let passNow = now()
         let passCalendar = calendar()
 
-        let alarms = fetchAlarms()
-        let specs = alarms.map(\.spec)
+        var alarms = fetchAlarms()
+        var specs = alarms.map(\.spec)
         let live = await engine.liveAlarms()
         let result = reconcile(
             scheduled: store.load(),
@@ -95,6 +221,14 @@ final class AlarmScheduler {
             recordedPrimaries: [],
             resolvedWakeUpChecks: []
         )
+
+        // The handler records dismissals and switches off one-time alarms that rang, so read the alarms
+        // again before deciding what should be scheduled.
+        if let eventHandler {
+            await eventHandler(result)
+            alarms = fetchAlarms()
+            specs = alarms.map(\.spec)
+        }
 
         let desired = desiredOccurrences(
             specs: specs,
@@ -106,13 +240,30 @@ final class AlarmScheduler {
         )
         let plan = resyncPlan(desired: desired, scheduled: result.future)
 
-        // What the store should hold: everything still live, minus what gets cancelled below.
+        // What the store should hold: everything still live, minus what gets cancelled below. Protected
+        // entries (alerting or already due) are never part of the plan, so they are never cancelled.
         var entries = result.protected + result.future
+        var cancelled = Set<UUID>()
 
         for entry in plan.toCancel {
             await engine.cancel(id: entry.alarmKitID)
+            cancelled.insert(entry.alarmKitID)
             entries.removeAll { $0.alarmKitID == entry.alarmKitID }
             store.save(entries)
+        }
+
+        // The store is the source of truth for what Birdi owns, so a live alarm it does not list is an
+        // orphan (a lost or corrupt store, a crash between schedule and save). Cancelling orphans before
+        // scheduling also frees their slots under AlarmKit's limit.
+        let tracked = Set(entries.map(\.alarmKitID))
+        let excluded = orphanExclusions()
+        for liveAlarm in live
+        where liveAlarm.state != .alerting
+            && !tracked.contains(liveAlarm.id)
+            && !excluded.contains(liveAlarm.id)
+            && !cancelled.contains(liveAlarm.id)
+        {
+            await engine.cancel(id: liveAlarm.id)
         }
 
         let alarmsByID = Dictionary(alarms.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -128,6 +279,13 @@ final class AlarmScheduler {
                 try await engine.schedule(id: id, request: request)
                 entries.append(ScheduledOccurrence(alarmKitID: id, occurrence: occurrence))
                 store.save(entries)
+            } catch AlarmEngineError.maximumLimitReached {
+                // Keep what is already scheduled (the nearest first) and stop adding more.
+                lastIssue = .limitReached(scheduled: entries.count)
+                break
+            } catch AlarmEngineError.notAuthorized {
+                authorization = .denied
+                break
             } catch {
                 lastIssue = .engine(String(describing: error))
             }
@@ -136,6 +294,30 @@ final class AlarmScheduler {
         store.save(entries)
         authorization = engine.authorization
         lastResync = now()
+    }
+
+    /// Ring Alarms on This Device is off: cancel everything this device holds except an alert that is
+    /// ringing right now, and drop it from the store.
+    private func cancelAllForRingOff() async {
+        let live = await engine.liveAlarms()
+        let alerting = Set(live.filter { $0.state == .alerting }.map(\.id))
+        let excluded = orphanExclusions()
+        let stored = store.load()
+        let storedIDs = Set(stored.map(\.alarmKitID))
+
+        var remaining = stored.filter { alerting.contains($0.alarmKitID) }
+        for entry in stored where !alerting.contains(entry.alarmKitID) {
+            await engine.cancel(id: entry.alarmKitID)
+        }
+        for liveAlarm in live
+        where liveAlarm.state != .alerting
+            && !storedIDs.contains(liveAlarm.id)
+            && !excluded.contains(liveAlarm.id)
+        {
+            await engine.cancel(id: liveAlarm.id)
+        }
+        remaining.sort { $0.occurrence.fireDate < $1.occurrence.fireDate }
+        store.save(remaining)
     }
 
     // MARK: Helpers
