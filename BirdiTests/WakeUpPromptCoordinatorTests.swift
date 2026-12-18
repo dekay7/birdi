@@ -21,6 +21,8 @@ final class WakeUpPromptCoordinatorTests: XCTestCase {
         let clock: TestClock
         let calendar: Calendar
         let prompts: WakeUpPromptCoordinator
+        /// What `prompts` waits on. Nothing wakes until the test releases it.
+        let gate: SleepGate
 
         /// A time on Tuesday 2026-12-22 in New York.
         func tuesday(_ hour: Int, _ minute: Int = 0, _ second: Int = 0) -> Date {
@@ -96,15 +98,37 @@ final class WakeUpPromptCoordinatorTests: XCTestCase {
             calendar: { calendar }
         )
         await services.wakeUpChecks.refreshAuthorization()
-        let prompts = WakeUpPromptCoordinator(services: services, locale: Self.locale)
+        let gate = SleepGate()
+        let prompts = WakeUpPromptCoordinator(
+            services: services,
+            locale: Self.locale,
+            sleep: { seconds in await gate.sleep(seconds) }
+        )
         return Rig(
             services: services,
             engine: engine,
             notifier: notifier,
             clock: clock,
             calendar: calendar,
-            prompts: prompts
+            prompts: prompts,
+            gate: gate
         )
+    }
+
+    /// Waits, in short real sleeps, until `condition` holds or about two seconds have passed.
+    private func settle(_ condition: @MainActor () -> Bool) async {
+        var waited = 0
+        while !condition(), waited < 400 {
+            try? await Task.sleep(for: .milliseconds(5))
+            waited += 1
+        }
+    }
+
+    /// Two alarms at 07:00 with the check on, sorted the way the rule sorts equal follow-up times.
+    private func addTwoAlarms(_ rig: Rig) async -> [WakeAlarm] {
+        let first = await rig.addAlarm(label: "First")
+        let second = await rig.addAlarm(label: "Second")
+        return [first, second].sorted { $0.id.uuidString < $1.id.uuidString }
     }
 
     // MARK: Tracer (CHK-02)
@@ -293,5 +317,356 @@ final class WakeUpPromptCoordinatorTests: XCTestCase {
         await rig.services.wakeUpChecks.confirm(rig.payload(alarm, ring: ring))
 
         XCTAssertNil(wired.current, "the pass closed the prompt, whoever caused it")
+    }
+
+    // MARK: The notification tap re-evaluates the same rule (CHK-02)
+
+    func testATapWhileACheckIsActiveShowsThePromptAndConfirmsNothing() async throws {
+        let rig = await makeRig()
+        let alarm = await rig.addAlarm()
+        let ring = rig.tuesday(7)
+        let check = try XCTUnwrap(rig.checkEntry(alarm, ring: ring))
+        rig.clock.now = rig.tuesday(7, 5, 30)
+        XCTAssertNil(rig.prompts.current, "Birdi is already open and no scene change happened")
+
+        rig.prompts.notificationTapped(rig.payload(alarm, ring: ring))
+
+        XCTAssertEqual(rig.prompts.current?.check.alarmID, alarm.id)
+        XCTAssertEqual(rig.cancelCount(check.alarmKitID), 0, "a tap confirms nothing")
+        XCTAssertTrue(try rig.records().isEmpty, "a tap writes no record")
+        XCTAssertNotNil(rig.checkEntry(alarm, ring: ring))
+    }
+
+    func testAfterNotYetATapOnThatCheckShowsItAgain() async throws {
+        let rig = await makeRig()
+        let alarm = await rig.addAlarm()
+        let ring = rig.tuesday(7)
+        rig.clock.now = rig.tuesday(7, 5, 30)
+        rig.prompts.handleScenePhase(.active)
+        rig.prompts.notYet()
+        XCTAssertNil(rig.prompts.current)
+
+        rig.prompts.notificationTapped(rig.payload(alarm, ring: ring))
+
+        XCTAssertEqual(rig.prompts.current?.check.alarmID, alarm.id)
+    }
+
+    func testAStaleOrUnknownTapShowsNothing() async throws {
+        let rig = await makeRig()
+        let alarm = await rig.addAlarm()
+        let ring = rig.tuesday(7)
+        rig.clock.now = rig.tuesday(7, 5, 30)
+
+        // An alarm Birdi does not have, and an occurrence Birdi never scheduled.
+        rig.prompts.notificationTapped(WakeUpCheckPayload(alarmID: UUID(), originalFireDate: ring))
+        XCTAssertNil(rig.prompts.current)
+        rig.prompts.notificationTapped(
+            WakeUpCheckPayload(alarmID: alarm.id, originalFireDate: ring.addingTimeInterval(3_600))
+        )
+        XCTAssertNil(rig.prompts.current)
+
+        // A check that was answered.
+        try rig.answer(alarm, ring: ring, passed: true)
+        rig.prompts.notificationTapped(rig.payload(alarm, ring: ring))
+        XCTAssertNil(rig.prompts.current)
+
+        // A check whose follow-up already rang.
+        rig.clock.now = rig.tuesday(7, 6, 0)
+        rig.prompts.notificationTapped(rig.payload(alarm, ring: ring))
+        XCTAssertNil(rig.prompts.current)
+        XCTAssertEqual(try rig.records().count, 1, "only the answer written by the test")
+    }
+
+    func testAColdLaunchNeedsNoMemoryOfTheTap() async throws {
+        let rig = await makeRig()
+        let alarm = await rig.addAlarm()
+        let ring = rig.tuesday(7)
+        rig.clock.now = rig.tuesday(7, 5, 30)
+
+        // The delegate's call comes before any scene transition, and the scene then leaves the prompt alone.
+        rig.prompts.notificationTapped(rig.payload(alarm, ring: ring))
+        let shown = try XCTUnwrap(rig.prompts.current)
+        rig.prompts.handleScenePhase(.active)
+        XCTAssertEqual(rig.prompts.current, shown)
+
+        // And a second launch with only the scene transition and no tap shows the prompt as well.
+        let other = await makeRig()
+        await other.addAlarm()
+        other.clock.now = other.tuesday(7, 5, 30)
+        other.prompts.handleScenePhase(.active)
+        XCTAssertNotNil(other.prompts.current)
+    }
+
+    // MARK: Not yet (CHK-02)
+
+    func testNotYetClosesThePromptCancellingNothingAndWritingNothing() async throws {
+        let rig = await makeRig()
+        let alarm = await rig.addAlarm()
+        let ring = rig.tuesday(7)
+        let check = try XCTUnwrap(rig.checkEntry(alarm, ring: ring))
+        rig.clock.now = rig.tuesday(7, 5, 30)
+        rig.prompts.handleScenePhase(.active)
+        XCTAssertNotNil(rig.prompts.current)
+
+        rig.prompts.notYet()
+
+        XCTAssertNil(rig.prompts.current)
+        XCTAssertFalse(rig.prompts.isPresentable)
+        XCTAssertEqual(rig.cancelCount(check.alarmKitID), 0, "the follow-up alarm stays scheduled")
+        XCTAssertNotNil(rig.engine.scheduled[check.alarmKitID])
+        XCTAssertTrue(try rig.records().isEmpty, "no record is written")
+        XCTAssertNotNil(rig.checkEntry(alarm, ring: ring), "the check stays in the scheduler's entries")
+    }
+
+    func testNotYetIsRememberedForTheForegroundSessionAndForgottenByTheBackground() async throws {
+        let rig = await makeRig()
+        await rig.addAlarm()
+        rig.clock.now = rig.tuesday(7, 5, 30)
+        rig.prompts.handleScenePhase(.active)
+        rig.prompts.notYet()
+        XCTAssertNil(rig.prompts.current)
+
+        await rig.services.scheduler.resyncAll(reason: .foreground)
+        rig.prompts.evaluate()
+        XCTAssertNil(rig.prompts.current, "a scheduler pass does not bring it back")
+
+        rig.prompts.handleScenePhase(.inactive)
+        rig.prompts.handleScenePhase(.active)
+        XCTAssertNil(rig.prompts.current, "Control Center style interruptions do not bring it back")
+
+        rig.prompts.handleScenePhase(.background)
+        rig.prompts.handleScenePhase(.active)
+        XCTAssertNotNil(rig.prompts.current, "a new foreground offers it again while it is still active")
+    }
+
+    func testNotYetSurvivesAPassOnTheWiredCoordinator() async throws {
+        let rig = await makeRig()
+        await rig.addAlarm()
+        let wired = rig.services.wakeUpPrompts!
+        rig.clock.now = rig.tuesday(7, 5, 30)
+        wired.handleScenePhase(.active)
+        XCTAssertNotNil(wired.current)
+        wired.notYet()
+
+        await rig.services.scheduler.resyncAll(reason: .foreground)
+
+        XCTAssertNil(wired.current, "the pass ends in evaluate, which respects the set-aside check")
+    }
+
+    // MARK: Several checks (CHK-02)
+
+    func testSeveralChecksShowInOrderAndConfirmingOneShowsTheNext() async throws {
+        let rig = await makeRig()
+        let ordered = await addTwoAlarms(rig)
+        rig.clock.now = rig.tuesday(7, 5, 30)
+
+        rig.prompts.handleScenePhase(.active)
+        XCTAssertEqual(rig.prompts.current?.check.alarmID, ordered[0].id, "equal follow-up times go by alarm ID")
+        rig.prompts.evaluate()
+        rig.prompts.evaluate()
+        XCTAssertEqual(rig.prompts.current?.check.alarmID, ordered[0].id, "it keeps showing the same one")
+
+        await rig.prompts.confirmCurrent()
+
+        XCTAssertEqual(rig.prompts.current?.check.alarmID, ordered[1].id, "confirming one shows the other")
+        let passed = try rig.records().filter { $0.wakeUpCheckPassed == true }
+        XCTAssertEqual(passed.map(\.alarmID), [ordered[0].id])
+    }
+
+    func testNotYetSetsEverySeveralChecksAsideAndANewForegroundOffersThemAgain() async throws {
+        let rig = await makeRig()
+        let ordered = await addTwoAlarms(rig)
+        rig.clock.now = rig.tuesday(7, 5, 30)
+        rig.prompts.handleScenePhase(.active)
+
+        rig.prompts.notYet()
+        rig.prompts.evaluate()
+        XCTAssertNil(rig.prompts.current, "both are set aside")
+
+        rig.prompts.handleScenePhase(.background)
+        rig.prompts.handleScenePhase(.active)
+        XCTAssertEqual(rig.prompts.current?.check.alarmID, ordered[0].id)
+    }
+
+    func testATapOnTheSecondOfSeveralChecksShowsThatCheck() async throws {
+        let rig = await makeRig()
+        let ordered = await addTwoAlarms(rig)
+        rig.clock.now = rig.tuesday(7, 5, 30)
+
+        rig.prompts.notificationTapped(rig.payload(ordered[1], ring: rig.tuesday(7)))
+
+        XCTAssertEqual(rig.prompts.current?.check.alarmID, ordered[1].id, "the person asked for that one")
+    }
+
+    // MARK: The timers (CHK-02)
+
+    func testTheEndTimerClosesThePromptWhenTheFollowUpTimePasses() async throws {
+        let rig = await makeRig()
+        await rig.addAlarm(oneTime: true)
+        rig.clock.now = rig.tuesday(7, 5, 30)
+        rig.prompts.handleScenePhase(.active)
+        XCTAssertNotNil(rig.prompts.current)
+        await settle { rig.gate.requests.count >= 1 }
+        XCTAssertEqual(rig.gate.requests, [30], "it waits until the follow-up time")
+        XCTAssertNotNil(rig.prompts.expiryTask)
+        XCTAssertNil(rig.prompts.startTask)
+
+        rig.clock.now = rig.tuesday(7, 6, 0)
+        rig.gate.releaseAll()
+        await settle { rig.prompts.current == nil }
+
+        XCTAssertNil(rig.prompts.current)
+        XCTAssertFalse(rig.prompts.isPresentable)
+        rig.prompts.evaluate()
+        XCTAssertNil(rig.prompts.current, "it does not show again")
+        XCTAssertNil(rig.prompts.expiryTask)
+        XCTAssertNil(rig.prompts.startTask, "a one-time alarm has no later window")
+    }
+
+    func testTheEndTimerIsCancelledAndReplacedWhenThePromptClosesOrChanges() async throws {
+        let rig = await makeRig()
+        let alarm = await rig.addAlarm(oneTime: true)
+        rig.clock.now = rig.tuesday(7, 5, 30)
+        rig.prompts.handleScenePhase(.active)
+        let first = try XCTUnwrap(rig.prompts.expiryTask)
+        XCTAssertFalse(first.isCancelled)
+
+        rig.prompts.evaluate()
+        XCTAssertEqual(rig.prompts.expiryTask, first, "nothing changed, so the timer stays")
+
+        rig.prompts.notYet()
+        XCTAssertTrue(first.isCancelled, "closing the prompt cancels its timer")
+        XCTAssertNil(rig.prompts.expiryTask)
+
+        rig.prompts.notificationTapped(rig.payload(alarm, ring: rig.tuesday(7)))
+        let second = try XCTUnwrap(rig.prompts.expiryTask)
+        XCTAssertNotEqual(second, first)
+        XCTAssertFalse(second.isCancelled)
+        rig.gate.releaseAll()
+    }
+
+    /// Added by user direction: the plan's rule had a timer for the end of the window and none for its start.
+    func testTheStartTimerOpensThePromptWhileBirdiIsAlreadyOpen() async throws {
+        let rig = await makeRig()
+        let alarm = await rig.addAlarm(oneTime: true)
+        rig.clock.now = rig.tuesday(7, 4, 0)
+        rig.prompts.handleScenePhase(.active)
+        XCTAssertNil(rig.prompts.current, "the notification is not due yet")
+        await settle { rig.gate.requests.count >= 1 }
+        XCTAssertEqual(rig.gate.requests, [60], "it waits until the notification time")
+        XCTAssertNotNil(rig.prompts.startTask)
+        XCTAssertNil(rig.prompts.expiryTask)
+
+        rig.clock.now = rig.tuesday(7, 5, 0)
+        rig.gate.releaseAll()
+        await settle { rig.prompts.current != nil }
+
+        XCTAssertEqual(rig.prompts.current?.check.alarmID, alarm.id, "no tap and no scene change was needed")
+        XCTAssertNil(rig.prompts.startTask)
+        XCTAssertNotNil(rig.prompts.expiryTask, "and now the end timer is armed")
+        rig.gate.releaseAll()
+    }
+
+    func testTheStartTimerShowsNothingForACheckThatWasAnsweredMeanwhile() async throws {
+        let rig = await makeRig()
+        let alarm = await rig.addAlarm(oneTime: true)
+        rig.clock.now = rig.tuesday(7, 4, 0)
+        rig.prompts.handleScenePhase(.active)
+        await settle { rig.gate.requests.count >= 1 }
+        XCTAssertNotNil(rig.prompts.startTask)
+
+        try rig.answer(alarm, ring: rig.tuesday(7), passed: true)
+        rig.clock.now = rig.tuesday(7, 5, 0)
+        rig.gate.releaseAll()
+        await settle { rig.prompts.startTask == nil }
+
+        XCTAssertNil(rig.prompts.startTask, "the timer fired")
+        XCTAssertNil(rig.prompts.current)
+    }
+
+    // MARK: Other answers and Home sheets (CHK-02)
+
+    func testTheNotificationsImUpActionClosesTheOpenPrompt() async throws {
+        let rig = await makeRig()
+        let alarm = await rig.addAlarm()
+        let ring = rig.tuesday(7)
+        let wired = rig.services.wakeUpPrompts!
+        rig.clock.now = rig.tuesday(7, 5, 30)
+        wired.handleScenePhase(.active)
+        XCTAssertNotNil(wired.current)
+
+        let delegate = AppDelegate(services: rig.services)
+        await delegate.handle(
+            NotificationResponseInput(
+                actionIdentifier: UserNotificationsCheckNotifier.imUpActionIdentifier,
+                payload: rig.payload(alarm, ring: ring)
+            )
+        )
+
+        XCTAssertNil(wired.current, "the pass that follows the confirmation evaluates the rule")
+        XCTAssertEqual(try rig.records().first?.wakeUpCheckPassed, true)
+    }
+
+    func testAConfirmationForAnotherCheckLeavesThePromptShowing() async throws {
+        let rig = await makeRig()
+        let ordered = await addTwoAlarms(rig)
+        let wired = rig.services.wakeUpPrompts!
+        rig.clock.now = rig.tuesday(7, 5, 30)
+        wired.handleScenePhase(.active)
+        XCTAssertEqual(wired.current?.check.alarmID, ordered[0].id)
+
+        await rig.services.wakeUpChecks.confirm(rig.payload(ordered[1], ring: rig.tuesday(7)))
+
+        XCTAssertEqual(wired.current?.check.alarmID, ordered[0].id)
+    }
+
+    func testAHomeSheetDelaysThePresentationButKeepsThePrompt() async throws {
+        let rig = await makeRig()
+        await rig.addAlarm()
+        rig.clock.now = rig.tuesday(7, 5, 30)
+        rig.prompts.handleScenePhase(.active)
+        XCTAssertTrue(rig.prompts.isPresentable)
+
+        rig.prompts.setHomeSheetOpen(true)
+        XCTAssertFalse(rig.prompts.isPresentable, "the cover waits for the sheet to close")
+        XCTAssertNotNil(rig.prompts.current, "the rule still says there is a prompt")
+
+        rig.prompts.setHomeSheetOpen(false)
+        XCTAssertTrue(rig.prompts.isPresentable)
+    }
+
+    func testAHomeSheetThatIsStillOpenWhenTheFollowUpPassesLeavesNothingToShow() async throws {
+        let rig = await makeRig()
+        await rig.addAlarm(oneTime: true)
+        rig.clock.now = rig.tuesday(7, 5, 30)
+        rig.prompts.handleScenePhase(.active)
+        rig.prompts.setHomeSheetOpen(true)
+
+        rig.clock.now = rig.tuesday(7, 6, 0)
+        rig.prompts.evaluate()
+        rig.prompts.setHomeSheetOpen(false)
+
+        XCTAssertNil(rig.prompts.current)
+        XCTAssertFalse(rig.prompts.isPresentable)
+    }
+}
+
+/// A sleeper the test controls. `sleep` records how long it was asked to wait and parks until `releaseAll`.
+@MainActor
+private final class SleepGate {
+    private(set) var requests: [TimeInterval] = []
+    private var parked: [CheckedContinuation<Void, Never>] = []
+
+    func sleep(_ seconds: TimeInterval) async {
+        requests.append(seconds)
+        await withCheckedContinuation { continuation in
+            parked.append(continuation)
+        }
+    }
+
+    func releaseAll() {
+        let waiting = parked
+        parked = []
+        for continuation in waiting { continuation.resume() }
     }
 }

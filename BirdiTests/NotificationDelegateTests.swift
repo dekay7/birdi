@@ -68,6 +68,7 @@ final class NotificationDelegateTests: XCTestCase {
     private struct Rig {
         let services: AppServices
         let engine: FakeAlarmEngine
+        let clock: TestClock
         let delegate: AppDelegate
         let alarm: WakeAlarm
         let ring: Date
@@ -120,6 +121,7 @@ final class NotificationDelegateTests: XCTestCase {
         return Rig(
             services: services,
             engine: engine,
+            clock: clock,
             delegate: AppDelegate(services: services),
             alarm: alarm,
             ring: ring,
@@ -127,11 +129,28 @@ final class NotificationDelegateTests: XCTestCase {
         )
     }
 
+    /// What the completion handler checks when it runs on the main thread.
+    private enum ProbeKind {
+        /// The check was confirmed: the alarm cancelled and the record passed.
+        case confirmed
+        /// The "Are you up?" prompt is showing.
+        case promptShown
+    }
+
     /// Calls `deliver` from a background queue, the way the system calls the delegate, and waits for the
     /// completion. It then waits a little longer, so a second call would show up in the box.
-    private func deliver(_ input: NotificationResponseInput, to rig: Rig) async -> [Observed.Call] {
+    private func deliver(
+        _ input: NotificationResponseInput,
+        to rig: Rig,
+        probe kind: ProbeKind = .confirmed
+    ) async -> [Observed.Call] {
         let observed = Observed()
-        let probe = Probe { [rig] in rig.confirmed() }
+        let probe = Probe { [rig] in
+            switch kind {
+            case .confirmed: rig.confirmed()
+            case .promptShown: rig.services.wakeUpPrompts.current != nil
+            }
+        }
         let delegate = rig.delegate
         DispatchQueue.global().async {
             delegate.deliver(input) {
@@ -169,17 +188,45 @@ final class NotificationDelegateTests: XCTestCase {
         XCTAssertEqual(try rig.records().first?.wakeUpCheckPassed, true)
     }
 
-    func testTheDefaultTapAlsoConfirmsThenCompletesOnceOnTheMainThread() async throws {
+    /// The default tap opens Birdi and shows the prompt; it confirms nothing. The rig clock is 07:05, which is
+    /// the notification time, and the start of the window is inclusive.
+    func testTheDefaultTapShowsThePromptConfirmsNothingAndCompletesOnceOnTheMainThread() async throws {
         let rig = try await makeRig()
+        XCTAssertNil(rig.services.wakeUpPrompts.current)
         let input = NotificationResponseInput(
             actionIdentifier: UNNotificationDefaultActionIdentifier,
             payload: rig.payload
         )
 
-        let calls = await deliver(input, to: rig)
+        let calls = await deliver(input, to: rig, probe: .promptShown)
 
-        XCTAssertEqual(calls, [Observed.Call(onMain: true, probe: true)])
-        XCTAssertEqual(try rig.records().first?.wakeUpCheckPassed, true)
+        XCTAssertEqual(
+            calls,
+            [Observed.Call(onMain: true, probe: true)],
+            "the prompt was already set when the completion ran, once, on the main thread"
+        )
+        XCTAssertEqual(rig.services.wakeUpPrompts.current?.check.alarmID, rig.alarm.id)
+        XCTAssertEqual(rig.services.wakeUpPrompts.current?.check.originalFireDate, rig.ring)
+        XCTAssertFalse(rig.confirmed(), "a tap on the body confirms nothing")
+        XCTAssertFalse(rig.engine.cancelledIDs.contains(rig.checkID), "the follow-up alarm is not cancelled")
+        XCTAssertTrue(try rig.records().isEmpty, "no record is written")
+    }
+
+    func testAStaleDefaultTapShowsNothingAndStillCompletesOnceOnTheMainThread() async throws {
+        let rig = try await makeRig()
+        // 07:06:00: the follow-up alarm rings now, so the window has closed.
+        rig.clock.now = rig.ring.addingTimeInterval(360)
+        let input = NotificationResponseInput(
+            actionIdentifier: UNNotificationDefaultActionIdentifier,
+            payload: rig.payload
+        )
+
+        let calls = await deliver(input, to: rig, probe: .promptShown)
+
+        XCTAssertEqual(calls, [Observed.Call(onMain: true, probe: false)])
+        XCTAssertNil(rig.services.wakeUpPrompts.current)
+        XCTAssertTrue(try rig.records().isEmpty)
+        XCTAssertFalse(rig.engine.cancelledIDs.contains(rig.checkID))
     }
 
     // MARK: Ignored responses still complete (T-01-26)
@@ -196,6 +243,7 @@ final class NotificationDelegateTests: XCTestCase {
         XCTAssertEqual(calls, [Observed.Call(onMain: true, probe: false)])
         XCTAssertTrue(try rig.records().isEmpty)
         XCTAssertFalse(rig.engine.cancelledIDs.contains(rig.checkID))
+        XCTAssertNil(rig.services.wakeUpPrompts.current)
     }
 
     func testAnActionBirdiDoesNotHandleConfirmsNothingAndStillCompletes() async throws {
@@ -209,6 +257,7 @@ final class NotificationDelegateTests: XCTestCase {
         }
         XCTAssertTrue(try rig.records().isEmpty)
         XCTAssertFalse(rig.engine.cancelledIDs.contains(rig.checkID))
+        XCTAssertNil(rig.services.wakeUpPrompts.current)
     }
 
     func testAResponseForANotificationWithNoCheckPayloadConfirmsNothingAndStillCompletes() async throws {
@@ -231,6 +280,7 @@ final class NotificationDelegateTests: XCTestCase {
         }
         XCTAssertTrue(try rig.records().isEmpty)
         XCTAssertFalse(rig.engine.cancelledIDs.contains(rig.checkID))
+        XCTAssertNil(rig.services.wakeUpPrompts.current)
     }
 
     // MARK: The input and the presentation seam
