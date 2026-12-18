@@ -11,6 +11,7 @@ import XCTest
 final class WakeUpCheckTests: XCTestCase {
     private struct NotifierFailure: Error {}
 
+    @MainActor
     private struct Rig {
         let services: AppServices
         let engine: FakeAlarmEngine
@@ -323,6 +324,7 @@ final class WakeUpCheckTests: XCTestCase {
 
     /// A repeating weekday alarm at 07:00 with the check on, created at Monday 12:00. Its first ring is
     /// Tuesday 07:00, and the clock then moves to 07:05 with the primary stopped and the notification shown.
+    @MainActor
     private struct Morning {
         let rig: Rig
         let alarm: WakeAlarm
