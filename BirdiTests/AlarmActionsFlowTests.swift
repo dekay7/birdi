@@ -204,7 +204,7 @@ final class AlarmActionsFlowTests: XCTestCase {
         let alarm = await r.library.create(draft)
 
         let tuesday7 = r.date(day: 22, hour: 7)
-        let checkTime = r.date(day: 22, hour: 7, minute: 5, second: 30)
+        let checkTime = r.date(day: 22, hour: 7, minute: 6, second: 0)
         XCTAssertNotNil(r.entry(kind: .wakeUpCheck, at: checkTime))
         r.h.clock.now = r.date(day: 22, hour: 6, minute: 50)
 

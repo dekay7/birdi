@@ -197,7 +197,7 @@ final class AlarmEventRecorderTests: XCTestCase {
 
         let tuesday7 = r.date(day: 22, hour: 7)
         let primary = try XCTUnwrap(r.entry(kind: .primary, at: tuesday7))
-        let check = try XCTUnwrap(r.entry(kind: .wakeUpCheck, at: r.date(day: 22, hour: 7, minute: 5, second: 30)))
+        let check = try XCTUnwrap(r.entry(kind: .wakeUpCheck, at: r.date(day: 22, hour: 7, minute: 6, second: 0)))
 
         r.h.clock.now = tuesday7
         await r.ring(primary, watched: true)
@@ -210,7 +210,7 @@ final class AlarmEventRecorderTests: XCTestCase {
         XCTAssertNotNil(r.h.engine.scheduled[check.alarmKitID])
 
         // The check alarm rings and nobody answers.
-        r.h.clock.now = r.date(day: 22, hour: 7, minute: 5, second: 30)
+        r.h.clock.now = r.date(day: 22, hour: 7, minute: 6, second: 0)
         await r.ring(check, watched: true)
         r.h.clock.now = r.date(day: 22, hour: 7, minute: 7)
         await r.h.scheduler.resyncAll(reason: .alarmEvent)
@@ -225,7 +225,7 @@ final class AlarmEventRecorderTests: XCTestCase {
         records = try r.records()
         XCTAssertEqual(records.count, 1)
         XCTAssertEqual(records.first?.wakeUpCheckPassed, false)
-        XCTAssertNil(r.entry(kind: .wakeUpCheck, at: r.date(day: 22, hour: 7, minute: 5, second: 30)))
+        XCTAssertNil(r.entry(kind: .wakeUpCheck, at: r.date(day: 22, hour: 7, minute: 6, second: 0)))
     }
 
     func testHandlingAnUnansweredCheckNeverOverwritesAnAnswerThatIsAlreadyStored() async throws {
@@ -241,7 +241,7 @@ final class AlarmEventRecorderTests: XCTestCase {
             alarmKitID: UUID(),
             occurrence: Occurrence(
                 alarmID: alarmID,
-                fireDate: r.date(day: 22, hour: 7, minute: 5, second: 30),
+                fireDate: r.date(day: 22, hour: 7, minute: 6, second: 0),
                 kind: .wakeUpCheck,
                 originalFireDate: tuesday7
             )

@@ -110,7 +110,7 @@ final class WakeUpCheckTests: XCTestCase {
         await rig.services.library.create(checkDraft(delay: 15))
 
         let ring = rig.date(day: 22, hour: 7)
-        XCTAssertEqual(rig.checkRequests.map(\.fireDate), [ring.addingTimeInterval(15 * 60 + 30)])
+        XCTAssertEqual(rig.checkRequests.map(\.fireDate), [ring.addingTimeInterval(15 * 60 + 60)])
         XCTAssertEqual(rig.notifier.notifications.values.map(\.notifyAt), [ring.addingTimeInterval(15 * 60)])
     }
 
@@ -315,7 +315,7 @@ final class WakeUpCheckTests: XCTestCase {
         XCTAssertEqual(rig.checkRequests.count, 10)
         XCTAssertEqual(rig.notifier.notifications.count, 10)
         for request in rig.checkRequests {
-            let notifyAt = request.fireDate.addingTimeInterval(-30)
+            let notifyAt = request.fireDate.addingTimeInterval(-60)
             XCTAssertTrue(rig.notifier.notifications.values.contains { $0.notifyAt == notifyAt })
         }
     }
