@@ -1,0 +1,68 @@
+name: ci-macos
+
+on:
+  push:
+    branches:
+      - '**'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Select Xcode 26
+        run: |
+          XCODE_APP="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -n 1)"
+          echo "Using $XCODE_APP"
+          sudo xcode-select -s "$XCODE_APP"
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Generate the Xcode project
+        run: xcodegen generate
+
+      - name: Choose the simulator
+        run: |
+          SIM_NAME="$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)
+          names = set()
+          for runtime, devices in data["devices"].items():
+              if "iOS" not in runtime:
+                  continue
+              for d in devices:
+                  if d.get("isAvailable", True) and d["name"].startswith("iPhone"):
+                      names.add(d["name"])
+          if not names:
+              sys.exit("no available iPhone simulator")
+          print("iPhone 17" if "iPhone 17" in names else sorted(names)[0])
+          ')"
+          echo "Simulator: $SIM_NAME"
+          echo "SIM_NAME=$SIM_NAME" >> "$GITHUB_ENV"
+
+      - name: Build and test the app
+        run: |
+          xcodebuild test \
+            -project Birdi.xcodeproj \
+            -scheme Birdi \
+            -destination "platform=iOS Simulator,name=$SIM_NAME" \
+            -derivedDataPath build/DerivedData \
+            -resultBundlePath build/Birdi.xcresult \
+            CODE_SIGNING_ALLOWED=NO

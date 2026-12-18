@@ -1,0 +1,79 @@
+# XcodeGen spec for Birdi (FND-01). Birdi.xcodeproj is generated, gitignored and never committed.
+# Identity values (team ID, bundle IDs) come from Configs/Identity.xcconfig.
+name: Birdi
+options:
+  deploymentTarget:
+    iOS: "26.0"
+configFiles:
+  Debug: Configs/Identity.xcconfig
+  Release: Configs/Identity.xcconfig
+settings:
+  base:
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "6.0"
+    CODE_SIGN_STYLE: Automatic
+packages:
+  BirdiCore:
+    path: Packages/BirdiCore
+  BirdiShared:
+    path: Packages/BirdiShared
+targets:
+  Birdi:
+    type: application
+    platform: iOS
+    # Birdi/Resources/Sounds is a plain group, so the .caf files and sounds.json land at the bundle root.
+    sources: [Birdi]
+    dependencies:
+      - package: BirdiCore
+      - package: BirdiShared
+      - target: BirdiWidgets
+    info:
+      path: Birdi/Info.plist
+      properties:
+        CFBundleDisplayName: Birdi
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        NSAlarmKitUsageDescription: "Birdi schedules your alarms so they ring at the times you choose, even when your phone is locked."
+        NSSupportsLiveActivities: true
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: ["$(PRODUCT_BUNDLE_IDENTIFIER).refresh"]
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(BIRDI_APP_BUNDLE_ID)
+  BirdiWidgets:
+    type: app-extension
+    platform: iOS
+    sources: [BirdiWidgets]
+    dependencies:
+      - package: BirdiShared
+    info:
+      path: BirdiWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Birdi Widgets
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(BIRDI_WIDGETS_BUNDLE_ID)
+  BirdiTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [BirdiTests]
+    dependencies:
+      - target: Birdi
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: $(BIRDI_APP_BUNDLE_ID).tests
+schemes:
+  Birdi:
+    build:
+      targets:
+        Birdi: all
+    test:
+      targets: [BirdiTests]
