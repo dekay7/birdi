@@ -165,8 +165,9 @@ final class WakeUpPromptCoordinatorTests: XCTestCase {
         let records = try rig.records()
         XCTAssertEqual(records.count, 1)
         XCTAssertEqual(records.first?.wakeUpCheckPassed, true)
-        XCTAssertTrue(
-            rig.notifier.notifications.isEmpty,
+        // A weekday alarm has later checks too, so look for this one's notification only.
+        XCTAssertNil(
+            rig.notifier.notifications[CheckNotification.id(alarmID: alarm.id, originalFireDate: ring)],
             "the notification is removed, as the notification button does"
         )
         XCTAssertNil(rig.prompts.current)
