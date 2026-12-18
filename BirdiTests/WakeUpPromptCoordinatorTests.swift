@@ -353,10 +353,13 @@ final class WakeUpPromptCoordinatorTests: XCTestCase {
     }
 
     func testAStaleOrUnknownTapShowsNothing() async throws {
+        // The rule decides, so a stale tap shows a prompt only when some other check really is active. Here
+        // the one real check has been answered, so nothing is active and every tap finds nothing.
         let rig = await makeRig()
         let alarm = await rig.addAlarm()
         let ring = rig.tuesday(7)
         rig.clock.now = rig.tuesday(7, 5, 30)
+        try rig.answer(alarm, ring: ring, passed: true)
 
         // An alarm Birdi does not have, and an occurrence Birdi never scheduled.
         rig.prompts.notificationTapped(WakeUpCheckPayload(alarmID: UUID(), originalFireDate: ring))
@@ -367,15 +370,32 @@ final class WakeUpPromptCoordinatorTests: XCTestCase {
         XCTAssertNil(rig.prompts.current)
 
         // A check that was answered.
-        try rig.answer(alarm, ring: ring, passed: true)
-        rig.prompts.notificationTapped(rig.payload(alarm, ring: ring))
-        XCTAssertNil(rig.prompts.current)
-
-        // A check whose follow-up already rang.
-        rig.clock.now = rig.tuesday(7, 6, 0)
         rig.prompts.notificationTapped(rig.payload(alarm, ring: ring))
         XCTAssertNil(rig.prompts.current)
         XCTAssertEqual(try rig.records().count, 1, "only the answer written by the test")
+    }
+
+    func testATapAfterTheFollowUpRangShowsNothing() async throws {
+        let rig = await makeRig()
+        let alarm = await rig.addAlarm()
+        rig.clock.now = rig.tuesday(7, 6, 0)
+
+        rig.prompts.notificationTapped(rig.payload(alarm, ring: rig.tuesday(7)))
+
+        XCTAssertNil(rig.prompts.current, "the window closed when the follow-up alarm rang")
+        XCTAssertNil(rig.prompts.expiryTask)
+    }
+
+    func testATapForAnUnknownCheckShowsTheCheckThatReallyIsActive() async throws {
+        // Nothing remembers a tap: the prompt is whatever the rule lists, so a stale tap while another check
+        // is active shows that one.
+        let rig = await makeRig()
+        let alarm = await rig.addAlarm()
+        rig.clock.now = rig.tuesday(7, 5, 30)
+
+        rig.prompts.notificationTapped(WakeUpCheckPayload(alarmID: UUID(), originalFireDate: rig.tuesday(7)))
+
+        XCTAssertEqual(rig.prompts.current?.check.alarmID, alarm.id)
     }
 
     func testAColdLaunchNeedsNoMemoryOfTheTap() async throws {
