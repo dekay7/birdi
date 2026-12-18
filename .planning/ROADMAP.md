@@ -35,7 +35,24 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. `swift test` on Linux passes for BirdiCore covering DST spring-forward and fall-back, the 14-day rolling window, skip and Wake-Up Check timing, and GitHub Actions on every push generates the project, builds all targets for the simulator, runs tests, and fails when `sounds.json` lists an NC/ND license, a missing file or an unlisted sound
   4. (Needs active enrollment) A signed TestFlight build produced by the CI deploy workflow installs on the user's iPhone, and an alarm set in it rings at the chosen time with the chosen bundled tone while the app is closed and the phone is locked, showing the BirdiWidgets Lock Screen alert
   5. (Needs active enrollment) After a time zone change, and after several days without opening the app, alarms still ring at the correct local time, and the device spike has recorded AlarmKit's custom tone format, length and location limits and the foreground banner behavior
-**Plans**: TBD
+**Plans:** 16 plans (10 waves)
+Plans:
+- [ ] 01-01-PLAN.md: BirdiCore package, DST-correct occurrences, 14-day window, Wake-Up Check timing, resync diff (Linux tests)
+- [ ] 01-02-PLAN.md: sounds.json manifest, 4 generated CC0 tones, fail-closed license checker
+- [ ] 01-03-PLAN.md: BirdiCore Skip Next/Undo, edit and toggle rules, I'm Up window, Next Alarm summary, reconcile
+- [ ] 01-04-PLAN.md: Codable configs with decodeIfPresent, AlarmDraft with D-05 defaults and validation, SoundCatalog
+- [ ] 01-05-PLAN.md: repo visibility, CI scope and bundle ID decisions, GitHub remote, guards, Linux CI
+- [ ] 01-06-PLAN.md: XcodeGen project, BirdiShared and BirdiAlarmMetadata, widget target, macOS CI
+- [ ] 01-07-PLAN.md: config storage decision, versioned CloudKit-safe SwiftData models, light and weather protocols
+- [ ] 01-08-PLAN.md: App IDs, app record, API key secrets, TestFlight deploy workflow, first install (step C)
+- [ ] 01-09-PLAN.md: AlarmEngine over AlarmKit, per-device store, AlarmScheduler, AlarmLibrary CRUD
+- [ ] 01-10-PLAN.md: BirdiWidgets Lock Screen, Dynamic Island and StandBy presentation from metadata
+- [ ] 01-11-PLAN.md: dismissal recording, one-time auto-disable, Skip Next/Undo/I'm Up through the library
+- [ ] 01-12-PLAN.md: app shell, Alarms Home, editor Schedule section, denied banner, resync triggers, background refresh
+- [ ] 01-13-PLAN.md: Next Alarm card, row skip, empty state, Settings ring toggle, editor Sunrise and Audio sections
+- [ ] 01-14-PLAN.md: Wake-Up Check notification, follow-up alarm, confirm path, editor section, denied fallback
+- [ ] 01-15-PLAN.md: AlarmKit Lab and spike sound variants
+- [ ] 01-16-PLAN.md: device spike and acceptance (FND-07, success criteria 4 and 5), apply measurements (step C)
 **Sequencing (enrollment gate)**: Build in this order. (A) Linux first, no Apple account needed: BirdiCore with `swift test`, `project.yml`, sound manifest and license check, simulator build and test CI. (B) Simulator-verifiable app work: BirdiShared models and protocols, `BirdiAlarmMetadata`, AlarmScheduler, Alarms Home, Alarm Editor, Settings toggle, Skip Next, I'm Up, Wake-Up Check, BirdiWidgets. (C) Last, only once Apple Developer enrollment is active: bundle ID registration, App Store Connect app record and API key, signing, TestFlight deploy workflow, and the on-device AlarmKit spike (FND-05, FND-06, FND-07; success criteria 4 and 5). Phase 1 cannot close until (C) is done.
 **UI hint**: yes
 
