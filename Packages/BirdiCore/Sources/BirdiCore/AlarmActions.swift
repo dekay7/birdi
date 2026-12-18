@@ -70,3 +70,23 @@ public func settingEnabled(_ spec: AlarmSpec, _ enabled: Bool) -> AlarmSpec {
     result.skippedOccurrence = nil
     return result
 }
+
+// MARK: I'm Up window (ACT-02, D-03)
+
+/// Length of the I'm Up window when sunrise is off (D-03).
+private let fixedImUpWindowMinutes = 30
+
+/// When the I'm Up window opens for an occurrence firing at `fireDate`.
+///
+/// The window is `sunriseDurationMinutes` long when sunrise is on, else a fixed 30 minutes (D-03).
+/// It is an elapsed-time offset (`addingTimeInterval`), never calendar arithmetic, so it is exactly
+/// that many minutes long even when a DST change falls inside it.
+public func imUpWindowStart(fireDate: Date, spec: AlarmSpec) -> Date {
+    let minutes = spec.sunriseEnabled ? spec.sunriseDurationMinutes : fixedImUpWindowMinutes
+    return fireDate.addingTimeInterval(-Double(minutes) * 60)
+}
+
+/// True from the window start (inclusive) until the alarm fires (exclusive).
+public func isImUpAvailable(now: Date, fireDate: Date, spec: AlarmSpec) -> Bool {
+    now >= imUpWindowStart(fireDate: fireDate, spec: spec) && now < fireDate
+}
