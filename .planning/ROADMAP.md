@@ -37,21 +37,38 @@ Decimal phases appear between their surrounding integers in numeric order.
   5. After a time zone change, and after several days without opening the app, alarms still ring at the correct local time, and the device spike has recorded AlarmKit's custom tone format, length and location limits and the foreground banner behavior
 **Plans:** 16 plans (9 waves)
 Plans:
+**Wave 1**
 - [ ] 01-01-PLAN.md: BirdiCore package, DST-correct occurrences, 14-day window, Wake-Up Check timing, resync diff (Linux tests)
 - [ ] 01-02-PLAN.md: sounds.json manifest, 4 generated CC0 tones, fail-closed license checker
+
+**Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 01-03-PLAN.md: BirdiCore Skip Next/Undo, edit and toggle rules, I'm Up window, Next Alarm summary, reconcile
 - [ ] 01-04-PLAN.md: Codable configs with decodeIfPresent, AlarmDraft with D-05 defaults and validation, SoundCatalog
 - [ ] 01-05-PLAN.md: repo visibility, CI scope and bundle ID decisions, GitHub remote, guards, Linux CI
+
+**Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 01-06-PLAN.md: XcodeGen project, BirdiShared and BirdiAlarmMetadata, widget target, macOS CI
+
+**Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 01-07-PLAN.md: config storage decision, versioned CloudKit-safe SwiftData models, light and weather protocols
 - [ ] 01-08-PLAN.md: App IDs, app record, API key secrets, TestFlight deploy workflow, first install of the early app (step C, wave 4)
-- [ ] 01-09-PLAN.md: AlarmEngine over AlarmKit, per-device store, AlarmScheduler, AlarmLibrary CRUD
 - [ ] 01-10-PLAN.md: BirdiWidgets Lock Screen, Dynamic Island and StandBy presentation from metadata
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 01-09-PLAN.md: AlarmEngine over AlarmKit, per-device store, AlarmScheduler, AlarmLibrary CRUD
+
+**Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 01-11-PLAN.md: dismissal recording, one-time auto-disable, Skip Next/Undo/I'm Up through the library
 - [ ] 01-12-PLAN.md: app shell, Alarms Home, editor Schedule section, denied banner, resync triggers, background refresh
-- [ ] 01-13-PLAN.md: Next Alarm card, row skip, empty state, Settings ring toggle, editor Sunrise and Audio sections
-- [ ] 01-14-PLAN.md: Wake-Up Check notification, follow-up alarm, confirm path, editor section, denied fallback
 - [ ] 01-15-PLAN.md: AlarmKit Lab and spike sound variants
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 01-13-PLAN.md: Next Alarm card, row skip, empty state, Settings ring toggle, editor Sunrise and Audio sections
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 01-14-PLAN.md: Wake-Up Check notification, follow-up alarm, confirm path, editor section, denied fallback
+
+**Wave 9** *(blocked on Wave 8 completion)*
 - [ ] 01-16-PLAN.md: device spike and acceptance (FND-07, success criteria 4 and 5), apply measurements (step C)
 **Sequencing (build order)**: Apple Developer enrollment is active as of 2026-12-17, so A, B, C is the build order, not a gate. (A) Linux first, no Apple account needed: BirdiCore with `swift test`, `project.yml`, sound manifest and license check, simulator build and test CI. (B) Simulator-verifiable app work: BirdiShared models and protocols, `BirdiAlarmMetadata`, AlarmScheduler, Alarms Home, Alarm Editor, Settings toggle, Skip Next, I'm Up, Wake-Up Check, BirdiWidgets. (C) Apple account work: bundle ID registration, App Store Connect app record and API key, signing and the TestFlight deploy workflow (plan 01-08, moved up by user decision 2026-12-18 to run in wave 4, as soon as the Xcode project builds in CI, so signing and upload problems show up early; its first build is the early app), then the on-device AlarmKit spike last (plan 01-16) (FND-05, FND-06, FND-07; success criteria 4 and 5). Phase 1 cannot close until (C) is done.
 **UI hint**: yes
