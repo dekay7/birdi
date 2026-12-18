@@ -29,6 +29,9 @@ final class AppServices {
     /// Keeps the "Are you up?" notifications in step with the Wake-Up Check alarms and handles a tap on
     /// "I'm up". Built right after the services it needs, so it is set once inside `make` and never nil after.
     @ObservationIgnored private(set) var wakeUpChecks: WakeUpCheckCoordinator!
+    /// Compares the stored time zone with the zone now and tells the user when a change moves an alarm to
+    /// another day (SCHED-03). Set once inside `make`, like `wakeUpChecks`.
+    @ObservationIgnored private(set) var timeZoneChanges: TimeZoneChangeCoordinator!
     /// Set when Birdi could not open its saved alarms and is running from memory instead. Home shows it.
     let storageProblem: String?
 
@@ -61,7 +64,8 @@ final class AppServices {
             inMemory: false,
             defaults: .standard,
             isPad: UIDevice.current.userInterfaceIdiom == .pad,
-            wakeUpNotifier: UserNotificationsCheckNotifier()
+            wakeUpNotifier: UserNotificationsCheckNotifier(),
+            timeZoneNotifier: UserNotificationsTimeZoneNotifier()
         )
     }
 
@@ -78,7 +82,7 @@ final class AppServices {
     }
 
     /// Builds the whole graph from injected parts. `catalog` defaults to the bundled `sounds.json`, and
-    /// `wakeUpNotifier` to a fake, so a test never asks the system for notification permission.
+    /// `wakeUpNotifier` and `timeZoneNotifier` to fakes, so a test never asks the system for anything.
     static func make(
         engine: any AlarmEngine,
         inMemory: Bool,
@@ -86,6 +90,7 @@ final class AppServices {
         isPad: Bool,
         catalog: SoundCatalog? = nil,
         wakeUpNotifier: (any WakeUpCheckNotifier)? = nil,
+        timeZoneNotifier: (any TimeZoneNoticeNotifier)? = nil,
         now: @escaping () -> Date = { Date() },
         calendar: @escaping () -> Calendar = { Calendar.autoupdatingCurrent }
     ) -> AppServices {
@@ -147,6 +152,12 @@ final class AppServices {
         scheduler.afterResync = { [weak coordinator] entries in
             await coordinator?.sync(entries: entries)
         }
+        // Same defaults as the scheduler, so the stored zone and notice live beside the rest of the app's state.
+        services.timeZoneChanges = TimeZoneChangeCoordinator(
+            services: services,
+            notifier: timeZoneNotifier ?? FakeTimeZoneNoticeNotifier(),
+            defaults: defaults
+        )
         return services
     }
 

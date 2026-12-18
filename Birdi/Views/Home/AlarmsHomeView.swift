@@ -37,6 +37,7 @@ struct AlarmsHomeView: View {
             VStack(spacing: 0) {
                 ScheduleStatusBanner()
                 WakeUpCheckNoticesView()
+                TimeZoneNoticeView()
             }
         }
         .navigationTitle("Alarms")

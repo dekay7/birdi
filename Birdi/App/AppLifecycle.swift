@@ -6,7 +6,8 @@ import SwiftUI
 
 /// Every trigger that makes Birdi resync its alarms besides the ones the library fires on an edit
 /// (SCHED-03, SCHED-04): a time zone change, a new calendar day, the app returning to the foreground, and
-/// the daily background refresh.
+/// the daily background refresh. Each one, and the launch, first asks the time zone coordinator whether the
+/// zone moved since it last looked, so the user is told when a change moves an alarm to another day.
 ///
 /// All of them funnel into `AlarmScheduler.resyncAll`, which is single-flight, so a burst of triggers
 /// (a time zone change right as the app foregrounds) costs one pass plus at most one follow-up.
@@ -65,6 +66,9 @@ final class AppLifecycle {
             }
             observers.append(token)
         }
+        // A cold launch compares the stored time zone before the first pass, so a change that happened while
+        // Birdi was closed is found now and not only when the next event arrives (SCHED-03).
+        services.timeZoneChanges?.checkForChange()
     }
 
     func stop() {
@@ -107,6 +111,9 @@ final class AppLifecycle {
     @discardableResult
     func resync(_ reason: ResyncReason) -> Task<Void, Never> {
         lastResyncReason = reason
+        // Synchronous and before the pass below, so the stored zone is updated before a second trigger can
+        // run. The notification it may start is its own task, and nothing here waits for it (T-01-37).
+        services.timeZoneChanges?.checkForChange()
         let scheduler = services.scheduler
         let wakeUpChecks = services.wakeUpChecks
         let task = Task { @MainActor in
