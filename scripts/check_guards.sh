@@ -108,6 +108,29 @@ fi
 matches="$(git ls-files | grep -E '\.pbxproj$|\.xcodeproj/' | sed 's/$/:1/' || true)"
 report "no-tracked-xcodeproj" "$matches"
 
+# 8. No async form of a UNUserNotificationCenterDelegate method (CHK-02). For an async delegate method the
+#    compiler makes the Objective-C entry point itself: it awaits the body and then calls the system's
+#    completion handler on whatever thread the continuation resumed on. A nonisolated body resumes on the
+#    cooperative pool, so UIKit's completion path ran off the main thread and its main-thread assertion
+#    aborted the app (build 3, "Are you up?" tap). The delegate methods must be the completion-handler forms
+#    that call the handler from a main-actor Task. The awk program collects a declaration from the line that
+#    holds `func userNotificationCenter(` to its first opening brace and flags a closing parenthesis followed
+#    by `async`. It uses [ \t] and not POSIX classes because macOS awk runs this script in ci-macos.yml.
+if [ -d Birdi ]; then
+  matches="$(find Birdi -name '*.swift' -exec awk '
+    FNR == 1 { collecting = 0 }
+    collecting == 0 && /func[ \t]+userNotificationCenter[ \t]*\(/ { collecting = 1; start = FNR; decl = "" }
+    collecting == 1 {
+      decl = decl " " $0
+      if (index($0, "{") > 0) {
+        if (decl ~ /\)[ \t]*async/) { print FILENAME ":" start ":" decl }
+        collecting = 0
+      }
+    }
+  ' {} + || true)"
+  report "notification-delegate-no-async-form" "$matches"
+fi
+
 if [ "$FAILED" -ne 0 ]; then
   exit 1
 fi

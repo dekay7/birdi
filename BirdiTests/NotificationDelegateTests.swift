@@ -1,0 +1,324 @@
+import BirdiCore
+import BirdiShared
+import SwiftData
+import UserNotifications
+import XCTest
+
+@testable import Birdi
+
+/// What one completion call saw, kept by a box the system's queue and the test can both touch.
+private final class Observed: @unchecked Sendable {
+    struct Call: Sendable, Equatable {
+        /// True when the completion ran on the main thread.
+        var onMain: Bool
+        /// The result of the probe, read only when the completion ran on the main thread.
+        var probe: Bool
+    }
+
+    private let lock = NSLock()
+    private var storedCalls: [Call] = []
+
+    func add(_ call: Call) {
+        lock.lock()
+        storedCalls.append(call)
+        lock.unlock()
+    }
+
+    var calls: [Call] {
+        lock.lock()
+        defer { lock.unlock() }
+        return storedCalls
+    }
+}
+
+/// A main-actor question the completion handler asks when it runs. It is answered only when the handler is
+/// on the main thread, so the answer is "was the work finished before the completion was called".
+private final class Probe: @unchecked Sendable {
+    private let body: @MainActor () -> Bool
+
+    init(_ body: @escaping @MainActor () -> Bool) {
+        self.body = body
+    }
+
+    func read() -> Bool {
+        guard Thread.isMainThread else { return false }
+        return MainActor.assumeIsolated { body() }
+    }
+}
+
+/// The shape of the build 3 code: a non-isolated task awaits main-actor work and then calls the completion,
+/// so the completion runs wherever the task resumes. A free function, so it has no actor of its own.
+private func buildThreeShapedDelivery(completion: @escaping @Sendable () -> Void) {
+    Task {
+        await MainActor.run {}
+        completion()
+    }
+}
+
+/// The notification delegate seam (CHK-02, T-01-34): UIKit's completion handler must run on the main thread,
+/// once, on every path. `UNNotificationResponse` and `UNNotification` cannot be built in a test, so these
+/// tests drive `deliver` and `presentationOptions`, which the two real delegate methods call. The few lines
+/// that read the system objects into `NotificationResponseInput` are checked on a device.
+///
+/// The clock starts Monday 2026-12-21 12:00 in New York. A weekday alarm at 07:00 with the Wake-Up Check on
+/// first rings Tuesday 07:00, and the check alarm 5 minutes and 30 seconds later.
+@MainActor
+final class NotificationDelegateTests: XCTestCase {
+    @MainActor
+    private struct Rig {
+        let services: AppServices
+        let engine: FakeAlarmEngine
+        let delegate: AppDelegate
+        let alarm: WakeAlarm
+        let ring: Date
+        let checkID: UUID
+
+        var payload: WakeUpCheckPayload { WakeUpCheckPayload(alarmID: alarm.id, originalFireDate: ring) }
+
+        func records() throws -> [WakeRecord] {
+            try services.container.mainContext.fetch(FetchDescriptor<WakeRecord>())
+        }
+
+        /// True once the check alarm was cancelled and the record says the user passed.
+        func confirmed() -> Bool {
+            let passed = ((try? records()) ?? []).contains { $0.wakeUpCheckPassed == true }
+            return passed && engine.cancelledIDs.contains(checkID)
+        }
+    }
+
+    /// 07:05 on Tuesday: the alarm rang and was stopped, and the "Are you up?" notification is on screen.
+    private func makeRig() async throws -> Rig {
+        var calendar = SchedulerHarness.newCalendar()
+        calendar.locale = Locale(identifier: "en_US")
+        let start = calendar.date(from: DateComponents(year: 2026, month: 12, day: 21, hour: 12))!
+        let clock = TestClock(start)
+        let engine = FakeAlarmEngine(authorization: .authorized)
+        let services = AppServices.make(
+            engine: engine,
+            inMemory: true,
+            defaults: UserDefaults(suiteName: "birdi.tests.\(UUID().uuidString)")!,
+            isPad: false,
+            wakeUpNotifier: FakeWakeUpCheckNotifier(authorization: .authorized),
+            now: { clock.now },
+            calendar: { calendar }
+        )
+        await services.wakeUpChecks.refreshAuthorization()
+
+        var draft = AlarmDraft.newAlarm()
+        draft.wakeUpCheckEnabled = true
+        let alarm = await services.library.create(draft)
+
+        let ring = calendar.date(from: DateComponents(year: 2026, month: 12, day: 22, hour: 7))!
+        let entries = services.scheduler.scheduledEntries()
+        let primary = try XCTUnwrap(entries.first { $0.occurrence.kind == .primary && $0.occurrence.fireDate == ring })
+        let check = try XCTUnwrap(
+            entries.first { $0.occurrence.kind == .wakeUpCheck && $0.occurrence.originalFireDate == ring }
+        )
+        clock.now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 22, hour: 7, minute: 5))!
+        await engine.cancel(id: primary.alarmKitID)
+
+        return Rig(
+            services: services,
+            engine: engine,
+            delegate: AppDelegate(services: services),
+            alarm: alarm,
+            ring: ring,
+            checkID: check.alarmKitID
+        )
+    }
+
+    /// Calls `deliver` from a background queue, the way the system calls the delegate, and waits for the
+    /// completion. It then waits a little longer, so a second call would show up in the box.
+    private func deliver(_ input: NotificationResponseInput, to rig: Rig) async -> [Observed.Call] {
+        let observed = Observed()
+        let probe = Probe { [rig] in rig.confirmed() }
+        let delegate = rig.delegate
+        DispatchQueue.global().async {
+            delegate.deliver(input) {
+                observed.add(Observed.Call(onMain: Thread.isMainThread, probe: probe.read()))
+            }
+        }
+        await settle(observed)
+        return observed.calls
+    }
+
+    private func settle(_ observed: Observed) async {
+        var waited = 0
+        while observed.calls.isEmpty, waited < 500 {
+            try? await Task.sleep(for: .milliseconds(10))
+            waited += 1
+        }
+        try? await Task.sleep(for: .milliseconds(150))
+    }
+
+    // MARK: Tracer (CHK-02)
+
+    func testTracerImUpConfirmsTheCheckThenCompletesOnceOnTheMainThread() async throws {
+        let rig = try await makeRig()
+        let input = NotificationResponseInput(
+            actionIdentifier: UserNotificationsCheckNotifier.imUpActionIdentifier,
+            payload: rig.payload
+        )
+
+        let calls = await deliver(input, to: rig)
+
+        XCTAssertEqual(calls.count, 1, "the completion is called exactly once")
+        XCTAssertEqual(calls.first?.onMain, true, "UIKit asserts the main thread (build 3 crash)")
+        XCTAssertEqual(calls.first?.probe, true, "confirm had finished when the completion ran")
+        XCTAssertTrue(rig.engine.cancelledIDs.contains(rig.checkID), "the check alarm is cancelled")
+        XCTAssertEqual(try rig.records().first?.wakeUpCheckPassed, true)
+    }
+
+    func testTheDefaultTapAlsoConfirmsThenCompletesOnceOnTheMainThread() async throws {
+        let rig = try await makeRig()
+        let input = NotificationResponseInput(
+            actionIdentifier: UNNotificationDefaultActionIdentifier,
+            payload: rig.payload
+        )
+
+        let calls = await deliver(input, to: rig)
+
+        XCTAssertEqual(calls, [Observed.Call(onMain: true, probe: true)])
+        XCTAssertEqual(try rig.records().first?.wakeUpCheckPassed, true)
+    }
+
+    // MARK: Ignored responses still complete (T-01-26)
+
+    func testANilPayloadConfirmsNothingAndStillCompletesOnceOnTheMainThread() async throws {
+        let rig = try await makeRig()
+        let input = NotificationResponseInput(
+            actionIdentifier: UserNotificationsCheckNotifier.imUpActionIdentifier,
+            payload: nil
+        )
+
+        let calls = await deliver(input, to: rig)
+
+        XCTAssertEqual(calls, [Observed.Call(onMain: true, probe: false)])
+        XCTAssertTrue(try rig.records().isEmpty)
+        XCTAssertFalse(rig.engine.cancelledIDs.contains(rig.checkID))
+    }
+
+    func testAnActionBirdiDoesNotHandleConfirmsNothingAndStillCompletes() async throws {
+        let rig = try await makeRig()
+        for action in [UNNotificationDismissActionIdentifier, "SOMETHING_ELSE"] {
+            let input = NotificationResponseInput(actionIdentifier: action, payload: rig.payload)
+
+            let calls = await deliver(input, to: rig)
+
+            XCTAssertEqual(calls, [Observed.Call(onMain: true, probe: false)], action)
+        }
+        XCTAssertTrue(try rig.records().isEmpty)
+        XCTAssertFalse(rig.engine.cancelledIDs.contains(rig.checkID))
+    }
+
+    func testAResponseForANotificationWithNoCheckPayloadConfirmsNothingAndStillCompletes() async throws {
+        let rig = try await makeRig()
+        let forged: [[AnyHashable: Any]] = [
+            [:],
+            [WakeUpCheckPayload.alarmIDKey: "not a uuid", WakeUpCheckPayload.originalFireDateKey: 1.0],
+            [WakeUpCheckPayload.alarmIDKey: rig.alarm.id.uuidString],
+        ]
+        for userInfo in forged {
+            let input = NotificationResponseInput(
+                actionIdentifier: UNNotificationDefaultActionIdentifier,
+                userInfo: userInfo
+            )
+            XCTAssertNil(input.payload)
+
+            let calls = await deliver(input, to: rig)
+
+            XCTAssertEqual(calls, [Observed.Call(onMain: true, probe: false)])
+        }
+        XCTAssertTrue(try rig.records().isEmpty)
+        XCTAssertFalse(rig.engine.cancelledIDs.contains(rig.checkID))
+    }
+
+    // MARK: The input and the presentation seam
+
+    func testTheInputReadsTheActionAndTheCheckPayloadFromUserInfo() async throws {
+        let rig = try await makeRig()
+        let userInfo: [AnyHashable: Any] = [
+            WakeUpCheckPayload.alarmIDKey: rig.alarm.id.uuidString,
+            WakeUpCheckPayload.originalFireDateKey: rig.ring.timeIntervalSince1970,
+        ]
+
+        let input = NotificationResponseInput(
+            actionIdentifier: UserNotificationsCheckNotifier.imUpActionIdentifier,
+            userInfo: userInfo
+        )
+
+        XCTAssertEqual(input.actionIdentifier, "IM_UP")
+        XCTAssertEqual(input.payload, rig.payload)
+    }
+
+    func testPresentationOptionsAnswerBannerAndSoundOnceOnTheMainThread() async throws {
+        let rig = try await makeRig()
+        let answers = AnswerBox()
+        let delegate = rig.delegate
+
+        DispatchQueue.global().async {
+            delegate.presentationOptions { options in
+                answers.add(options: options, onMain: Thread.isMainThread)
+            }
+        }
+        var waited = 0
+        while answers.count == 0, waited < 500 {
+            try? await Task.sleep(for: .milliseconds(10))
+            waited += 1
+        }
+        try? await Task.sleep(for: .milliseconds(150))
+
+        XCTAssertEqual(answers.count, 1)
+        XCTAssertEqual(answers.first?.options, [.banner, .sound])
+        XCTAssertEqual(answers.first?.onMain, true)
+    }
+
+    // MARK: Negative control
+
+    /// The shape of the build 3 code (a non-isolated task that awaits main-actor work and then calls the
+    /// completion) calls it off the main thread in this same harness, so the main-thread assertions above can
+    /// fail. This does not execute the old production code, which needs system objects a test cannot build;
+    /// it shows that the harness can see the bug shape.
+    func testNegativeControlACompletionAfterAwaitingMainActorWorkRunsOffTheMainThread() async {
+        let observed = Observed()
+        DispatchQueue.global().async {
+            buildThreeShapedDelivery {
+                observed.add(Observed.Call(onMain: Thread.isMainThread, probe: false))
+            }
+        }
+
+        await settle(observed)
+
+        XCTAssertEqual(observed.calls.count, 1)
+        XCTAssertEqual(observed.calls.first?.onMain, false, "the build 3 shape resumes on the cooperative pool")
+    }
+}
+
+/// The presentation answers, for the same reason as `Observed`.
+private final class AnswerBox: @unchecked Sendable {
+    struct Answer: Sendable {
+        var options: UNNotificationPresentationOptions
+        var onMain: Bool
+    }
+
+    private let lock = NSLock()
+    private var answers: [Answer] = []
+
+    func add(options: UNNotificationPresentationOptions, onMain: Bool) {
+        lock.lock()
+        answers.append(Answer(options: options, onMain: onMain))
+        lock.unlock()
+    }
+
+    var count: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return answers.count
+    }
+
+    var first: Answer? {
+        lock.lock()
+        defer { lock.unlock() }
+        return answers.first
+    }
+}
