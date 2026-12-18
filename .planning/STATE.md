@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 01
 current_phase_name: Core Alarm Engine & Local Data
 status: executing
-stopped_at: Completed 01-04-PLAN.md
-last_updated: "2026-12-18T06:54:17.051Z"
+stopped_at: Completed 01-05-PLAN.md
+last_updated: "2026-12-18T07:16:34.153Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 01 execution started
-state_head: e41f9e62403c68ce00fab3e73ca9634c21cd05ae
+state_head: 06c6b6ee331c251e96a2c7e35eb500050b29ff7b
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 16
-  completed_plans: 4
+  completed_plans: 5
   percent: 0
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-17)
 ## Current Position
 
 Phase: 01 (Core Alarm Engine & Local Data) — EXECUTING
-Plan: 5 of 16
+Plan: 6 of 16
 Status: Ready to execute
 Last activity: 2026-12-18 — Phase 01 execution started
 
@@ -60,6 +60,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 01 P02 | 3 min | 2 tasks | 9 files |
 | Phase 01 P03 | 4 min | 3 tasks | 6 files |
 | Phase 01 P04 | 3 min | 2 tasks | 6 files |
+| Phase 01 P05 | 7 min | 3 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -82,6 +83,8 @@ Recent decisions affecting current work:
 - [Phase 01]: 01-03: reconcile keeps flagging a rung one-time alarm for disabling even after its dismissal is recorded, so a crash between record and disable heals on replay
 - [Phase 01]: AudioConfig encodes a nil preAlarmSoundID as explicit null so 'no pre-alarm sound' survives a round trip
 - [Phase 01]: ChallengeType decodes any unrecognized or non-string value as .shake; SoundCatalog drops malformed entries instead of failing the manifest
+- [Phase 01]: 01-05: Public repo dekay7/birdi with default branch main; bundle IDs org.kapadia.birdi, .widgets, .watchkitapp; Team ID 2H4UTGBF2M; CI on every push and PR
+- [Phase 01]: 01-05: gsd/phase-01 HEAD pushed to origin main via ci-verify.sh --main; local upstream not set; local master is an ancestor of origin/main so rename after Phase 1 is safe
 
 ### Pending Todos
 
@@ -103,6 +106,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-12-18T06:54:17.020Z
-Stopped at: Completed 01-04-PLAN.md
+Last session: 2026-12-18T07:16:34.122Z
+Stopped at: Completed 01-05-PLAN.md
 Resume file: None
