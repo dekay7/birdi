@@ -41,8 +41,14 @@ final class AlarmScheduler {
     @ObservationIgnored var handledProvider: () -> HandledOccurrences = { HandledOccurrences.none }
     /// Plan 01-15 names AlarmKit IDs the AlarmKit Lab owns, so orphan cleanup leaves them alone.
     @ObservationIgnored var orphanExclusions: () -> Set<UUID> = { [] }
+    /// Plan 01-11 supplies the primaries already recorded as wake history, so a dismissal AlarmKit keeps
+    /// replaying is never recorded twice (RESEARCH Pitfall 7).
+    @ObservationIgnored var recordedPrimariesProvider: () -> Set<OccurrenceRef> = { [] }
     /// Plan 01-11 records dismissals and disables rung one-time alarms from the reconcile result.
     @ObservationIgnored var eventHandler: ((ReconcileResult) async -> Void)?
+    /// Called with the live alarms on every AlarmKit update, before the debounce below, so the recorder can
+    /// notice an alarm that is alerting even when the resync it triggers runs later.
+    @ObservationIgnored var liveObserver: (([LiveAlarm]) -> Void)?
     /// How long `startObserving` waits after an AlarmKit change before resyncing.
     @ObservationIgnored var liveAlarmDebounce: Duration = .seconds(1)
 
@@ -52,8 +58,10 @@ final class AlarmScheduler {
     @ObservationIgnored private let settings: DeviceSettings
     @ObservationIgnored private let catalog: SoundCatalog
     @ObservationIgnored private let policy: WindowPolicy
-    @ObservationIgnored private let now: () -> Date
-    @ObservationIgnored private let calendar: () -> Calendar
+    /// The clock and calendar this scheduler plans with. `AlarmLibrary` actions read them too, so a skip or
+    /// an I'm Up is judged against the same time as the resync that follows it.
+    @ObservationIgnored let now: () -> Date
+    @ObservationIgnored let calendar: () -> Calendar
 
     @ObservationIgnored private var runningPass: Task<Void, Never>?
     @ObservationIgnored private var needsAnotherPass = false
@@ -144,7 +152,8 @@ final class AlarmScheduler {
         observers.append(
             Task { [weak self] in
                 var pending: Task<Void, Never>?
-                for await _ in liveStream {
+                for await live in liveStream {
+                    self?.liveObserver?(live)
                     pending?.cancel()
                     guard let delay = self?.liveAlarmDebounce else { return }
                     pending = Task { [weak self] in
@@ -218,8 +227,8 @@ final class AlarmScheduler {
             live: live,
             specs: specs,
             now: passNow,
-            recordedPrimaries: [],
-            resolvedWakeUpChecks: []
+            recordedPrimaries: recordedPrimariesProvider(),
+            resolvedWakeUpChecks: handledProvider().resolvedWakeUpChecks
         )
 
         // The handler records dismissals and switches off one-time alarms that rang, so read the alarms
@@ -230,15 +239,31 @@ final class AlarmScheduler {
             specs = alarms.map(\.spec)
         }
 
+        let handled = handledProvider()
         let desired = desiredOccurrences(
             specs: specs,
             now: passNow,
             calendar: passCalendar,
             policy: policy,
-            handled: handledProvider(),
+            handled: handled,
             includeWakeUpChecks: includeWakeUpChecks
         )
-        let plan = resyncPlan(desired: desired, scheduled: result.future)
+        var plan = resyncPlan(desired: desired, scheduled: result.future)
+
+        // A Wake-Up Check is scheduled ahead of time and has to survive the ring that precedes it.
+        // `desiredOccurrences` only builds checks for primaries that have not fired yet, so once the
+        // primary has rung the check is no longer "desired" and the diff would cancel it before it could
+        // ring. Keep it while the alarm still has the check on and the check has no answer.
+        if includeWakeUpChecks {
+            let checkSpecs = Dictionary(specs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            plan.toCancel.removeAll { entry in
+                let occurrence = entry.occurrence
+                return occurrence.kind == .wakeUpCheck
+                    && occurrence.originalFireDate <= passNow
+                    && checkSpecs[occurrence.alarmID]?.wakeUpCheckEnabled == true
+                    && !handled.resolvedWakeUpChecks.contains(occurrence.ref)
+            }
+        }
 
         // What the store should hold: everything still live, minus what gets cancelled below. Protected
         // entries (alerting or already due) are never part of the plan, so they are never cancelled.

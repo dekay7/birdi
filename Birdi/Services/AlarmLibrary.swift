@@ -14,8 +14,9 @@ final class AlarmLibrary {
     /// The reason the last save failed, or nil when it worked.
     private(set) var lastSaveError: String?
 
-    @ObservationIgnored private let modelContext: ModelContext
-    @ObservationIgnored private let scheduler: AlarmScheduler
+    // Not private: the Skip Next, Undo and I'm Up actions live in AlarmLibrary+Actions.swift.
+    @ObservationIgnored let modelContext: ModelContext
+    @ObservationIgnored let scheduler: AlarmScheduler
 
     init(modelContext: ModelContext, scheduler: AlarmScheduler) {
         self.modelContext = modelContext
@@ -58,7 +59,7 @@ final class AlarmLibrary {
         await scheduler.resyncAll(reason: .edit)
     }
 
-    private func save() {
+    func save() {
         do {
             try modelContext.save()
             lastSaveError = nil
