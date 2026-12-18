@@ -4,6 +4,19 @@ import Foundation
 import Observation
 import SwiftData
 
+/// An in-app message about a Wake-Up Check that could not run because notifications are off (CHK-01).
+struct WakeUpCheckNotice: Identifiable, Equatable, Sendable {
+    let alarmID: UUID
+    /// The primary alarm's fire date, which the check is keyed to.
+    let originalFireDate: Date
+    let text: String
+
+    /// Stable across launches: it is what a dismissal is stored under.
+    var id: String {
+        "\(alarmID.uuidString).\(Int(originalFireDate.timeIntervalSince1970.rounded(.down)))"
+    }
+}
+
 /// Keeps the "Are you up?" notifications in step with the Wake-Up Check alarms AlarmKit holds (CHK-01,
 /// CHK-02).
 ///
@@ -24,6 +37,13 @@ final class WakeUpCheckCoordinator {
     private(set) var lastSaveError: String?
     /// How many times a notification could not be added and its check alarm was cancelled instead.
     private(set) var failedAddCount = 0
+    /// Notices the user dismissed, oldest first. Only the newest `dismissedNoticeLimit` are kept.
+    private(set) var dismissedNoticeKeys: [String]
+
+    static let dismissedNoticesDefaultsKey = "birdi.dismissedCheckNotices.v1"
+    static let dismissedNoticeLimit = 50
+    /// A notice is offered for a check that should have run in the last day.
+    static let noticeLookback: TimeInterval = 24 * 60 * 60
 
     @ObservationIgnored private weak var services: AppServices?
     @ObservationIgnored private let notifier: any WakeUpCheckNotifier
@@ -33,6 +53,7 @@ final class WakeUpCheckCoordinator {
         self.services = services
         self.notifier = notifier
         self.defaults = defaults
+        self.dismissedNoticeKeys = defaults.stringArray(forKey: Self.dismissedNoticesDefaultsKey) ?? []
     }
 
     // MARK: Authorization (D-08)
@@ -182,5 +203,69 @@ final class WakeUpCheckCoordinator {
         await refreshAuthorization()
         // The check is now answered, so the pass does not schedule it again.
         await services.scheduler.resyncAll(reason: .alarmEvent)
+    }
+
+    // MARK: Denied-notifications notices (CHK-01)
+
+    /// One notice for each Wake-Up Check that could not run in the last 24 hours: the alarm has the check on,
+    /// it rang, the record holds no answer, and notifications are off. Newest first, without the ones the
+    /// user dismissed. Nothing shows while notifications are allowed.
+    func pendingNotices() -> [WakeUpCheckNotice] {
+        guard let services else { return [] }
+        let context = services.container.mainContext
+        let records = (try? context.fetch(FetchDescriptor<WakeRecord>())) ?? []
+        let alarms = (try? context.fetch(FetchDescriptor<WakeAlarm>())) ?? []
+        return pendingNotices(records: records, alarms: alarms)
+    }
+
+    /// The same, from rows the caller already has. Home passes its `@Query` results, so the list redraws when
+    /// the history changes.
+    func pendingNotices(records: [WakeRecord], alarms: [WakeAlarm]) -> [WakeUpCheckNotice] {
+        guard authorization == .denied, let services else { return [] }
+        let now = services.scheduler.now()
+        let calendar = services.scheduler.calendar()
+        let cutoff = now.addingTimeInterval(-Self.noticeLookback)
+        let checkAlarmIDs = Set(alarms.filter(\.wakeUpCheckEnabled).map(\.id))
+
+        var seen = Set<String>()
+        var notices: [WakeUpCheckNotice] = []
+        for record in records.sorted(by: { $0.scheduledTime > $1.scheduledTime }) {
+            guard
+                record.wakeUpCheckPassed == nil,
+                record.scheduledTime >= cutoff,
+                record.scheduledTime <= now,
+                checkAlarmIDs.contains(record.alarmID)
+            else { continue }
+            let notice = WakeUpCheckNotice(
+                alarmID: record.alarmID,
+                originalFireDate: record.scheduledTime,
+                text: "Your Wake-Up Check after the \(Self.timeText(record.scheduledTime, calendar: calendar)) "
+                    + "alarm did not run because notifications are off."
+            )
+            guard !dismissedNoticeKeys.contains(notice.id), seen.insert(notice.id).inserted else { continue }
+            notices.append(notice)
+        }
+        return notices
+    }
+
+    /// Hides one notice for good, remembering the newest 50 dismissals.
+    func dismissNotice(_ notice: WakeUpCheckNotice) {
+        guard !dismissedNoticeKeys.contains(notice.id) else { return }
+        dismissedNoticeKeys.append(notice.id)
+        if dismissedNoticeKeys.count > Self.dismissedNoticeLimit {
+            dismissedNoticeKeys.removeFirst(dismissedNoticeKeys.count - Self.dismissedNoticeLimit)
+        }
+        defaults.set(dismissedNoticeKeys, forKey: Self.dismissedNoticesDefaultsKey)
+    }
+
+    /// The alarm time as the user sees it, in the scheduler's calendar and locale: "7:00 AM".
+    private static func timeText(_ date: Date, calendar: Calendar) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.locale = calendar.locale ?? .current
+        formatter.dateStyle = .none
+        formatter.timeStyle = .short
+        return formatter.string(from: date)
     }
 }

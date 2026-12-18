@@ -573,6 +573,118 @@ final class WakeUpCheckTests: XCTestCase {
         XCTAssertFalse(m.rig.checkRequests.isEmpty, "the other mornings keep their check alarms")
     }
 
+    // MARK: Denied-notifications notices (CHK-01)
+
+    /// Notifications denied, one alarm with the check on, and a record for this morning's 07:00 ring.
+    private func makeDeniedRig(recordHoursAgo hours: Double = 5, checkOn: Bool = true) async throws -> (Rig, WakeAlarm, Date) {
+        let rig = makeRig(authorization: .denied)
+        await rig.coordinator.refreshAuthorization()
+        var draft = AlarmDraft.newAlarm()
+        draft.wakeUpCheckEnabled = checkOn
+        let alarm = await rig.services.library.create(draft)
+        // The clock is Monday 12:00, so 5 hours ago is Monday 07:00.
+        let ring = rig.clock.now.addingTimeInterval(-hours * 3600)
+        rig.services.container.mainContext.insert(
+            WakeRecord(alarmID: alarm.id, scheduledTime: ring, dismissedTime: ring.addingTimeInterval(60), dismissedEarly: false)
+        )
+        try rig.services.container.mainContext.save()
+        return (rig, alarm, ring)
+    }
+
+    func testADeniedCheckProducesOneNoticeWithTheAlarmTime() async throws {
+        let (rig, alarm, ring) = try await makeDeniedRig()
+
+        let notices = rig.coordinator.pendingNotices()
+
+        XCTAssertEqual(notices.count, 1)
+        let notice = try XCTUnwrap(notices.first)
+        XCTAssertEqual(notice.alarmID, alarm.id)
+        XCTAssertEqual(notice.originalFireDate, ring)
+        XCTAssertTrue(notice.text.hasPrefix("Your Wake-Up Check after the "), notice.text)
+        XCTAssertTrue(notice.text.contains("7:00"), notice.text)
+        XCTAssertTrue(notice.text.hasSuffix(" alarm did not run because notifications are off."), notice.text)
+    }
+
+    func testNoNoticeWhileNotificationsAreAllowed() async throws {
+        let (rig, _, _) = try await makeDeniedRig()
+        rig.notifier.state = .authorized
+        await rig.coordinator.refreshAuthorization()
+
+        XCTAssertTrue(rig.coordinator.pendingNotices().isEmpty)
+    }
+
+    func testNoNoticeWhenTheCheckWasAnsweredOrFailedOrNeverOn() async throws {
+        // Answered: passed is true.
+        let (answered, _, _) = try await makeDeniedRig()
+        try answered.records().first?.wakeUpCheckPassed = true
+        XCTAssertTrue(answered.coordinator.pendingNotices().isEmpty)
+
+        // The check alarm rang unanswered: the failure is recorded, not a notice.
+        let (failed, _, _) = try await makeDeniedRig()
+        try failed.records().first?.wakeUpCheckPassed = false
+        XCTAssertTrue(failed.coordinator.pendingNotices().isEmpty)
+
+        // The alarm does not have the check on.
+        let (off, _, _) = try await makeDeniedRig(checkOn: false)
+        XCTAssertTrue(off.coordinator.pendingNotices().isEmpty)
+    }
+
+    func testNoNoticeForARecordOlderThanADayOrInTheFuture() async throws {
+        let (old, _, _) = try await makeDeniedRig(recordHoursAgo: 25)
+        XCTAssertTrue(old.coordinator.pendingNotices().isEmpty)
+
+        let (recent, _, _) = try await makeDeniedRig(recordHoursAgo: 23)
+        XCTAssertEqual(recent.coordinator.pendingNotices().count, 1)
+
+        let (future, _, _) = try await makeDeniedRig(recordHoursAgo: -2)
+        XCTAssertTrue(future.coordinator.pendingNotices().isEmpty)
+    }
+
+    func testDismissingANoticeHidesItAndSurvivesARelaunch() async throws {
+        let (rig, _, _) = try await makeDeniedRig()
+        let notice = try XCTUnwrap(rig.coordinator.pendingNotices().first)
+
+        rig.coordinator.dismissNotice(notice)
+        XCTAssertTrue(rig.coordinator.pendingNotices().isEmpty)
+        XCTAssertEqual(rig.defaults.stringArray(forKey: "birdi.dismissedCheckNotices.v1"), [notice.id])
+
+        // A new coordinator on the same defaults, as after a relaunch.
+        let again = WakeUpCheckCoordinator(
+            services: rig.services,
+            notifier: FakeWakeUpCheckNotifier(authorization: .denied),
+            defaults: rig.defaults
+        )
+        await again.refreshAuthorization()
+        XCTAssertTrue(again.pendingNotices().isEmpty)
+        XCTAssertEqual(again.dismissedNoticeKeys, [notice.id])
+    }
+
+    func testOnlyTheNewestFiftyDismissalsAreKept() async throws {
+        let rig = makeRig()
+        let base = rig.clock.now
+        let notices = (0..<55).map { index in
+            WakeUpCheckNotice(alarmID: UUID(), originalFireDate: base.addingTimeInterval(Double(index) * 60), text: "n\(index)")
+        }
+
+        for notice in notices { rig.coordinator.dismissNotice(notice) }
+        rig.coordinator.dismissNotice(notices[54])
+
+        let stored = try XCTUnwrap(rig.defaults.stringArray(forKey: "birdi.dismissedCheckNotices.v1"))
+        XCTAssertEqual(stored.count, 50)
+        XCTAssertEqual(stored, notices.suffix(50).map(\.id), "the oldest five were dropped, a repeat adds nothing")
+    }
+
+    func testANoticeReturnsNoneForAnUnrelatedRecordedAlarm() async throws {
+        let (rig, _, ring) = try await makeDeniedRig()
+        // A record for an alarm that no longer exists.
+        rig.services.container.mainContext.insert(
+            WakeRecord(alarmID: UUID(), scheduledTime: ring.addingTimeInterval(60), dismissedTime: ring, dismissedEarly: false)
+        )
+        try rig.services.container.mainContext.save()
+
+        XCTAssertEqual(rig.coordinator.pendingNotices().count, 1)
+    }
+
     // MARK: Plain values
 
     func testTheNotificationIdentifiersAreWhatTheDelegateExpects() {

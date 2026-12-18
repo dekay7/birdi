@@ -34,7 +34,10 @@ struct AlarmsHomeView: View {
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            ScheduleStatusBanner()
+            VStack(spacing: 0) {
+                ScheduleStatusBanner()
+                WakeUpCheckNoticesView()
+            }
         }
         .navigationTitle("Alarms")
         .toolbar {
