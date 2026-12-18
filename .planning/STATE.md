@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 01
 current_phase_name: Core Alarm Engine & Local Data
 status: executing
-stopped_at: Completed 01-13-PLAN.md
-last_updated: "2026-12-18T18:14:34.366Z"
+stopped_at: Completed 01-14-PLAN.md
+last_updated: "2026-12-18T19:06:08.447Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 01 execution started
-state_head: a9bfd0c7ecc56f476db3e83495c91cbe4cafb3cf
+state_head: b72bc350a830f7504cd0cf1b0b0435de4425dc9c
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 16
-  completed_plans: 14
+  completed_plans: 15
   percent: 0
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-17)
 ## Current Position
 
 Phase: 01 (Core Alarm Engine & Local Data) — EXECUTING
-Plan: 14 of 16
+Plan: 15 of 16
 Status: Ready to execute
 Last activity: 2026-12-18 — Phase 01 execution started
 
@@ -70,6 +70,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 01 P12 | 17 min | 3 tasks | 11 files |
 | Phase 01 P15 | 21 min | 2 tasks | 13 files |
 | Phase 01 P13 | 20 min | 3 tasks | 10 files |
+| Phase 01 P14 | 20 min | 3 tasks | 12 files |
 
 ## Accumulated Context
 
@@ -114,6 +115,9 @@ Recent decisions affecting current work:
 - [Phase 01]: AppServices keeps the engine and builds the AlarmKit Lab through makeAlarmKitLab(); the lab registry and scheduler.orphanExclusions share one set of defaults
 - [Phase 01]: Settings toggle writes the value synchronously then runs applyRingSetting, which always resyncs with reason settingsChange; rapid toggles coalesce through single-flight resyncAll
 - [Phase 01]: Bedside Mode note (DEC-03) is the Audio footer, with a one-line version under Sunrise; Sunrise and Audio edit only the editor draft
+- [Phase 01]: 01-14: a failed Wake-Up Check notification add cancels the paired check alarm directly and does not resync at once; afterResync runs inside the pass, so waiting on resyncAll would deadlock and a fire-and-forget resync would loop. The next pass retries the pair
+- [Phase 01]: 01-14: every lifecycle resync and confirm read the notification permission first, because a background refresh or an I'm up tap can start a fresh process where includeWakeUpChecks is false and a pass would cancel every check alarm
+- [Phase 01]: 01-14: AppDelegate owns the services graph and lifecycle and registers the notification delegate before the first scene; the delegate reads a Sendable payload and never takes an AlarmKit ID from it
 
 ### Pending Todos
 
@@ -135,6 +139,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-12-18T18:14:34.306Z
-Stopped at: Completed 01-13-PLAN.md
+Last session: 2026-12-18T19:06:08.369Z
+Stopped at: Completed 01-14-PLAN.md
 Resume file: None

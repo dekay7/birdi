@@ -49,8 +49,8 @@ Requirements for the initial release. Each maps to exactly one roadmap phase.
 
 ### Wake-Up Check
 
-- [ ] **CHK-01**: The Alarm Editor has a Wake-Up Check section (toggle plus delay, default 5 minutes) that requests notification permission just-in-time, and when notifications are denied the toggle is hidden with a short note and fallback messages appear in-app on next open
-- [ ] **CHK-02**: With Wake-Up Check on, a notification "Are you up?" with an "I'm up" action arrives at the original time plus the delay, and an AlarmKit alarm is pre-scheduled 30 seconds later; tapping "I'm up" cancels that alarm and sets `wakeUpCheckPassed = true`, otherwise the alarm rings; the check runs once only
+- [x] **CHK-01**: The Alarm Editor has a Wake-Up Check section (toggle plus delay, default 5 minutes) that requests notification permission just-in-time, and when notifications are denied the toggle is hidden with a short note and fallback messages appear in-app on next open
+- [x] **CHK-02**: With Wake-Up Check on, a notification "Are you up?" with an "I'm up" action arrives at the original time plus the delay, and an AlarmKit alarm is pre-scheduled 30 seconds later; tapping "I'm up" cancels that alarm and sets `wakeUpCheckPassed = true`, otherwise the alarm rings; the check runs once only
 
 ### Alarms Home and Editor
 
@@ -216,8 +216,8 @@ Which phases cover which requirements. Each requirement maps to exactly one phas
 | ACT-02 | Phase 1 | Complete |
 | ACT-03 | Phase 1 | Complete |
 | ACT-04 | Phase 2 | Pending |
-| CHK-01 | Phase 1 | Pending |
-| CHK-02 | Phase 1 | Pending |
+| CHK-01 | Phase 1 | Complete |
+| CHK-02 | Phase 1 | Complete |
 | HOME-01 | Phase 1 | Complete |
 | HOME-02 | Phase 1 | Complete |
 | HOME-03 | Phase 1 | Complete |
