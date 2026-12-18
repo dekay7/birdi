@@ -21,6 +21,11 @@ final class AppServices {
     /// Held here because the scheduler's hooks capture the recorder strongly while the recorder only holds
     /// the library weakly. Without this reference the library would be released at once.
     let recorder: AlarmEventRecorder
+    /// The AlarmKit IDs the AlarmKit Lab owns. The scheduler's `orphanExclusions` reads this same registry
+    /// (same UserDefaults), so a resync never cancels a lab alarm as an orphan (plan 01-15 handoff).
+    let labRegistry: LabRegistry
+    /// The engine the scheduler uses, kept here so the AlarmKit Lab can schedule through the same one.
+    let engine: any AlarmEngine
     /// Set when Birdi could not open its saved alarms and is running from memory instead. Home shows it.
     let storageProblem: String?
 
@@ -31,6 +36,8 @@ final class AppServices {
         scheduler: AlarmScheduler,
         library: AlarmLibrary,
         recorder: AlarmEventRecorder,
+        labRegistry: LabRegistry,
+        engine: any AlarmEngine,
         storageProblem: String?
     ) {
         self.container = container
@@ -39,6 +46,8 @@ final class AppServices {
         self.scheduler = scheduler
         self.library = library
         self.recorder = recorder
+        self.labRegistry = labRegistry
+        self.engine = engine
         self.storageProblem = storageProblem
     }
 
@@ -104,6 +113,11 @@ final class AppServices {
         let recorder = AlarmEventRecorder(modelContext: context, now: now)
         recorder.install(on: scheduler, library: library)
 
+        // The lab and the scheduler read one registry on one set of defaults. If they differed, the
+        // scheduler would cancel the lab's alarms as orphans on the next resync.
+        let labRegistry = LabRegistry(defaults: defaults)
+        scheduler.orphanExclusions = { labRegistry.ids }
+
         return AppServices(
             container: container,
             settings: settings,
@@ -111,7 +125,21 @@ final class AppServices {
             scheduler: scheduler,
             library: library,
             recorder: recorder,
+            labRegistry: labRegistry,
+            engine: engine,
             storageProblem: storageProblem
+        )
+    }
+
+    /// An AlarmKit Lab on this app's engine, registry and catalog (FND-07). Settings builds one when the
+    /// Diagnostics screen opens.
+    func makeAlarmKitLab() -> AlarmKitLab {
+        let scheduler = self.scheduler
+        return AlarmKitLab(
+            engine: engine,
+            registry: labRegistry,
+            catalog: catalog,
+            realScheduledCount: { scheduler.scheduledEntries().count }
         )
     }
 

@@ -24,6 +24,14 @@ struct AlarmsHomeView: View {
 
     var body: some View {
         List {
+            // The card acts on the soonest occurrence only (D-04), so it sits apart from the rows.
+            if !alarms.isEmpty {
+                Section {
+                    NextAlarmCard(alarms: alarms)
+                        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                        .listRowBackground(Color.clear)
+                }
+            }
             ForEach(orderedAlarms, id: \.id) { alarm in
                 AlarmRowView(alarm: alarm) { route = .edit(alarm) }
             }
