@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     private let isTestHost: Bool
 
     var wakeUpChecks: WakeUpCheckCoordinator { services.wakeUpChecks }
+    var wakeUpPrompts: WakeUpPromptCoordinator { services.wakeUpPrompts }
 
     override init() {
         // A hosted XCTest run gets fake services, so it never schedules a real alarm or notification.
@@ -68,7 +69,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         presentationOptions(completion: completionHandler)
     }
 
-    /// "I'm up", or a tap on the notification itself, confirms the check (CHK-02).
+    /// "I'm up" confirms the check. A tap on the notification itself opens Birdi and shows the "Are you up?"
+    /// prompt (CHK-02).
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse,
@@ -101,16 +103,20 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         }
     }
 
-    /// "I'm up" or the default tap with a payload confirms the check. A payload that does not parse, and any
-    /// other action, is ignored (threat T-01-26). The AlarmKit ID is never taken from the payload.
+    /// The "I'm up" action with a payload still confirms the check directly, a shortcut for a person who knows
+    /// what they are answering. The default tap does not confirm: it opens Birdi, and the prompt appears
+    /// because the rule says a check is active, so the person must press "I'm up" there. `notificationTapped`
+    /// re-runs that rule for the case where Birdi is already in the foreground and no scene change will. A
+    /// payload that does not parse, and any other action, is ignored (threat T-01-26). The AlarmKit ID is
+    /// never taken from the payload. The completion path is `deliver`'s and is not changed here.
     @MainActor
     func handle(_ input: NotificationResponseInput) async {
-        guard
-            input.actionIdentifier == UserNotificationsCheckNotifier.imUpActionIdentifier
-                || input.actionIdentifier == UNNotificationDefaultActionIdentifier
-        else { return }
         guard let payload = input.payload else { return }
-        await wakeUpChecks.confirm(payload)
+        if input.actionIdentifier == UserNotificationsCheckNotifier.imUpActionIdentifier {
+            await wakeUpChecks.confirm(payload)
+        } else if input.actionIdentifier == UNNotificationDefaultActionIdentifier {
+            wakeUpPrompts.notificationTapped(payload)
+        }
     }
 }
 
