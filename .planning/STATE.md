@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 01
 current_phase_name: Core Alarm Engine & Local Data
 status: executing
-stopped_at: Completed 01-12-PLAN.md
-last_updated: "2026-12-18T17:26:04.388Z"
+stopped_at: Completed 01-15-PLAN.md
+last_updated: "2026-12-18T17:50:21.251Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 01 execution started
-state_head: 37d6831a14bb844bf99709ba88ad6d654253ae27
+state_head: 8847c048bb937a93e570ab46268dc1da0ef11ccd
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 16
-  completed_plans: 12
+  completed_plans: 13
   percent: 0
 ---
 
@@ -68,6 +68,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 01 P09 | 70 min | 3 tasks | 10 files |
 | Phase 01 P11 | 35 min | 2 tasks | 6 files |
 | Phase 01 P12 | 17 min | 3 tasks | 11 files |
+| Phase 01 P15 | 21 min | 2 tasks | 13 files |
 
 ## Accumulated Context
 
@@ -106,6 +107,9 @@ Recent decisions affecting current work:
 - [Phase 01]: 01-12: Editor Save with no change writes nothing (compared against the draft it opened with), preserving a pending skip and background changes
 - [Phase 01]: 01-12: Background refresh handler submits the next request before resyncing so the daily chain survives a cut-short run
 - [Phase 01]: 01-12: AppServices keeps the recorder alive, falls back to in-memory storage with a Home banner if SwiftData fails, and a hosted XCTest run uses fake services
+- [Phase 01]: Plan 01-15: lab alarm IDs are registered before they are scheduled (and removed on failure), so a resync triggered mid-probe never sees an unlisted live alarm
+- [Phase 01]: Plan 01-15: limit probe reports N as probe alarms plus lab alarms already held, so the logged total is what AlarmKit really held when it refused
+- [Phase 01]: Plan 01-15: AlarmKit Lab is built but not reachable; plan 01-13 must add the Settings row and set scheduler.orphanExclusions from the same LabRegistry/UserDefaults
 
 ### Pending Todos
 
@@ -127,6 +131,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-12-18T17:26:04.351Z
-Stopped at: Completed 01-12-PLAN.md
+Last session: 2026-12-18T17:50:21.194Z
+Stopped at: Completed 01-15-PLAN.md
 Resume file: None
