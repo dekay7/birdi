@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 01
 current_phase_name: Core Alarm Engine & Local Data
 status: executing
-stopped_at: Completed 01-07-PLAN.md
-last_updated: "2026-12-18T15:29:40.008Z"
+stopped_at: Completed 01-09-PLAN.md
+last_updated: "2026-12-18T16:45:21.102Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 01 execution started
-state_head: 61b6f29830610dc74b0d0acedcd523c03fda83bf
+state_head: 738f644d1dd48d8cbe30694e96e318e72c8895dd
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 16
-  completed_plans: 9
+  completed_plans: 10
   percent: 0
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-17)
 ## Current Position
 
 Phase: 01 (Core Alarm Engine & Local Data) — EXECUTING
-Plan: 10 of 16
+Plan: 11 of 16
 Status: Ready to execute
 Last activity: 2026-12-18 — Phase 01 execution started
 
@@ -65,6 +65,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 01 P10 | 70 min | 2 tasks | 5 files |
 | Phase 01 P08 | 30 min | 3 tasks | 7 files |
 | Phase 01 P07 | 35 min | 3 tasks | 7 files |
+| Phase 01 P09 | 70 min | 3 tasks | 10 files |
 
 ## Accumulated Context
 
@@ -93,6 +94,11 @@ Recent decisions affecting current work:
 - [Phase 01]: 01-10: AlarmDisplay.compactTitle added in BirdiCore so the 8-Character emoji-safe compact title is Linux tested; StandBy layout uses isActivityFullscreen (compiled on Xcode 26)
 - [Phase 01]: App Store Connect record is named 'Birdi Sleep'; deploy Team API key escalated to Admin after a cloud signing permission error (user approved, old key revoked)
 - [Phase 01]: Plan 01-07: WakeAlarm configs stored as JSON Data blobs with typed accessors (user chose json-blob); unknown stored challenge raw value reads as .shake; WakeRecord.matching is the upsert lookup because the store never merges rows
+- [Phase 01]: AlarmScheduler resyncAll is single-flight: overlapping calls coalesce into one follow-up pass (passCount exposed for tests)
+- [Phase 01]: Orphan cleanup runs before new alarms are scheduled so orphans do not hold slots under AlarmKit's limit
+- [Phase 01]: Ring-toggle-off check runs before the authorization check; alerting alarms are never cancelled on any path
+- [Phase 01]: BirdiWidgets depends on BirdiCore directly because BirdiShared builds as a dynamic package framework once the test target uses it
+- [Phase 01]: AlarmKitEngine uses the stopButton alert initializer on iOS 26.0 because the title-only initializer needs 26.1
 
 ### Pending Todos
 
@@ -114,6 +120,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-12-18T15:29:39.973Z
-Stopped at: Completed 01-07-PLAN.md
+Last session: 2026-12-18T16:45:21.064Z
+Stopped at: Completed 01-09-PLAN.md
 Resume file: None

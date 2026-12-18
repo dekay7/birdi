@@ -33,11 +33,11 @@ Requirements for the initial release. Each maps to exactly one roadmap phase.
 ### Scheduling
 
 - [x] **SCHED-01**: BirdiCore computes the next occurrence dates for one-time and repeating alarms using `Calendar.nextDate(after:matching:matchingPolicy: .nextTime, repeatedTimePolicy: .first)`, and Linux tests prove spring-forward (2:30 AM fires at 3:00 AM) and fall-back (fires once, on the first occurrence) behavior
-- [ ] **SCHED-02**: Each enabled alarm is materialized as individual `.fixed(Date)` AlarmKit alarms covering the next 14 days, and AlarmKit weekly repeat schedules are never used (DEC-01)
+- [x] **SCHED-02**: Each enabled alarm is materialized as individual `.fixed(Date)` AlarmKit alarms covering the next 14 days, and AlarmKit weekly repeat schedules are never used (DEC-01)
 - [ ] **SCHED-03**: `AlarmScheduler.resyncAll()` diffs desired versus scheduled occurrences and runs on app launch, app foreground, any alarm edit, `NSSystemTimeZoneDidChange` and `NSCalendarDayChanged`, so wall-clock times stay correct after a time zone change
 - [ ] **SCHED-04**: A daily `BGAppRefreshTask` tops up the 14-day window so alarms keep ringing when the app has not been opened for days
 - [ ] **SCHED-05**: A one-time alarm disables itself after it rings
-- [ ] **SCHED-06**: The mapping from each alarm to its scheduled AlarmKit IDs and fire dates (plus any active backup-chain and Wake-Up Check IDs) is stored locally per device in UserDefaults, so each device schedules independently (DEC-12)
+- [x] **SCHED-06**: The mapping from each alarm to its scheduled AlarmKit IDs and fire dates (plus any active backup-chain and Wake-Up Check IDs) is stored locally per device in UserDefaults, so each device schedules independently (DEC-12)
 - [ ] **SCHED-07**: Birdi requests AlarmKit authorization just-in-time when the first alarm is saved (with `NSAlarmKitUsageDescription`), and if it is denied or revoked the Alarms Home screen shows a banner explaining that alarms cannot ring until enabled in iOS Settings
 
 ### Alarm Actions
@@ -206,11 +206,11 @@ Which phases cover which requirements. Each requirement maps to exactly one phas
 | DATA-05 | Phase 1 | Complete |
 | DATA-06 | Phase 1 | Complete |
 | SCHED-01 | Phase 1 | Complete |
-| SCHED-02 | Phase 1 | Pending |
+| SCHED-02 | Phase 1 | Complete |
 | SCHED-03 | Phase 1 | Pending |
 | SCHED-04 | Phase 1 | Pending |
 | SCHED-05 | Phase 1 | Pending |
-| SCHED-06 | Phase 1 | Pending |
+| SCHED-06 | Phase 1 | Complete |
 | SCHED-07 | Phase 1 | Pending |
 | ACT-01 | Phase 1 | Pending |
 | ACT-02 | Phase 1 | Pending |
