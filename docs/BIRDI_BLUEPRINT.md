@@ -171,7 +171,7 @@ final class WakeRecord {
 | **`T - 5 min`** | `BirdiWatch` Smart Alarm session fires silent wrist haptic taps (suppressed if Watch is charging). |
 | **`T = 0` (Alarm Time)** | Primary `AlarmKit` alarm fires. If Bedside Mode is open (phone unlocked), AlarmKit shows a banner, so Birdi also presents its own full-screen Active Alarm view. Heavy Sleeper: AlarmKit's Stop button cannot be removed, so the backup chain (below) enforces the challenge. |
 | **On Dismiss (or Early "I'm Up")** | Restores pre-Bedside screen brightness, logs `WakeRecord`, opens **Morning Briefing Card** if the app is foreground. If dismissed from the Lock Screen (app not opened), the briefing shows on the next app open within 3 hours. |
-| **`Original T + 5 min`** | If Wake-Up Check is enabled: a notification asks "Are you up?" with an "I'm up" action, and an AlarmKit alarm is pre-scheduled 30 seconds later. Tapping the action cancels that alarm and sets `wakeUpCheckPassed = true`. If unanswered, the alarm rings (with challenge if Heavy Sleeper is on). The check runs once only; there is no second check. |
+| **`Original T + 5 min`** | If Wake-Up Check is enabled: a notification asks "Are you up?" with an "I'm up" action, and an AlarmKit alarm is pre-scheduled 60 seconds later. Tapping the action cancels that alarm and sets `wakeUpCheckPassed = true`. If unanswered, the alarm rings (with challenge if Heavy Sleeper is on). The check runs once only; there is no second check. |
 
 ### Scheduling Model (Rolling One-Shots)
 AlarmKit's weekly repeat schedules cannot skip a single occurrence, so Birdi never uses them.
