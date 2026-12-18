@@ -178,6 +178,7 @@ final class AppLifecycleTests: XCTestCase {
         }
     }
 
+    @MainActor
     private struct ZoneRig {
         let services: AppServices
         let center: NotificationCenter
