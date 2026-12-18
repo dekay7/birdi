@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 01
 current_phase_name: Core Alarm Engine & Local Data
 status: executing
-stopped_at: Completed 01-01-PLAN.md
-last_updated: "2026-12-18T06:40:42.055Z"
+stopped_at: Completed 01-02-PLAN.md
+last_updated: "2026-12-18T06:45:53.648Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 01 execution started
-state_head: dc517bafb07975be486e1faefa0acc364d590bec
+state_head: 4a8b8f217bf6b09f0959bc9195c130d069461323
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 16
-  completed_plans: 1
+  completed_plans: 2
   percent: 0
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-17)
 ## Current Position
 
 Phase: 01 (Core Alarm Engine & Local Data) — EXECUTING
-Plan: 2 of 16
+Plan: 3 of 16
 Status: Ready to execute
 Last activity: 2026-12-18 — Phase 01 execution started
 
@@ -57,6 +57,7 @@ Progress: [░░░░░░░░░░] 0%
 | Plan | Duration | Tasks | Files |
 |------|----------|-------|-------|
 | Phase 01 P01 | 5 min | 2 tasks | 9 files |
+| Phase 01 P02 | 3 min | 2 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -73,6 +74,8 @@ Recent decisions affecting current work:
 - [Ordering]: Linux and simulator work first; signing and the TestFlight pipeline as soon as the Xcode project builds in CI (plan 01-08, wave 4, user decision 2026-12-18); the on-device AlarmKit spike last in Phase 1. Enrollment is active as of 2026-12-17, so this is the build order, not a gate.
 - [Phase 01]: 01-01: 64 cap is shared by primaries and wake-up checks; primaries win, checks fill remaining slots up to 32
 - [Phase 01]: 01-01: BirdiCore resync keyed on (alarmID, fireDate, kind); window end stepped with Calendar, never seconds
+- [Phase 01]: Sound check allow-list is exact (CC0-1.0, CC-BY-4.0, CC-BY-3.0); NC and ND detection only picks the error message. Audio files are found recursively so nested files fail as not listed.
+- [Phase 01]: Placeholder tones default to 20 s (882 KB each); generator refuses above 25 s without --allow-long. Big-endian PCM CAF acceptance by AlarmKit is unproven until FND-07; --endianness little is the fallback.
 
 ### Pending Todos
 
@@ -94,6 +97,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-12-18T06:40:42.024Z
-Stopped at: Completed 01-01-PLAN.md
+Last session: 2026-12-18T06:45:53.618Z
+Stopped at: Completed 01-02-PLAN.md
 Resume file: None
