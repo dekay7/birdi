@@ -23,11 +23,11 @@ Requirements for the initial release. Each maps to exactly one roadmap phase.
 
 ### Data and Persistence
 
-- [ ] **DATA-01**: A `WakeAlarm` SwiftData model exists with the blueprint fields (id, label, hour, minute, repeatDays, isEnabled, skippedOccurrence, sunrise, audio, heavySleeper, wakeUpCheckEnabled, wakeUpCheckDelayMinutes), a default on every property, and no `@Attribute(.unique)`
-- [ ] **DATA-02**: A `WakeRecord` SwiftData model exists (id, alarmID, scheduledTime, dismissedTime, dismissedEarly, challengeCompleted, backupChainExhausted, wakeUpCheckPassed, briefingShown) with defaults on every property
+- [x] **DATA-01**: A `WakeAlarm` SwiftData model exists with the blueprint fields (id, label, hour, minute, repeatDays, isEnabled, skippedOccurrence, sunrise, audio, heavySleeper, wakeUpCheckEnabled, wakeUpCheckDelayMinutes), a default on every property, and no `@Attribute(.unique)`
+- [x] **DATA-02**: A `WakeRecord` SwiftData model exists (id, alarmID, scheduledTime, dismissedTime, dismissedEarly, challengeCompleted, backupChainExhausted, wakeUpCheckPassed, briefingShown) with defaults on every property
 - [x] **DATA-03**: `SunriseConfig`, `AudioConfig`, `HeavySleeperConfig` and `ChallengeType` are Codable with a custom `init(from:)` that uses `decodeIfPresent` for every field, so adding a field later never breaks stored alarms
-- [ ] **DATA-04**: The models are wrapped in `BirdiSchemaV1` (VersionedSchema) with a `SchemaMigrationPlan`, so a later schema version can migrate stored data
-- [ ] **DATA-05**: `LightControlService` and `WeatherProvider` protocols are defined in BirdiShared so Phase 5 can swap in real implementations without touching SunriseEngine or BriefingService (DEC-07)
+- [x] **DATA-04**: The models are wrapped in `BirdiSchemaV1` (VersionedSchema) with a `SchemaMigrationPlan`, so a later schema version can migrate stored data
+- [x] **DATA-05**: `LightControlService` and `WeatherProvider` protocols are defined in BirdiShared so Phase 5 can swap in real implementations without touching SunriseEngine or BriefingService (DEC-07)
 - [x] **DATA-06**: `BirdiAlarmMetadata` conforms to AlarmKit's `AlarmMetadata` and carries the alarm label, sunrise time and challenge flag, so no App Group is needed in Phases 1-4 (DEC-09)
 
 ### Scheduling
@@ -199,11 +199,11 @@ Which phases cover which requirements. Each requirement maps to exactly one phas
 | FND-05 | Phase 1 | Complete |
 | FND-06 | Phase 1 | Complete |
 | FND-07 | Phase 1 | Blocked |
-| DATA-01 | Phase 1 | Pending |
-| DATA-02 | Phase 1 | Pending |
+| DATA-01 | Phase 1 | Complete |
+| DATA-02 | Phase 1 | Complete |
 | DATA-03 | Phase 1 | Complete |
-| DATA-04 | Phase 1 | Pending |
-| DATA-05 | Phase 1 | Pending |
+| DATA-04 | Phase 1 | Complete |
+| DATA-05 | Phase 1 | Complete |
 | DATA-06 | Phase 1 | Complete |
 | SCHED-01 | Phase 1 | Complete |
 | SCHED-02 | Phase 1 | Pending |

@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 01
 current_phase_name: Core Alarm Engine & Local Data
 status: executing
-stopped_at: Completed 01-08-PLAN.md
-last_updated: "2026-12-18T09:32:23.268Z"
+stopped_at: Completed 01-07-PLAN.md
+last_updated: "2026-12-18T15:29:40.008Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 01 execution started
-state_head: 789300f160f6ea602ffd29428ff8ce8923c0cba2
+state_head: 61b6f29830610dc74b0d0acedcd523c03fda83bf
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 16
-  completed_plans: 8
+  completed_plans: 9
   percent: 0
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-17)
 ## Current Position
 
 Phase: 01 (Core Alarm Engine & Local Data) — EXECUTING
-Plan: 9 of 16
+Plan: 10 of 16
 Status: Ready to execute
 Last activity: 2026-12-18 — Phase 01 execution started
 
@@ -64,6 +64,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 01 P06 | 25 min | 2 tasks | 10 files |
 | Phase 01 P10 | 70 min | 2 tasks | 5 files |
 | Phase 01 P08 | 30 min | 3 tasks | 7 files |
+| Phase 01 P07 | 35 min | 3 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -91,6 +92,7 @@ Recent decisions affecting current work:
 - [Phase 01]: ci-macos.yml runs on every push and PR with no paths filter; BirdiTests depends on BirdiCore directly to decode sounds.json
 - [Phase 01]: 01-10: AlarmDisplay.compactTitle added in BirdiCore so the 8-Character emoji-safe compact title is Linux tested; StandBy layout uses isActivityFullscreen (compiled on Xcode 26)
 - [Phase 01]: App Store Connect record is named 'Birdi Sleep'; deploy Team API key escalated to Admin after a cloud signing permission error (user approved, old key revoked)
+- [Phase 01]: Plan 01-07: WakeAlarm configs stored as JSON Data blobs with typed accessors (user chose json-blob); unknown stored challenge raw value reads as .shake; WakeRecord.matching is the upsert lookup because the store never merges rows
 
 ### Pending Todos
 
@@ -112,6 +114,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-12-18T09:32:23.216Z
-Stopped at: Completed 01-08-PLAN.md
+Last session: 2026-12-18T15:29:39.973Z
+Stopped at: Completed 01-07-PLAN.md
 Resume file: None

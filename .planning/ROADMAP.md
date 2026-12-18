@@ -35,7 +35,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. `swift test` on Linux passes for BirdiCore covering DST spring-forward and fall-back, the 14-day rolling window, skip and Wake-Up Check timing, and GitHub Actions on every push generates the project, builds all targets for the simulator, runs tests, and fails when `sounds.json` lists an NC/ND license, a missing file or an unlisted sound
   4. A signed TestFlight build produced by the CI deploy workflow installs on the user's iPhone, and an alarm set in it rings at the chosen time with the chosen bundled tone while the app is closed and the phone is locked, showing the BirdiWidgets Lock Screen alert
   5. After a time zone change, and after several days without opening the app, alarms still ring at the correct local time, and the device spike has recorded AlarmKit's custom tone format, length and location limits and the foreground banner behavior
-**Plans:** 8/16 plans executed (9 waves)
+**Plans:** 9/16 plans executed (9 waves)
 Plans:
 **Wave 1**
 - [x] 01-01-PLAN.md: BirdiCore package, DST-correct occurrences, 14-day window, Wake-Up Check timing, resync diff (Linux tests)
@@ -50,7 +50,7 @@ Plans:
 - [x] 01-06-PLAN.md: XcodeGen project, BirdiShared and BirdiAlarmMetadata, widget target, macOS CI
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 01-07-PLAN.md: config storage decision, versioned CloudKit-safe SwiftData models, light and weather protocols
+- [x] 01-07-PLAN.md: config storage decision, versioned CloudKit-safe SwiftData models, light and weather protocols
 - [x] 01-08-PLAN.md: App IDs, app record, API key secrets, TestFlight deploy workflow, first install of the early app (step C, wave 4)
 - [x] 01-10-PLAN.md: BirdiWidgets Lock Screen, Dynamic Island and StandBy presentation from metadata
 
@@ -142,7 +142,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Core Alarm Engine & Local Data | 8/16 | In Progress | - |
+| 1. Core Alarm Engine & Local Data | 9/16 | In Progress | - |
 | 2. Sunrise Engine & Audio | 0/TBD | Not started | - |
 | 3. Heavy Sleeper Challenges | 0/TBD | Not started | - |
 | 4. Briefing, Watch & Portability | 0/TBD | Not started | - |
