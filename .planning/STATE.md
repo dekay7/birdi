@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 01
 current_phase_name: Core Alarm Engine & Local Data
 status: executing
-stopped_at: Completed 01-09-PLAN.md
-last_updated: "2026-12-18T16:45:21.102Z"
+stopped_at: Completed 01-11-PLAN.md
+last_updated: "2026-12-18T17:13:24.576Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 01 execution started
-state_head: 738f644d1dd48d8cbe30694e96e318e72c8895dd
+state_head: 5e40a4352dc7c3a4dcf509057eb09b68c85acc49
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 16
-  completed_plans: 10
+  completed_plans: 11
   percent: 0
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-17)
 ## Current Position
 
 Phase: 01 (Core Alarm Engine & Local Data) — EXECUTING
-Plan: 11 of 16
+Plan: 12 of 16
 Status: Ready to execute
 Last activity: 2026-12-18 — Phase 01 execution started
 
@@ -66,6 +66,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 01 P08 | 30 min | 3 tasks | 7 files |
 | Phase 01 P07 | 35 min | 3 tasks | 7 files |
 | Phase 01 P09 | 70 min | 3 tasks | 10 files |
+| Phase 01 P11 | 35 min | 2 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -99,6 +100,8 @@ Recent decisions affecting current work:
 - [Phase 01]: Ring-toggle-off check runs before the authorization check; alerting alarms are never cancelled on any path
 - [Phase 01]: BirdiWidgets depends on BirdiCore directly because BirdiShared builds as a dynamic package framework once the test target uses it
 - [Phase 01]: AlarmKitEngine uses the stopButton alert initializer on iOS 26.0 because the title-only initializer needs 26.1
+- [Phase 01]: 01-11: a Wake-Up Check whose primary has already rung is kept by the resync (check on, unanswered), because desiredOccurrences only builds checks for unfired primaries and the diff would otherwise cancel it before it could ring
+- [Phase 01]: 01-11: WakeRecord dismissedTime is the pass time when the app watched the alarm alert, else the fire time, since AlarmKit does not report the stop time
 
 ### Pending Todos
 
@@ -120,6 +123,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-12-18T16:45:21.064Z
-Stopped at: Completed 01-09-PLAN.md
+Last session: 2026-12-18T17:13:24.539Z
+Stopped at: Completed 01-11-PLAN.md
 Resume file: None

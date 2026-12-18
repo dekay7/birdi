@@ -36,7 +36,7 @@ Requirements for the initial release. Each maps to exactly one roadmap phase.
 - [x] **SCHED-02**: Each enabled alarm is materialized as individual `.fixed(Date)` AlarmKit alarms covering the next 14 days, and AlarmKit weekly repeat schedules are never used (DEC-01)
 - [ ] **SCHED-03**: `AlarmScheduler.resyncAll()` diffs desired versus scheduled occurrences and runs on app launch, app foreground, any alarm edit, `NSSystemTimeZoneDidChange` and `NSCalendarDayChanged`, so wall-clock times stay correct after a time zone change
 - [ ] **SCHED-04**: A daily `BGAppRefreshTask` tops up the 14-day window so alarms keep ringing when the app has not been opened for days
-- [ ] **SCHED-05**: A one-time alarm disables itself after it rings
+- [x] **SCHED-05**: A one-time alarm disables itself after it rings
 - [x] **SCHED-06**: The mapping from each alarm to its scheduled AlarmKit IDs and fire dates (plus any active backup-chain and Wake-Up Check IDs) is stored locally per device in UserDefaults, so each device schedules independently (DEC-12)
 - [ ] **SCHED-07**: Birdi requests AlarmKit authorization just-in-time when the first alarm is saved (with `NSAlarmKitUsageDescription`), and if it is denied or revoked the Alarms Home screen shows a banner explaining that alarms cannot ring until enabled in iOS Settings
 
@@ -44,7 +44,7 @@ Requirements for the initial release. Each maps to exactly one roadmap phase.
 
 - [ ] **ACT-01**: User can tap Skip Next on the Next Alarm card to cancel exactly one occurrence of a repeating alarm while later occurrences stay scheduled, and Skip Next on a one-time alarm disables it; `skippedOccurrence` clears once that time passes
 - [ ] **ACT-02**: User can tap "I'm Up (Turn Off Alarm)" on the Alarms Home card, once inside the sunrise window (T-X min), to cancel exactly that occurrence before it rings; later occurrences are unaffected
-- [ ] **ACT-03**: AlarmScheduler observes `alarmUpdates`, and when an alarm is dismissed or I'm Up is used it stores a `WakeRecord` with the scheduled time, dismissed time and `dismissedEarly`
+- [x] **ACT-03**: AlarmScheduler observes `alarmUpdates`, and when an alarm is dismissed or I'm Up is used it stores a `WakeRecord` with the scheduled time, dismissed time and `dismissedEarly`
 - [ ] **ACT-04**: When an alarm fires while Birdi is in the foreground, Birdi detects it through `alarmUpdates` and presents a full-screen Active Alarm view with Slide to Wake, in addition to AlarmKit's banner
 
 ### Wake-Up Check
@@ -209,12 +209,12 @@ Which phases cover which requirements. Each requirement maps to exactly one phas
 | SCHED-02 | Phase 1 | Complete |
 | SCHED-03 | Phase 1 | Pending |
 | SCHED-04 | Phase 1 | Pending |
-| SCHED-05 | Phase 1 | Pending |
+| SCHED-05 | Phase 1 | Complete |
 | SCHED-06 | Phase 1 | Complete |
 | SCHED-07 | Phase 1 | Pending |
 | ACT-01 | Phase 1 | Pending |
 | ACT-02 | Phase 1 | Pending |
-| ACT-03 | Phase 1 | Pending |
+| ACT-03 | Phase 1 | Complete |
 | ACT-04 | Phase 2 | Pending |
 | CHK-01 | Phase 1 | Pending |
 | CHK-02 | Phase 1 | Pending |
