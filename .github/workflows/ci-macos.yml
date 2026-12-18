@@ -38,6 +38,27 @@ jobs:
       - name: Generate the Xcode project
         run: xcodegen generate
 
+      - name: Sound manifest and repo guards
+        run: |
+          python3 scripts/check_sounds.py
+          bash scripts/check_guards.sh
+
+      - name: Check generated targets and scheme
+        run: |
+          xcodebuild -list -project Birdi.xcodeproj -json | python3 -c '
+          import json, sys
+          project = json.load(sys.stdin)["project"]
+          targets = set(project.get("targets", []))
+          schemes = set(project.get("schemes", []))
+          missing = [t for t in ("Birdi", "BirdiWidgets", "BirdiTests") if t not in targets]
+          if missing:
+              sys.exit("missing targets: " + ", ".join(missing) + " (found: " + ", ".join(sorted(targets)) + ")")
+          if "Birdi" not in schemes:
+              sys.exit("missing scheme Birdi (found: " + ", ".join(sorted(schemes)) + ")")
+          print("targets:", ", ".join(sorted(targets)))
+          print("schemes:", ", ".join(sorted(schemes)))
+          '
+
       - name: Choose the simulator
         run: |
           SIM_NAME="$(xcrun simctl list devices available -j | python3 -c '
@@ -57,6 +78,29 @@ jobs:
           echo "Simulator: $SIM_NAME"
           echo "SIM_NAME=$SIM_NAME" >> "$GITHUB_ENV"
 
+      - name: BirdiCore tests on macOS
+        run: swift test --package-path Packages/BirdiCore
+
+      - name: BirdiShared tests on the iOS simulator
+        working-directory: Packages/BirdiShared
+        run: |
+          mkdir -p ../../build
+          xcodebuild test \
+            -scheme BirdiShared \
+            -destination "platform=iOS Simulator,name=$SIM_NAME" \
+            -derivedDataPath ../../build/DerivedDataShared \
+            -resultBundlePath ../../build/BirdiShared.xcresult
+
+      - name: BirdiShared zero-test guard
+        run: |
+          xcrun xcresulttool get test-results summary --path build/BirdiShared.xcresult > build/shared-summary.json
+          python3 -c '
+          import json
+          total = json.load(open("build/shared-summary.json")).get("totalTestCount") or 0
+          print("BirdiShared tests run:", total)
+          raise SystemExit(0 if total > 0 else "BirdiShared test result bundle reports zero tests")
+          '
+
       - name: Build and test the app
         run: |
           xcodebuild test \
@@ -66,3 +110,36 @@ jobs:
             -derivedDataPath build/DerivedData \
             -resultBundlePath build/Birdi.xcresult \
             CODE_SIGNING_ALLOWED=NO
+
+      - name: App zero-test guard
+        run: |
+          xcrun xcresulttool get test-results summary --path build/Birdi.xcresult > build/app-summary.json
+          python3 -c '
+          import json
+          total = json.load(open("build/app-summary.json")).get("totalTestCount") or 0
+          print("App tests run:", total)
+          raise SystemExit(0 if total > 0 else "test result bundle reports zero tests")
+          '
+
+      - name: Check built Info.plist files
+        run: |
+          APP="$(find build/DerivedData/Build/Products -type d -name Birdi.app | head -n 1)"
+          test -n "$APP" || { echo "Birdi.app not found under build/DerivedData"; exit 1; }
+          echo "App bundle: $APP"
+          USAGE="$(plutil -extract NSAlarmKitUsageDescription raw "$APP/Info.plist")"
+          test -n "$USAGE" || { echo "NSAlarmKitUsageDescription is empty"; exit 1; }
+          echo "NSAlarmKitUsageDescription: $USAGE"
+          POINT="$(plutil -extract NSExtension.NSExtensionPointIdentifier raw "$APP/PlugIns/BirdiWidgets.appex/Info.plist")"
+          echo "Widget extension point: $POINT"
+          test "$POINT" = "com.apple.widgetkit-extension" || { echo "unexpected widget extension point"; exit 1; }
+
+      - name: Upload test results on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xcresult
+          path: |
+            build/Birdi.xcresult
+            build/BirdiShared.xcresult
+          if-no-files-found: ignore
+          retention-days: 7

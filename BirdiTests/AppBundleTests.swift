@@ -1,3 +1,4 @@
+import BirdiCore
 import XCTest
 
 @testable import Birdi
@@ -16,5 +17,19 @@ final class AppBundleTests: XCTestCase {
     func testAlarmKitUsageDescriptionIsPresent() {
         let text = appBundle.object(forInfoDictionaryKey: "NSAlarmKitUsageDescription") as? String
         XCTAssertFalse((text ?? "").isEmpty)
+    }
+
+    func testEveryToneInTheManifestResolvesInTheBundle() throws {
+        let manifestURL = try XCTUnwrap(appBundle.url(forResource: "sounds", withExtension: "json"))
+        let catalog = try SoundCatalog.decode(Data(contentsOf: manifestURL))
+        XCTAssertEqual(catalog.tones.count, 4)
+        for tone in catalog.tones {
+            let name = (tone.file as NSString).deletingPathExtension
+            let ext = (tone.file as NSString).pathExtension
+            XCTAssertNotNil(
+                appBundle.url(forResource: name, withExtension: ext),
+                "\(tone.file) is listed in sounds.json but missing from the app bundle"
+            )
+        }
     }
 }

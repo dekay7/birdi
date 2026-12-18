@@ -66,6 +66,7 @@ targets:
     sources: [BirdiTests]
     dependencies:
       - target: Birdi
+      - package: BirdiCore
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
