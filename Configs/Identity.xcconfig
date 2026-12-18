@@ -1,0 +1,11 @@
+// Birdi identity values (FND-05).
+//
+// These values are registered with Apple (plan 01-08) and must not change.
+// Bundle IDs cannot be renamed after registration. The widget and watch IDs
+// must start with the app ID. None of these values are credentials.
+
+BIRDI_TEAM_ID = 2H4UTGBF2M
+BIRDI_APP_BUNDLE_ID = org.kapadia.birdi
+BIRDI_WIDGETS_BUNDLE_ID = $(BIRDI_APP_BUNDLE_ID).widgets
+BIRDI_WATCH_BUNDLE_ID = $(BIRDI_APP_BUNDLE_ID).watchkitapp
+DEVELOPMENT_TEAM = $(BIRDI_TEAM_ID)
