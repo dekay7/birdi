@@ -1,0 +1,104 @@
+name: deploy
+
+# Signed Release archive uploaded to TestFlight (FND-06).
+# Triggers are exactly push to main and manual dispatch. There is no pull-request trigger of any
+# kind, so untrusted code never runs with these secrets (T-01-14).
+# Keep this file name: the build number is github.run_number, which restarts if the workflow
+# file is renamed or recreated.
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-testflight
+  cancel-in-progress: false
+
+jobs:
+  testflight:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Select Xcode 26
+        run: |
+          XCODE_APP="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -n 1)"
+          echo "Using $XCODE_APP"
+          sudo xcode-select -s "$XCODE_APP"
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Generate the Xcode project
+        run: xcodegen generate
+
+      - name: Write API key
+        env:
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: |
+          umask 077
+          printf '%s\n' "$ASC_PRIVATE_KEY" > "$RUNNER_TEMP/AuthKey.p8"
+          chmod 600 "$RUNNER_TEMP/AuthKey.p8"
+          # Fails fast on a mangled key; prints nothing from the key.
+          openssl pkey -in "$RUNNER_TEMP/AuthKey.p8" -noout
+          echo "KEY_PATH=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
+
+      - name: Archive
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          xcodebuild archive \
+            -project Birdi.xcodeproj \
+            -scheme Birdi \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/Birdi.xcarchive \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
+
+      - name: Check build and version numbers
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          PLIST="build/Birdi.xcarchive/Products/Applications/Birdi.app/Info.plist"
+          BUILD="$(plutil -extract CFBundleVersion raw "$PLIST")"
+          SHORT="$(plutil -extract CFBundleShortVersionString raw "$PLIST")"
+          echo "CFBundleVersion: $BUILD"
+          echo "CFBundleShortVersionString: $SHORT"
+          if [ "$BUILD" != "$BUILD_NUMBER" ]; then
+            echo "CFBundleVersion $BUILD does not equal run number $BUILD_NUMBER" >&2
+            exit 1
+          fi
+
+      - name: Export and upload to TestFlight
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          xcodebuild -exportArchive \
+            -archivePath build/Birdi.xcarchive \
+            -exportOptionsPlist scripts/ExportOptions.plist \
+            -exportPath build/export \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+
+      - name: Remove API key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/AuthKey.p8"
