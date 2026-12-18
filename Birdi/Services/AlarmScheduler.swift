@@ -35,7 +35,8 @@ final class AlarmScheduler {
     /// How many passes have run. Tests use it to prove that calls coalesce.
     private(set) var passCount = 0
 
-    /// Plan 01-14 turns this on once Wake-Up Check scheduling exists.
+    /// Whether the plan includes Wake-Up Check alarms. `WakeUpCheckCoordinator.refreshAuthorization` sets it,
+    /// because a check needs notification permission to be answerable (D-08).
     @ObservationIgnored var includeWakeUpChecks = false
     /// Plan 01-11 supplies the occurrences the user already dealt with.
     @ObservationIgnored var handledProvider: () -> HandledOccurrences = { HandledOccurrences.none }
@@ -49,6 +50,10 @@ final class AlarmScheduler {
     /// Called with the live alarms on every AlarmKit update, before the debounce below, so the recorder can
     /// notice an alarm that is alerting even when the resync it triggers runs later.
     @ObservationIgnored var liveObserver: (([LiveAlarm]) -> Void)?
+    /// Called at the end of every pass with the entries the pass left in the store, so the Wake-Up Check
+    /// notifications can follow the check alarms (plan 01-14). It runs inside the pass, so it must not call
+    /// `resyncAll` and wait for it.
+    @ObservationIgnored var afterResync: (([ScheduledOccurrence]) async -> Void)?
     /// How long `startObserving` waits after an AlarmKit change before resyncing.
     @ObservationIgnored var liveAlarmDebounce: Duration = .seconds(1)
 
@@ -197,6 +202,13 @@ final class AlarmScheduler {
     }
 
     private func performPass(reason: ResyncReason) async {
+        await runPass(reason: reason)
+        // Every way out of a pass, including ring-off and denied, ends here, so notifications are removed
+        // when the alarms behind them are.
+        await afterResync?(store.load())
+    }
+
+    private func runPass(reason: ResyncReason) async {
         passCount += 1
         authorization = engine.authorization
 

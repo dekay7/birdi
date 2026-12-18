@@ -26,6 +26,9 @@ final class AppServices {
     let labRegistry: LabRegistry
     /// The engine the scheduler uses, kept here so the AlarmKit Lab can schedule through the same one.
     let engine: any AlarmEngine
+    /// Keeps the "Are you up?" notifications in step with the Wake-Up Check alarms and handles a tap on
+    /// "I'm up". Built right after the services it needs, so it is set once inside `make` and never nil after.
+    @ObservationIgnored private(set) var wakeUpChecks: WakeUpCheckCoordinator!
     /// Set when Birdi could not open its saved alarms and is running from memory instead. Home shows it.
     let storageProblem: String?
 
@@ -57,7 +60,8 @@ final class AppServices {
             engine: AlarmKitEngine(),
             inMemory: false,
             defaults: .standard,
-            isPad: UIDevice.current.userInterfaceIdiom == .pad
+            isPad: UIDevice.current.userInterfaceIdiom == .pad,
+            wakeUpNotifier: UserNotificationsCheckNotifier()
         )
     }
 
@@ -73,13 +77,15 @@ final class AppServices {
         )
     }
 
-    /// Builds the whole graph from injected parts. `catalog` defaults to the bundled `sounds.json`.
+    /// Builds the whole graph from injected parts. `catalog` defaults to the bundled `sounds.json`, and
+    /// `wakeUpNotifier` to a fake, so a test never asks the system for notification permission.
     static func make(
         engine: any AlarmEngine,
         inMemory: Bool,
         defaults: UserDefaults,
         isPad: Bool,
         catalog: SoundCatalog? = nil,
+        wakeUpNotifier: (any WakeUpCheckNotifier)? = nil,
         now: @escaping () -> Date = { Date() },
         calendar: @escaping () -> Calendar = { Calendar.autoupdatingCurrent }
     ) -> AppServices {
@@ -118,7 +124,7 @@ final class AppServices {
         let labRegistry = LabRegistry(defaults: defaults)
         scheduler.orphanExclusions = { labRegistry.ids }
 
-        return AppServices(
+        let services = AppServices(
             container: container,
             settings: settings,
             catalog: resolvedCatalog,
@@ -129,6 +135,19 @@ final class AppServices {
             engine: engine,
             storageProblem: storageProblem
         )
+
+        // The coordinator needs the services it follows, so it is created after them. After every pass the
+        // scheduler hands it the entries it saved (CHK-02).
+        let coordinator = WakeUpCheckCoordinator(
+            services: services,
+            notifier: wakeUpNotifier ?? FakeWakeUpCheckNotifier(),
+            defaults: defaults
+        )
+        services.wakeUpChecks = coordinator
+        scheduler.afterResync = { [weak coordinator] entries in
+            await coordinator?.sync(entries: entries)
+        }
+        return services
     }
 
     /// An AlarmKit Lab on this app's engine, registry and catalog (FND-07). Settings builds one when the

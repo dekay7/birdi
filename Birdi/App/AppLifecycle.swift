@@ -108,7 +108,12 @@ final class AppLifecycle {
     func resync(_ reason: ResyncReason) -> Task<Void, Never> {
         lastResyncReason = reason
         let scheduler = services.scheduler
+        let wakeUpChecks = services.wakeUpChecks
         let task = Task { @MainActor in
+            // Wake-Up Checks are planned only while notifications are allowed, and the user can change that
+            // in iOS Settings at any time, so every pass the lifecycle starts reads the answer first (D-08).
+            // A background refresh can start a fresh process, where nothing has read it yet.
+            await wakeUpChecks?.refreshAuthorization()
             await scheduler.resyncAll(reason: reason)
         }
         lastResyncTask = task

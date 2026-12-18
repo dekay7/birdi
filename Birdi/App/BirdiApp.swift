@@ -27,6 +27,9 @@ struct BirdiApp: App {
                 // SCHED-03: listen for time zone and day changes, follow AlarmKit, then bring the schedule
                 // in line with the data.
                 lifecycle.start()
+                // D-08: whether Wake-Up Checks are planned depends on the notification permission, so read
+                // it before the first pass.
+                await services.wakeUpChecks.refreshAuthorization()
                 services.scheduler.startObserving()
                 await services.scheduler.resyncAll(reason: .launch)
             }
