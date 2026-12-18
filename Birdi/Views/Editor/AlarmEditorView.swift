@@ -40,6 +40,8 @@ struct AlarmEditorView: View {
         NavigationStack {
             Form {
                 scheduleSection
+                SunriseSection(draft: $draft)
+                AudioSection(draft: $draft, catalog: services.catalog)
                 if case .edit = mode {
                     Section {
                         Button("Delete Alarm", role: .destructive) {
