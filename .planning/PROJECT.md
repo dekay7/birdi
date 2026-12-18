@@ -53,7 +53,7 @@ Full list with stable IDs and phase traceability: `.planning/REQUIREMENTS.md` (8
 - Logic that can be tested without a Mac lives in `BirdiCore` (pure Swift, Foundation only) and runs under `swift test` on Linux: occurrence calculation, DST, skip, backup chain, Wake-Up Check timing, streak, `.birdi` DTOs.
 - Sounds come from Creative Commons libraries (Freesound and similar): birds, rain, nature, beaches. v1 ships 6 pre-alarm loops + 4 alarm tones.
 - Open questions to resolve in phase: AlarmKit custom tone format, length and location limits and foreground banner behavior (Phase 1 device spike); Mantra permission requirements and Photo Hunt default targets versus Vision classifier labels (Phase 3).
-- Current status (2026-12-17): the paid Apple Developer Program was purchased today and enrollment is still processing. Signing, bundle ID registration, App Store Connect API key, TestFlight and on-device AlarmKit work are gated on enrollment becoming active; Linux and simulator work are not.
+- Current status: the paid Apple Developer Program was purchased on 2026-12-17 and enrollment is active as of 2026-12-17 (confirmed by the user). Signing, bundle ID registration, App Store Connect API key, TestFlight and on-device AlarmKit work are no longer gated.
 
 ## Constraints
 

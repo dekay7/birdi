@@ -5,7 +5,7 @@
 
 **Source:** Derived from `docs/BIRDI_BLUEPRINT.md` (v1.2) Phase 1-6 deliverables, screen map, permissions table, edge-case checklist and sound library. The blueprint has no PRD, so IDs were assigned during roadmap creation. Contracts behind each requirement live in `.planning/intel/constraints.md` (CON-xx) and `.planning/intel/decisions.md` (DEC-xx).
 
-**Enrollment gate:** Requirements marked **[ENROLLMENT]** need an active Apple Developer Program account (enrollment is processing as of 2026-12-17) and are sequenced last within Phase 1. Everything else in Phase 1 can be built and verified on Linux and in simulator CI.
+**Enrollment:** Requirements marked **[ENROLLMENT]** need an active Apple Developer Program account. Enrollment is active as of 2026-12-17, so the tag is a label, not a gate. Everything else in Phase 1 can be built and verified on Linux and in simulator CI.
 
 ## v1 Requirements
 

@@ -14,7 +14,7 @@ Phase 1 delivers the reliable alarm core:
 - Alarms Home with its Next Alarm card, the Alarm Editor, Skip Next, I'm Up and Wake-Up Check.
 - BirdiWidgets alarm alerts and the Settings "Ring Alarms on This Device" toggle.
 
-Last, and gated on Apple Developer enrollment: signing, the TestFlight deploy workflow and the on-device AlarmKit spike (FND-05, FND-06, FND-07).
+Apple account work: signing, the TestFlight deploy workflow and the on-device AlarmKit spike (FND-05, FND-06, FND-07). Apple Developer enrollment is active as of 2026-12-17, so the A, B, C order is the build order, not a gate. The deploy workflow runs as soon as the Xcode project builds in CI (user decision 2026-12-18), and the device spike runs last.
 
 Requirements: FND-01 to FND-07, DATA-01 to DATA-06, SCHED-01 to SCHED-07, ACT-01 to ACT-03, CHK-01 and CHK-02, HOME-01 to HOME-03, EDIT-01 and EDIT-02, WGT-01, SET-01. These are defined in `.planning/REQUIREMENTS.md`. Sunrise rendering, pre-alarm audio, Bedside Mode, challenges, the briefing, the Watch app and the final sounds belong to later phases.
 
@@ -65,10 +65,10 @@ The user chose not to discuss these. The planner decides and records each choice
 ### Planning artifacts
 - `.planning/PROJECT.md`: locked DEC-01 to DEC-05, proposed DEC-06 to DEC-14, constraints
 - `.planning/REQUIREMENTS.md`: Phase 1 requirement IDs and acceptance wording
-- `.planning/ROADMAP.md` § Phase 1: success criteria and the A, B, C enrollment-gate sequencing
+- `.planning/ROADMAP.md` § Phase 1: success criteria and the A, B, C build-order sequencing
 - `.planning/intel/constraints.md`: CON-xx contracts behind each requirement
 - `.planning/intel/decisions.md`: full DEC-xx text
-- `.planning/INGEST-CONFLICTS.md`: enrollment gate warning
+- `.planning/INGEST-CONFLICTS.md`: enrollment gate warning (resolved: enrollment active as of 2026-12-17)
 
 </canonical_refs>
 

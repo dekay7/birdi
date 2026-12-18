@@ -4,7 +4,7 @@
 
 Birdi goes from an empty repository to the author's daily-driver alarm in six phases that follow the blueprint's build order. Phase 1 builds the reliable core: the Linux-testable BirdiCore scheduling logic, the XcodeGen project and CI, local SwiftData models, the rolling 14-day AlarmKit scheduler, Alarms Home, the Alarm Editor, Skip Next, I'm Up and Wake-Up Check. Phase 2 adds the signature wake-up experience in Bedside Mode: the screen sunrise, pre-alarm soundscapes and the final sound library. Phase 3 adds Heavy Sleeper challenges enforced by a 30-minute backup alarm chain. Phase 4 adds the Morning Briefing, the Apple Watch haptic companion and `.birdi` portability. Phase 5 spends the paid-account entitlements on iCloud sync, HomeKit lights and WeatherKit. Phase 6 polishes copy, mascot art and transitions, and closes the project with the 2-week daily-driver trial that defines v1 success.
 
-Apple Developer enrollment was purchased on 2026-12-17 and is still processing. Phase 1 is therefore ordered so Linux and simulator work comes first, and signing, bundle ID registration, the App Store Connect API key, the TestFlight workflow and the on-device AlarmKit spike come last, gated on enrollment being active.
+Apple Developer enrollment was purchased on 2026-12-17 and is active as of 2026-12-17. Phase 1 keeps its A, B, C order as the build order, no longer a gate: Linux and simulator work comes first, signing, bundle ID registration, the App Store Connect API key and the TestFlight workflow follow as soon as the Xcode project builds in CI, and the on-device AlarmKit spike comes last.
 
 Granularity is not set in config; the 6-phase structure follows the blueprint as directed by the user.
 
@@ -16,7 +16,7 @@ Granularity is not set in config; the 6-phase structure follows the blueprint as
 
 Decimal phases appear between their surrounding integers in numeric order.
 
-- [ ] **Phase 1: Core Alarm Engine & Local Data** - Linux-tested scheduling core, XcodeGen project and CI, local models, rolling AlarmKit scheduler, Alarms Home and Editor, Skip Next, I'm Up, Wake-Up Check, then TestFlight and the device spike once enrollment is active
+- [ ] **Phase 1: Core Alarm Engine & Local Data** - Linux-tested scheduling core, XcodeGen project and CI, local models, rolling AlarmKit scheduler, Alarms Home and Editor, Skip Next, I'm Up, Wake-Up Check, the TestFlight deploy pipeline and the device spike
 - [ ] **Phase 2: Sunrise Engine & Audio** - Bedside Mode, Kelvin sunrise ramp, pre-alarm soundscapes, foreground Active Alarm view and the final 6 loops + 4 tones
 - [ ] **Phase 3: Heavy Sleeper Challenges** - Shake, Tap, Mantra and Photo Hunt challenges, 30-minute backup chain, escape hatch and permission fallbacks
 - [ ] **Phase 4: Briefing, Watch & Portability** - Morning Briefing with wake streak and calendar, Apple Watch haptic taps, `.birdi` export/import and reset flows
@@ -33,9 +33,9 @@ Decimal phases appear between their surrounding integers in numeric order.
   1. User can create, edit, enable or disable, and delete one-time and repeating alarms from Alarms Home; the Next Alarm card shows the next ring time and sunrise start time; an empty list shows the mascot placeholder; and denying alarm permission shows a banner explaining that alarms cannot ring until enabled in iOS Settings
   2. User can tap Skip Next to skip exactly one day of a repeating alarm (a one-time alarm is disabled instead), tap I'm Up inside the sunrise window to cancel that day's ring, and with Wake-Up Check on gets an "Are you up?" notification where tapping "I'm up" stops the follow-up alarm and ignoring it lets the alarm ring 30 seconds later
   3. `swift test` on Linux passes for BirdiCore covering DST spring-forward and fall-back, the 14-day rolling window, skip and Wake-Up Check timing, and GitHub Actions on every push generates the project, builds all targets for the simulator, runs tests, and fails when `sounds.json` lists an NC/ND license, a missing file or an unlisted sound
-  4. (Needs active enrollment) A signed TestFlight build produced by the CI deploy workflow installs on the user's iPhone, and an alarm set in it rings at the chosen time with the chosen bundled tone while the app is closed and the phone is locked, showing the BirdiWidgets Lock Screen alert
-  5. (Needs active enrollment) After a time zone change, and after several days without opening the app, alarms still ring at the correct local time, and the device spike has recorded AlarmKit's custom tone format, length and location limits and the foreground banner behavior
-**Plans:** 16 plans (10 waves)
+  4. A signed TestFlight build produced by the CI deploy workflow installs on the user's iPhone, and an alarm set in it rings at the chosen time with the chosen bundled tone while the app is closed and the phone is locked, showing the BirdiWidgets Lock Screen alert
+  5. After a time zone change, and after several days without opening the app, alarms still ring at the correct local time, and the device spike has recorded AlarmKit's custom tone format, length and location limits and the foreground banner behavior
+**Plans:** 16 plans (9 waves)
 Plans:
 - [ ] 01-01-PLAN.md: BirdiCore package, DST-correct occurrences, 14-day window, Wake-Up Check timing, resync diff (Linux tests)
 - [ ] 01-02-PLAN.md: sounds.json manifest, 4 generated CC0 tones, fail-closed license checker
@@ -44,7 +44,7 @@ Plans:
 - [ ] 01-05-PLAN.md: repo visibility, CI scope and bundle ID decisions, GitHub remote, guards, Linux CI
 - [ ] 01-06-PLAN.md: XcodeGen project, BirdiShared and BirdiAlarmMetadata, widget target, macOS CI
 - [ ] 01-07-PLAN.md: config storage decision, versioned CloudKit-safe SwiftData models, light and weather protocols
-- [ ] 01-08-PLAN.md: App IDs, app record, API key secrets, TestFlight deploy workflow, first install (step C)
+- [ ] 01-08-PLAN.md: App IDs, app record, API key secrets, TestFlight deploy workflow, first install of the early app (step C, wave 4)
 - [ ] 01-09-PLAN.md: AlarmEngine over AlarmKit, per-device store, AlarmScheduler, AlarmLibrary CRUD
 - [ ] 01-10-PLAN.md: BirdiWidgets Lock Screen, Dynamic Island and StandBy presentation from metadata
 - [ ] 01-11-PLAN.md: dismissal recording, one-time auto-disable, Skip Next/Undo/I'm Up through the library
@@ -53,7 +53,7 @@ Plans:
 - [ ] 01-14-PLAN.md: Wake-Up Check notification, follow-up alarm, confirm path, editor section, denied fallback
 - [ ] 01-15-PLAN.md: AlarmKit Lab and spike sound variants
 - [ ] 01-16-PLAN.md: device spike and acceptance (FND-07, success criteria 4 and 5), apply measurements (step C)
-**Sequencing (enrollment gate)**: Build in this order. (A) Linux first, no Apple account needed: BirdiCore with `swift test`, `project.yml`, sound manifest and license check, simulator build and test CI. (B) Simulator-verifiable app work: BirdiShared models and protocols, `BirdiAlarmMetadata`, AlarmScheduler, Alarms Home, Alarm Editor, Settings toggle, Skip Next, I'm Up, Wake-Up Check, BirdiWidgets. (C) Last, only once Apple Developer enrollment is active: bundle ID registration, App Store Connect app record and API key, signing, TestFlight deploy workflow, and the on-device AlarmKit spike (FND-05, FND-06, FND-07; success criteria 4 and 5). Phase 1 cannot close until (C) is done.
+**Sequencing (build order)**: Apple Developer enrollment is active as of 2026-12-17, so A, B, C is the build order, not a gate. (A) Linux first, no Apple account needed: BirdiCore with `swift test`, `project.yml`, sound manifest and license check, simulator build and test CI. (B) Simulator-verifiable app work: BirdiShared models and protocols, `BirdiAlarmMetadata`, AlarmScheduler, Alarms Home, Alarm Editor, Settings toggle, Skip Next, I'm Up, Wake-Up Check, BirdiWidgets. (C) Apple account work: bundle ID registration, App Store Connect app record and API key, signing and the TestFlight deploy workflow (plan 01-08, moved up by user decision 2026-12-18 to run in wave 4, as soon as the Xcode project builds in CI, so signing and upload problems show up early; its first build is the early app), then the on-device AlarmKit spike last (plan 01-16) (FND-05, FND-06, FND-07; success criteria 4 and 5). Phase 1 cannot close until (C) is done.
 **UI hint**: yes
 
 ### Phase 2: Sunrise Engine & Audio

@@ -65,7 +65,7 @@ Recent decisions affecting current work:
 - [DEC-03, locked]: Screen sunrise and pre-alarm audio run only while Bedside Mode is open.
 - [DEC-04, locked]: Paid Apple Developer Program from day 1; GitHub Actions macOS runners build, test, sign and upload to TestFlight; no local Mac build.
 - [DEC-05, locked]: v1 ships 6 pre-alarm loops and 4 alarm tones, CC0 or CC BY only.
-- [Ordering]: Linux and simulator work first; signing, TestFlight and the on-device AlarmKit spike last in Phase 1, gated on Apple Developer enrollment.
+- [Ordering]: Linux and simulator work first; signing and the TestFlight pipeline as soon as the Xcode project builds in CI (plan 01-08, wave 4, user decision 2026-12-18); the on-device AlarmKit spike last in Phase 1. Enrollment is active as of 2026-12-17, so this is the build order, not a gate.
 
 ### Pending Todos
 
@@ -73,9 +73,9 @@ None yet.
 
 ### Blockers/Concerns
 
-- **Apple Developer enrollment is still processing (purchased 2026-12-17).** Blocks FND-05 (bundle IDs, App Store Connect app record and API key, signing), FND-06 (TestFlight deploy workflow) and FND-07 (on-device AlarmKit spike), which are sequenced last in Phase 1. It also gates the Phase 4 Watch install through TestFlight and the Phase 5 entitlements (App Groups, iCloud, HomeKit, WeatherKit). Phase 1 cannot close until enrollment is active and those three are done. Source: INGEST-CONFLICTS.md warning, approved by the user.
+- **Apple Developer enrollment is active (confirmed by the user 2026-12-17); no longer a blocker.** FND-05, FND-06 and FND-07 are ordinary Phase 1 work: the deploy pipeline in plan 01-08 (wave 4) and the device spike in plan 01-16 (last). Phase 1 cannot close until those three are done. Source: INGEST-CONFLICTS.md warning, now resolved.
 - Authoring is on Linux with no Xcode. Only BirdiCore can be tested locally with `swift test`. Everything else is verified by GitHub Actions macOS runners, and the Intel MacBook Air (Sonoma 14.8.9) cannot run Xcode 26, so device installs go through TestFlight.
-- Phase 1 is the largest phase (32 requirements). Handle it by plan ordering and the enrollment gate, not by splitting.
+- Phase 1 is the largest phase (32 requirements). Handle it by plan ordering, not by splitting.
 - Open questions for the Phase 1 device spike: AlarmKit custom tone format, length and location limits, and whether a foreground alarm banner appears.
 - Open questions for Phase 3: Mantra (SpeechAnalyzer/SpeechTranscriber) permissions and Photo Hunt label validation with Vision `ClassifyImageRequest`.
 
