@@ -121,7 +121,8 @@ final class TimeZoneChangeCoordinator {
         guard let made else { return nil }
 
         let task = Task { @MainActor [weak self] in
-            await self?.post(made)
+            guard let self else { return }
+            await self.post(made)
         }
         lastPostTask = task
         return task
