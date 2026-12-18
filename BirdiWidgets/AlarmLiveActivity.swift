@@ -8,12 +8,9 @@ import WidgetKit
 struct AlarmLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: AlarmAttributes<BirdiAlarmMetadata>.self) { context in
-            HStack(spacing: 12) {
-                Image(systemName: "alarm")
-                Text(Self.title(for: context.attributes.metadata))
-                    .font(.headline)
-            }
-            .padding()
+            AlarmLockScreenView(context: context)
+                .activityBackgroundTint(context.attributes.tintColor.opacity(0.18))
+                .activitySystemActionForegroundColor(context.attributes.tintColor)
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
