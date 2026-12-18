@@ -28,6 +28,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         super.init()
     }
 
+    /// For tests: the delegate over services the test built. It does not register the notification center.
+    init(services: AppServices) {
+        self.isTestHost = true
+        self.services = services
+        self.lifecycle = AppLifecycle(services: services)
+        super.init()
+    }
+
     func application(
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
@@ -42,35 +50,82 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     // MARK: UNUserNotificationCenterDelegate
     //
-    // The async forms, and `nonisolated`: the system may call them off the main actor. Each one reads what it
-    // needs from the response into plain values first, then hops to the main actor for the work.
+    // The completion-handler forms, and `nonisolated` because the system calls them on its own queue. They
+    // must not be the async forms: for an async delegate method the compiler makes the Objective-C entry
+    // itself, awaits the body and then calls the system's completion handler on whatever thread the
+    // continuation resumed on. A nonisolated body resumes on the cooperative pool, UIKit's
+    // `_updateSnapshotAndStateRestorationWithAction:windowScene:` then ran off the main thread, and its
+    // main-thread assertion aborted the app when "Are you up?" was tapped (build 3, T-01-34). Each method
+    // reads plain values from the system objects on the calling thread, then a main-actor Task does the work
+    // and calls the completion handler, once, on every path. `scripts/check_guards.sh` rejects the async form.
 
     /// A check that arrives while Birdi is open still shows, so the user can answer it.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        willPresent notification: UNNotification
-    ) async -> UNNotificationPresentationOptions {
-        [.banner, .sound]
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping @Sendable (UNNotificationPresentationOptions) -> Void
+    ) {
+        presentationOptions(completion: completionHandler)
     }
 
     /// "I'm up", or a tap on the notification itself, confirms the check (CHK-02).
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        didReceive response: UNNotificationResponse
-    ) async {
-        let action = response.actionIdentifier
-        guard
-            action == UserNotificationsCheckNotifier.imUpActionIdentifier
-                || action == UNNotificationDefaultActionIdentifier
-        else { return }
-        // A payload that does not parse is ignored (threat T-01-26).
-        guard let payload = WakeUpCheckPayload(userInfo: response.notification.request.content.userInfo) else {
-            return
-        }
-        await confirm(payload)
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping @Sendable () -> Void
+    ) {
+        // Only plain values leave this method, so the non-Sendable response never crosses an isolation boundary.
+        let input = NotificationResponseInput(
+            actionIdentifier: response.actionIdentifier,
+            userInfo: response.notification.request.content.userInfo
+        )
+        deliver(input, completion: completionHandler)
     }
 
-    private func confirm(_ payload: WakeUpCheckPayload) async {
+    // MARK: Seams the delegate methods call (tested without system objects)
+
+    /// Handles the response on the main actor, then calls UIKit's completion handler there, once.
+    nonisolated func deliver(_ input: NotificationResponseInput, completion: @escaping @Sendable () -> Void) {
+        Task { @MainActor in
+            await self.handle(input)
+            completion()
+        }
+    }
+
+    /// Answers `willPresent` on the main actor: banner and sound.
+    nonisolated func presentationOptions(
+        completion: @escaping @Sendable (UNNotificationPresentationOptions) -> Void
+    ) {
+        Task { @MainActor in
+            completion([.banner, .sound])
+        }
+    }
+
+    /// "I'm up" or the default tap with a payload confirms the check. A payload that does not parse, and any
+    /// other action, is ignored (threat T-01-26). The AlarmKit ID is never taken from the payload.
+    @MainActor
+    func handle(_ input: NotificationResponseInput) async {
+        guard
+            input.actionIdentifier == UserNotificationsCheckNotifier.imUpActionIdentifier
+                || input.actionIdentifier == UNNotificationDefaultActionIdentifier
+        else { return }
+        guard let payload = input.payload else { return }
         await wakeUpChecks.confirm(payload)
+    }
+}
+
+/// What the delegate reads from a notification response: plain values only, so it can cross to the main
+/// actor. The payload is nil when `userInfo` does not hold a valid Wake-Up Check payload.
+struct NotificationResponseInput: Sendable, Equatable {
+    let actionIdentifier: String
+    let payload: WakeUpCheckPayload?
+
+    init(actionIdentifier: String, payload: WakeUpCheckPayload?) {
+        self.actionIdentifier = actionIdentifier
+        self.payload = payload
+    }
+
+    init(actionIdentifier: String, userInfo: [AnyHashable: Any]) {
+        self.init(actionIdentifier: actionIdentifier, payload: WakeUpCheckPayload(userInfo: userInfo))
     }
 }

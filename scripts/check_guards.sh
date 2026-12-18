@@ -108,7 +108,7 @@ fi
 matches="$(git ls-files | grep -E '\.pbxproj$|\.xcodeproj/' | sed 's/$/:1/' || true)"
 report "no-tracked-xcodeproj" "$matches"
 
-# 8. No async form of a UNUserNotificationCenterDelegate method (CHK-02). For an async delegate method the
+# 8. notification-delegate-no-async-form: no async form of a UNUserNotificationCenterDelegate method (CHK-02). For an async delegate method the
 #    compiler makes the Objective-C entry point itself: it awaits the body and then calls the system's
 #    completion handler on whatever thread the continuation resumed on. A nonisolated body resumes on the
 #    cooperative pool, so UIKit's completion path ran off the main thread and its main-thread assertion
