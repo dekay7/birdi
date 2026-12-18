@@ -75,6 +75,7 @@ targets:
     dependencies:
       - target: Birdi
       - package: BirdiCore
+      - package: BirdiShared
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

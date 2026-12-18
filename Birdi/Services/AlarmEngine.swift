@@ -1,0 +1,139 @@
+import BirdiShared
+import Foundation
+
+// The seam between the scheduler and AlarmKit (SCHED-02, SCHED-07). The scheduler only ever talks to an
+// `AlarmEngine`, so the whole resync flow runs in CI against `FakeAlarmEngine` without a device.
+
+/// Where the system stands on letting Birdi schedule alarms.
+enum EngineAuthorization: Sendable, Equatable {
+    case notDetermined
+    case authorized
+    case denied
+}
+
+enum AlarmEngineError: Error, Equatable {
+    /// The system refused another alarm because Birdi already has the most it allows.
+    case maximumLimitReached
+    case notAuthorized
+    case other(String)
+}
+
+/// Everything the engine needs to schedule one fixed-date alarm.
+struct EngineAlarmRequest: Sendable, Equatable {
+    var fireDate: Date
+    var title: String
+    /// Bundled tone file name. `nil` means the system default sound.
+    var toneFileName: String?
+    var metadata: BirdiAlarmMetadata
+}
+
+@MainActor
+protocol AlarmEngine: AnyObject {
+    var authorization: EngineAuthorization { get }
+    func requestAuthorization() async -> EngineAuthorization
+    func schedule(id: UUID, request: EngineAlarmRequest) async throws
+    func cancel(id: UUID) async
+    func liveAlarms() async -> [LiveAlarm]
+    func authorizationChanges() -> AsyncStream<EngineAuthorization>
+    func liveAlarmChanges() -> AsyncStream<[LiveAlarm]>
+}
+
+/// In-memory engine used by tests and previews. It keeps its alarms in a dictionary and can be told to
+/// refuse after a limit, to answer an authorization request with a chosen value, or to report an alarm
+/// as alerting.
+@MainActor
+final class FakeAlarmEngine: AlarmEngine {
+    var authorization: EngineAuthorization
+    /// What `requestAuthorization()` turns the state into while it is `.notDetermined`.
+    var authorizationOnRequest: EngineAuthorization = .authorized
+    /// `schedule` throws `.maximumLimitReached` once this many alarms are scheduled.
+    var limit: Int?
+    /// Set to make every `schedule` call fail with this error (after the authorization and limit checks).
+    var scheduleFailure: AlarmEngineError?
+    private(set) var scheduled: [UUID: EngineAlarmRequest] = [:]
+    private(set) var requestCount = 0
+    private(set) var scheduleCallCount = 0
+    private(set) var cancelledIDs: [UUID] = []
+    private var states: [UUID: LiveAlarmState] = [:]
+    private var authorizationContinuations: [AsyncStream<EngineAuthorization>.Continuation] = []
+    private var liveContinuations: [AsyncStream<[LiveAlarm]>.Continuation] = []
+
+    init(authorization: EngineAuthorization = .authorized) {
+        self.authorization = authorization
+    }
+
+    func requestAuthorization() async -> EngineAuthorization {
+        requestCount += 1
+        // Suspend once so callers racing for the first answer really overlap.
+        await Task.yield()
+        if authorization == .notDetermined {
+            authorization = authorizationOnRequest
+        }
+        return authorization
+    }
+
+    func schedule(id: UUID, request: EngineAlarmRequest) async throws {
+        scheduleCallCount += 1
+        // Suspend once so a resync pass takes more than one turn of the main actor.
+        await Task.yield()
+        guard authorization == .authorized else { throw AlarmEngineError.notAuthorized }
+        if let limit, scheduled.count >= limit { throw AlarmEngineError.maximumLimitReached }
+        if let scheduleFailure { throw scheduleFailure }
+        scheduled[id] = request
+        states[id] = .scheduled
+    }
+
+    func cancel(id: UUID) async {
+        cancelledIDs.append(id)
+        scheduled[id] = nil
+        states[id] = nil
+    }
+
+    func liveAlarms() async -> [LiveAlarm] {
+        scheduled.keys
+            .map { LiveAlarm(id: $0, state: states[$0] ?? .scheduled) }
+            .sorted { $0.id.uuidString < $1.id.uuidString }
+    }
+
+    func authorizationChanges() -> AsyncStream<EngineAuthorization> {
+        let (stream, continuation) = AsyncStream<EngineAuthorization>.makeStream()
+        authorizationContinuations.append(continuation)
+        return stream
+    }
+
+    func liveAlarmChanges() -> AsyncStream<[LiveAlarm]> {
+        let (stream, continuation) = AsyncStream<[LiveAlarm]>.makeStream()
+        liveContinuations.append(continuation)
+        return stream
+    }
+
+    // MARK: Test controls
+
+    /// Marks a live alarm as alerting, scheduled or other.
+    func setState(_ state: LiveAlarmState, for id: UUID) {
+        states[id] = state
+    }
+
+    /// Adds a live alarm Birdi has no record of, like one left behind by a lost store.
+    func insertUntracked(id: UUID, fireDate: Date) {
+        scheduled[id] = EngineAlarmRequest(
+            fireDate: fireDate,
+            title: "Untracked",
+            toneFileName: nil,
+            metadata: BirdiAlarmMetadata()
+        )
+        states[id] = .scheduled
+    }
+
+    /// Pushes a new authorization value to everything observing `authorizationChanges()`.
+    func emitAuthorization(_ value: EngineAuthorization) {
+        authorization = value
+        for continuation in authorizationContinuations { continuation.yield(value) }
+    }
+
+    /// Pushes the current live set to everything observing `liveAlarmChanges()`.
+    func emitLiveAlarms() async {
+        let live = await liveAlarms()
+        for continuation in liveContinuations { continuation.yield(live) }
+    }
+}
