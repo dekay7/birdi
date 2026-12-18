@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""Generate Birdi's placeholder alarm tones as CAF files (D-06).
+
+Python 3 standard library only, no randomness, no network: running it twice
+produces byte-identical files. The tones are original synthesized audio released
+as CC0-1.0 (see Birdi/Resources/Sounds/sounds.json).
+
+CAF layout: `caff` file header (version 1, flags 0), a `desc` chunk describing
+linear PCM, then a `data` chunk that starts with a 4-byte edit count followed by
+the samples. Defaults are 22050 Hz, mono, 16-bit, big-endian; `--endianness little`
+sets the little-endian format flag and byte order, in case the on-device spike
+(FND-07) shows AlarmKit wants that.
+
+Exact float results can differ in the last bit between platforms' math libraries.
+The committed files were generated on Linux with CPython; the reproducibility test
+runs there.
+"""
+
+import argparse
+import math
+import struct
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_OUT_DIR = REPO_ROOT / "Birdi" / "Resources" / "Sounds"
+
+SAMPLE_RATE = 22050
+BIT_DEPTH = 16
+CHANNELS = 1
+DEFAULT_DURATION = 20.0
+# AlarmKit's tone length cap is community-reported as 30 s and unconfirmed (RESEARCH
+# Pitfall 4). Stay under it unless the caller opts in.
+MAX_DURATION = 25.0
+FADE_OUT_SECONDS = 0.1
+
+CAF_LITTLE_ENDIAN_FLAG = 0x2  # kCAFLinearPCMFormatFlagIsLittleEndian
+
+
+# ---------------------------------------------------------------------------
+# CAF writer
+# ---------------------------------------------------------------------------
+
+
+def caf_bytes(samples, rate=SAMPLE_RATE, endianness="big"):
+    """Serialize int16 `samples` as a mono 16-bit linear PCM CAF file."""
+    if endianness not in ("big", "little"):
+        raise ValueError("endianness must be 'big' or 'little'")
+    flags = CAF_LITTLE_ENDIAN_FLAG if endianness == "little" else 0
+    sample_format = ("<" if endianness == "little" else ">") + f"{len(samples)}h"
+
+    header = struct.pack(">4sHH", b"caff", 1, 0)
+    desc_body = struct.pack(
+        ">d4sIIIII", float(rate), b"lpcm", flags, 2, 1, CHANNELS, BIT_DEPTH
+    )
+    desc = struct.pack(">4sq", b"desc", len(desc_body)) + desc_body
+    data_body = struct.pack(">I", 0) + struct.pack(sample_format, *samples)
+    data = struct.pack(">4sq", b"data", len(data_body)) + data_body
+    return header + desc + data
+
+
+# ---------------------------------------------------------------------------
+# Synthesis helpers. All voices work on lists of floats in [-1, 1].
+# ---------------------------------------------------------------------------
+
+
+def silence(count):
+    return [0.0] * count
+
+
+def overlap_add(target, strike, start):
+    """Add `strike` into `target` beginning at index `start`, clipped at the end."""
+    end = min(len(target), start + len(strike))
+    for index in range(start, end):
+        target[index] += strike[index - start]
+
+
+def normalize(samples, peak):
+    """Scale so the largest absolute sample equals `peak`."""
+    largest = max((abs(v) for v in samples), default=0.0)
+    if largest == 0.0:
+        return samples
+    scale = peak / largest
+    return [v * scale for v in samples]
+
+
+def fade_out(samples, rate, seconds=FADE_OUT_SECONDS):
+    """Linear fade over the last `seconds`, so the file never ends on a click."""
+    count = min(len(samples), int(seconds * rate))
+    for offset in range(count):
+        samples[len(samples) - count + offset] *= 1.0 - (offset + 1) / count
+    return samples
+
+
+def decaying_sine(freq, rate, length_seconds, tau, attack=0.005):
+    """A sine with a short linear attack and exponential decay (time constant `tau`)."""
+    count = int(length_seconds * rate)
+    attack_samples = max(1, int(attack * rate))
+    out = []
+    for index in range(count):
+        t = index / rate
+        envelope = math.exp(-t / tau)
+        if index < attack_samples:
+            envelope *= index / attack_samples
+        out.append(envelope * math.sin(2.0 * math.pi * freq * t))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Voices. Each takes (total_samples, rate) and returns floats in [-1, 1].
+# ---------------------------------------------------------------------------
+
+
+def voice_crisp_chime(total, rate):
+    """Bright two-note sine chime with exponential decay, repeating every 1.0 s. Peak 0.8."""
+    period = 1.0
+    low_note = decaying_sine(880.0, rate, 0.9, tau=0.12)
+    high_note = decaying_sine(1318.51, rate, 0.7, tau=0.12)
+    out = silence(total)
+    strike = 0
+    while int(strike * period * rate) < total:
+        base = int(strike * period * rate)
+        overlap_add(out, low_note, base)
+        overlap_add(out, high_note, base + int(0.18 * rate))
+        strike += 1
+    return normalize(out, 0.8)
+
+
+VOICES = {
+    "crisp_chime": voice_crisp_chime,
+}
+
+
+def render(voice_id, duration, rate=SAMPLE_RATE):
+    """Synthesize one voice to int16 samples."""
+    total = int(round(duration * rate))
+    floats = fade_out(VOICES[voice_id](total, rate), rate)
+    return [max(-32768, min(32767, int(round(v * 32767.0)))) for v in floats]
+
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument(
+        "--out-dir",
+        type=Path,
+        default=DEFAULT_OUT_DIR,
+        help="where to write the .caf files (default: Birdi/Resources/Sounds)",
+    )
+    parser.add_argument(
+        "--only",
+        action="append",
+        choices=sorted(VOICES),
+        metavar="ID",
+        help=f"generate only this tone id; repeatable. Known: {', '.join(sorted(VOICES))}",
+    )
+    parser.add_argument(
+        "--duration",
+        type=float,
+        default=DEFAULT_DURATION,
+        help=f"seconds per tone (default {DEFAULT_DURATION:g}, above {MAX_DURATION:g} needs --allow-long)",
+    )
+    parser.add_argument(
+        "--allow-long",
+        action="store_true",
+        help=f"allow --duration above {MAX_DURATION:g} s",
+    )
+    parser.add_argument(
+        "--endianness",
+        choices=("big", "little"),
+        default="big",
+        help="sample byte order and CAF format flag (default big)",
+    )
+    return parser
+
+
+def main(argv=None):
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    if not math.isfinite(args.duration) or args.duration <= 0:
+        parser.error("--duration must be a positive number of seconds")
+    if args.duration > MAX_DURATION and not args.allow_long:
+        parser.error(
+            f"--duration {args.duration:g} is above {MAX_DURATION:g} s; "
+            "AlarmKit's tone length cap is unconfirmed (about 30 s reported), "
+            "pass --allow-long to override"
+        )
+
+    voice_ids = sorted(set(args.only)) if args.only else sorted(VOICES)
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    for voice_id in voice_ids:
+        samples = render(voice_id, args.duration)
+        target = args.out_dir / f"{voice_id}.caf"
+        target.write_bytes(caf_bytes(samples, endianness=args.endianness))
+        print(f"wrote {target} ({len(samples) / SAMPLE_RATE:g} s, {args.endianness}-endian)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "sounds": [
+    {
+      "id": "crisp_chime",
+      "file": "crisp_chime.caf",
+      "kind": "tone",
+      "title": "Crisp Chime",
+      "author": "Birdi project (generated)",
+      "sourceURL": "generated:scripts/generate_tones.py",
+      "license": "CC0-1.0"
+    }
+  ]
+}
