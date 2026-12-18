@@ -14,7 +14,7 @@ Requirements for the initial release. Each maps to exactly one roadmap phase.
 ### Foundation and Delivery
 
 - [ ] **FND-01**: Running `xcodegen generate` from `project.yml` produces an Xcode project containing the Birdi app, the BirdiWidgets extension and the local BirdiCore and BirdiShared packages, and no `.pbxproj` file is hand-edited or committed by hand (DEC-06)
-- [ ] **FND-02**: BirdiCore is pure Swift (Foundation only) and its unit tests pass under `swift test` on Linux
+- [x] **FND-02**: BirdiCore is pure Swift (Foundation only) and its unit tests pass under `swift test` on Linux
 - [ ] **FND-03**: On every push and pull request, GitHub Actions on a macOS runner generates the project, builds all targets for the simulator and runs the unit tests, and the run fails if any step fails
 - [ ] **FND-04**: `Birdi/Resources/Sounds/sounds.json` lists id, file, kind, title, author, sourceURL and license for every bundled sound (placeholder tones in Phase 1), and a CI check fails the build when any entry is NC or ND, a listed file is missing or a sound file is unlisted
 - [ ] **FND-05** **[ENROLLMENT]**: The Apple Developer Program enrollment is active, bundle IDs for Birdi, BirdiWidgets and BirdiWatch are registered, the App Store Connect app record exists, and the App Store Connect API key (.p8, key ID, issuer ID) is stored as GitHub Actions secrets
@@ -32,7 +32,7 @@ Requirements for the initial release. Each maps to exactly one roadmap phase.
 
 ### Scheduling
 
-- [ ] **SCHED-01**: BirdiCore computes the next occurrence dates for one-time and repeating alarms using `Calendar.nextDate(after:matching:matchingPolicy: .nextTime, repeatedTimePolicy: .first)`, and Linux tests prove spring-forward (2:30 AM fires at 3:00 AM) and fall-back (fires once, on the first occurrence) behavior
+- [x] **SCHED-01**: BirdiCore computes the next occurrence dates for one-time and repeating alarms using `Calendar.nextDate(after:matching:matchingPolicy: .nextTime, repeatedTimePolicy: .first)`, and Linux tests prove spring-forward (2:30 AM fires at 3:00 AM) and fall-back (fires once, on the first occurrence) behavior
 - [ ] **SCHED-02**: Each enabled alarm is materialized as individual `.fixed(Date)` AlarmKit alarms covering the next 14 days, and AlarmKit weekly repeat schedules are never used (DEC-01)
 - [ ] **SCHED-03**: `AlarmScheduler.resyncAll()` diffs desired versus scheduled occurrences and runs on app launch, app foreground, any alarm edit, `NSSystemTimeZoneDidChange` and `NSCalendarDayChanged`, so wall-clock times stay correct after a time zone change
 - [ ] **SCHED-04**: A daily `BGAppRefreshTask` tops up the 14-day window so alarms keep ringing when the app has not been opened for days
@@ -193,7 +193,7 @@ Which phases cover which requirements. Each requirement maps to exactly one phas
 | Requirement | Phase | Status |
 |-------------|-------|--------|
 | FND-01 | Phase 1 | Pending |
-| FND-02 | Phase 1 | Pending |
+| FND-02 | Phase 1 | Complete |
 | FND-03 | Phase 1 | Pending |
 | FND-04 | Phase 1 | Pending |
 | FND-05 | Phase 1 | Blocked |
@@ -205,7 +205,7 @@ Which phases cover which requirements. Each requirement maps to exactly one phas
 | DATA-04 | Phase 1 | Pending |
 | DATA-05 | Phase 1 | Pending |
 | DATA-06 | Phase 1 | Pending |
-| SCHED-01 | Phase 1 | Pending |
+| SCHED-01 | Phase 1 | Complete |
 | SCHED-02 | Phase 1 | Pending |
 | SCHED-03 | Phase 1 | Pending |
 | SCHED-04 | Phase 1 | Pending |

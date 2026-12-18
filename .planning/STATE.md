@@ -1,18 +1,18 @@
 ---
 gsd_state_version: "1.0"
-current_phase: 1
+current_phase: 01
 current_phase_name: Core Alarm Engine & Local Data
 status: executing
-stopped_at: Phase 1 context gathered
-last_updated: "2026-12-18T06:29:17.762Z"
-last_activity: 2026-12-17
-last_activity_desc: Roadmap created from ingested docs/BIRDI_BLUEPRINT.md (89 v1 requirements, 6 phases)
-state_head: 19437d1a199018a8d019aaf17f31584e8b7f8fc8
+stopped_at: Completed 01-01-PLAN.md
+last_updated: "2026-12-18T06:40:42.055Z"
+last_activity: 2026-12-18
+last_activity_desc: Phase 01 execution started
+state_head: dc517bafb07975be486e1faefa0acc364d590bec
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 16
-  completed_plans: 0
+  completed_plans: 1
   percent: 0
 ---
 
@@ -23,14 +23,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-17)
 
 **Core value:** The alarm rings at the right wall-clock time, every time. Sunrise, soundscapes, Watch taps and challenges layer on top of reliable AlarmKit alarms and must never block or delay them.
-**Current focus:** Phase 1 - Core Alarm Engine & Local Data
+**Current focus:** Phase 01 — Core Alarm Engine & Local Data
 
 ## Current Position
 
-Phase: 1 (Core Alarm Engine & Local Data) — READY TO EXECUTE
-Plan: 0 of TBD in current phase
+Phase: 01 (Core Alarm Engine & Local Data) — EXECUTING
+Plan: 2 of 16
 Status: Ready to execute
-Last activity: 2026-12-17 - Roadmap created from ingested docs/BIRDI_BLUEPRINT.md (89 v1 requirements, 6 phases)
+Last activity: 2026-12-18 — Phase 01 execution started
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -52,6 +52,11 @@ Progress: [░░░░░░░░░░] 0%
 - Trend: -
 
 *Updated after each plan completion*
+**Per-Plan Metrics:**
+
+| Plan | Duration | Tasks | Files |
+|------|----------|-------|-------|
+| Phase 01 P01 | 5 min | 2 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -66,6 +71,8 @@ Recent decisions affecting current work:
 - [DEC-04, locked]: Paid Apple Developer Program from day 1; GitHub Actions macOS runners build, test, sign and upload to TestFlight; no local Mac build.
 - [DEC-05, locked]: v1 ships 6 pre-alarm loops and 4 alarm tones, CC0 or CC BY only.
 - [Ordering]: Linux and simulator work first; signing and the TestFlight pipeline as soon as the Xcode project builds in CI (plan 01-08, wave 4, user decision 2026-12-18); the on-device AlarmKit spike last in Phase 1. Enrollment is active as of 2026-12-17, so this is the build order, not a gate.
+- [Phase 01]: 01-01: 64 cap is shared by primaries and wake-up checks; primaries win, checks fill remaining slots up to 32
+- [Phase 01]: 01-01: BirdiCore resync keyed on (alarmID, fireDate, kind); window end stepped with Calendar, never seconds
 
 ### Pending Todos
 
@@ -87,6 +94,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-12-17T23:20:07.853Z
-Stopped at: Phase 1 context gathered
-Resume file: .planning/phases/01-core-alarm-engine-local-data/01-CONTEXT.md
+Last session: 2026-12-18T06:40:42.024Z
+Stopped at: Completed 01-01-PLAN.md
+Resume file: None
