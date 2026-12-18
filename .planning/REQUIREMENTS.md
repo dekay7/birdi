@@ -42,8 +42,8 @@ Requirements for the initial release. Each maps to exactly one roadmap phase.
 
 ### Alarm Actions
 
-- [ ] **ACT-01**: User can tap Skip Next on the Next Alarm card to cancel exactly one occurrence of a repeating alarm while later occurrences stay scheduled, and Skip Next on a one-time alarm disables it; `skippedOccurrence` clears once that time passes
-- [ ] **ACT-02**: User can tap "I'm Up (Turn Off Alarm)" on the Alarms Home card, once inside the sunrise window (T-X min), to cancel exactly that occurrence before it rings; later occurrences are unaffected
+- [x] **ACT-01**: User can tap Skip Next on the Next Alarm card to cancel exactly one occurrence of a repeating alarm while later occurrences stay scheduled, and Skip Next on a one-time alarm disables it; `skippedOccurrence` clears once that time passes
+- [x] **ACT-02**: User can tap "I'm Up (Turn Off Alarm)" on the Alarms Home card, once inside the sunrise window (T-X min), to cancel exactly that occurrence before it rings; later occurrences are unaffected
 - [x] **ACT-03**: AlarmScheduler observes `alarmUpdates`, and when an alarm is dismissed or I'm Up is used it stores a `WakeRecord` with the scheduled time, dismissed time and `dismissedEarly`
 - [ ] **ACT-04**: When an alarm fires while Birdi is in the foreground, Birdi detects it through `alarmUpdates` and presents a full-screen Active Alarm view with Slide to Wake, in addition to AlarmKit's banner
 
@@ -55,10 +55,10 @@ Requirements for the initial release. Each maps to exactly one roadmap phase.
 ### Alarms Home and Editor
 
 - [x] **HOME-01**: User can see a native list of all alarms on Alarms Home and add, edit, enable or disable, and delete alarms
-- [ ] **HOME-02**: A Next Alarm card at the top of Alarms Home shows the next ring time and the sunrise start time, with a one-tap Skip Next
-- [ ] **HOME-03**: When there are no alarms, Alarms Home shows an empty state with a subtle Birdi mascot (placeholder art until Phase 6)
+- [x] **HOME-02**: A Next Alarm card at the top of Alarms Home shows the next ring time and the sunrise start time, with a one-tap Skip Next
+- [x] **HOME-03**: When there are no alarms, Alarms Home shows an empty state with a subtle Birdi mascot (placeholder art until Phase 6)
 - [x] **EDIT-01**: User can create or edit an alarm in a Form sheet Schedule section: time, repeat days (Sunday to Saturday, empty means one-time), label and enabled state
-- [ ] **EDIT-02**: The Alarm Editor Sunrise section (enable, duration of 10, 15, 20 or 30 minutes, screen sunrise toggle) and Audio section (pre-alarm sound, alarm tone, pre-alarm max volume) store their settings and plainly state that sunrise and pre-alarm audio need Bedside Mode (DEC-03)
+- [x] **EDIT-02**: The Alarm Editor Sunrise section (enable, duration of 10, 15, 20 or 30 minutes, screen sunrise toggle) and Audio section (pre-alarm sound, alarm tone, pre-alarm max volume) store their settings and plainly state that sunrise and pre-alarm audio need Bedside Mode (DEC-03)
 
 ### Widgets
 
@@ -66,7 +66,7 @@ Requirements for the initial release. Each maps to exactly one roadmap phase.
 
 ### Settings
 
-- [ ] **SET-01**: A Settings screen has a per-device "Ring Alarms on This Device" toggle (default on for iPhone, off for iPad) that AlarmScheduler respects
+- [x] **SET-01**: A Settings screen has a per-device "Ring Alarms on This Device" toggle (default on for iPhone, off for iPad) that AlarmScheduler respects
 - [ ] **SET-02**: A Settings Bedside Mode section explains that the phone stays unlocked in Bedside Mode, includes a brief Guided Access setup tip, and advises keeping the phone uncovered on the nightstand
 - [ ] **SET-03**: Settings, then About, then Acknowledgements lists every sound's title, author, source URL and license, generated from `sounds.json`
 - [ ] **SET-04**: Settings has a Watch Haptics toggle that turns the T-5 minute wrist taps on or off
@@ -212,19 +212,19 @@ Which phases cover which requirements. Each requirement maps to exactly one phas
 | SCHED-05 | Phase 1 | Complete |
 | SCHED-06 | Phase 1 | Complete |
 | SCHED-07 | Phase 1 | Complete |
-| ACT-01 | Phase 1 | Pending |
-| ACT-02 | Phase 1 | Pending |
+| ACT-01 | Phase 1 | Complete |
+| ACT-02 | Phase 1 | Complete |
 | ACT-03 | Phase 1 | Complete |
 | ACT-04 | Phase 2 | Pending |
 | CHK-01 | Phase 1 | Pending |
 | CHK-02 | Phase 1 | Pending |
 | HOME-01 | Phase 1 | Complete |
-| HOME-02 | Phase 1 | Pending |
-| HOME-03 | Phase 1 | Pending |
+| HOME-02 | Phase 1 | Complete |
+| HOME-03 | Phase 1 | Complete |
 | EDIT-01 | Phase 1 | Complete |
-| EDIT-02 | Phase 1 | Pending |
+| EDIT-02 | Phase 1 | Complete |
 | WGT-01 | Phase 1 | Complete |
-| SET-01 | Phase 1 | Pending |
+| SET-01 | Phase 1 | Complete |
 | SET-02 | Phase 2 | Pending |
 | SET-03 | Phase 2 | Pending |
 | SET-04 | Phase 4 | Pending |

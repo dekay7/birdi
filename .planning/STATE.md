@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 01
 current_phase_name: Core Alarm Engine & Local Data
 status: executing
-stopped_at: Completed 01-15-PLAN.md
-last_updated: "2026-12-18T17:50:21.251Z"
+stopped_at: Completed 01-13-PLAN.md
+last_updated: "2026-12-18T18:14:34.366Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 01 execution started
-state_head: 8847c048bb937a93e570ab46268dc1da0ef11ccd
+state_head: a9bfd0c7ecc56f476db3e83495c91cbe4cafb3cf
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 16
-  completed_plans: 13
+  completed_plans: 14
   percent: 0
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-17)
 ## Current Position
 
 Phase: 01 (Core Alarm Engine & Local Data) — EXECUTING
-Plan: 13 of 16
+Plan: 14 of 16
 Status: Ready to execute
 Last activity: 2026-12-18 — Phase 01 execution started
 
@@ -69,6 +69,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 01 P11 | 35 min | 2 tasks | 6 files |
 | Phase 01 P12 | 17 min | 3 tasks | 11 files |
 | Phase 01 P15 | 21 min | 2 tasks | 13 files |
+| Phase 01 P13 | 20 min | 3 tasks | 10 files |
 
 ## Accumulated Context
 
@@ -110,6 +111,9 @@ Recent decisions affecting current work:
 - [Phase 01]: Plan 01-15: lab alarm IDs are registered before they are scheduled (and removed on failure), so a resync triggered mid-probe never sees an unlisted live alarm
 - [Phase 01]: Plan 01-15: limit probe reports N as probe alarms plus lab alarms already held, so the logged total is what AlarmKit really held when it refused
 - [Phase 01]: Plan 01-15: AlarmKit Lab is built but not reachable; plan 01-13 must add the Settings row and set scheduler.orphanExclusions from the same LabRegistry/UserDefaults
+- [Phase 01]: AppServices keeps the engine and builds the AlarmKit Lab through makeAlarmKitLab(); the lab registry and scheduler.orphanExclusions share one set of defaults
+- [Phase 01]: Settings toggle writes the value synchronously then runs applyRingSetting, which always resyncs with reason settingsChange; rapid toggles coalesce through single-flight resyncAll
+- [Phase 01]: Bedside Mode note (DEC-03) is the Audio footer, with a one-line version under Sunrise; Sunrise and Audio edit only the editor draft
 
 ### Pending Todos
 
@@ -131,6 +135,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-12-18T17:50:21.194Z
-Stopped at: Completed 01-15-PLAN.md
+Last session: 2026-12-18T18:14:34.306Z
+Stopped at: Completed 01-13-PLAN.md
 Resume file: None
