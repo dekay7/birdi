@@ -4,7 +4,9 @@ import BirdiShared
 import SwiftUI
 import WidgetKit
 
-/// Lock Screen and Dynamic Island presentation for a ringing alarm. Plan 01-10 builds the full design.
+/// Lock Screen, Dynamic Island and StandBy presentation for a ringing alarm (WGT-01). Every view is built
+/// from `AlarmAttributes<BirdiAlarmMetadata>` alone; two alarms ringing together are two separate
+/// activities, each rendering its own metadata.
 struct AlarmLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: AlarmAttributes<BirdiAlarmMetadata>.self) { context in
@@ -14,23 +16,21 @@ struct AlarmLiveActivity: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Image(systemName: "alarm")
+                    AlarmIslandViews.expandedLeading(context)
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    Text(Self.title(for: context.attributes.metadata))
+                    AlarmIslandViews.expandedCenter(context)
+                }
+                DynamicIslandExpandedRegion(.bottom) {
+                    AlarmIslandViews.expandedBottom(context)
                 }
             } compactLeading: {
-                Image(systemName: "alarm")
+                AlarmIslandViews.compactLeading(context)
             } compactTrailing: {
-                Image(systemName: "alarm")
+                AlarmIslandViews.compactTrailing(context)
             } minimal: {
-                Image(systemName: "alarm")
+                AlarmIslandViews.minimal(context)
             }
         }
-    }
-
-    private static func title(for metadata: BirdiAlarmMetadata?) -> String {
-        guard let label = metadata?.label, !label.isEmpty else { return "Alarm" }
-        return label
     }
 }
