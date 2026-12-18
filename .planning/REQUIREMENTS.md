@@ -16,7 +16,7 @@ Requirements for the initial release. Each maps to exactly one roadmap phase.
 - [ ] **FND-01**: Running `xcodegen generate` from `project.yml` produces an Xcode project containing the Birdi app, the BirdiWidgets extension and the local BirdiCore and BirdiShared packages, and no `.pbxproj` file is hand-edited or committed by hand (DEC-06)
 - [x] **FND-02**: BirdiCore is pure Swift (Foundation only) and its unit tests pass under `swift test` on Linux
 - [ ] **FND-03**: On every push and pull request, GitHub Actions on a macOS runner generates the project, builds all targets for the simulator and runs the unit tests, and the run fails if any step fails
-- [ ] **FND-04**: `Birdi/Resources/Sounds/sounds.json` lists id, file, kind, title, author, sourceURL and license for every bundled sound (placeholder tones in Phase 1), and a CI check fails the build when any entry is NC or ND, a listed file is missing or a sound file is unlisted
+- [x] **FND-04**: `Birdi/Resources/Sounds/sounds.json` lists id, file, kind, title, author, sourceURL and license for every bundled sound (placeholder tones in Phase 1), and a CI check fails the build when any entry is NC or ND, a listed file is missing or a sound file is unlisted
 - [ ] **FND-05** **[ENROLLMENT]**: The Apple Developer Program enrollment is active, bundle IDs for Birdi, BirdiWidgets and BirdiWatch are registered, the App Store Connect app record exists, and the App Store Connect API key (.p8, key ID, issuer ID) is stored as GitHub Actions secrets
 - [ ] **FND-06** **[ENROLLMENT]**: On `main` or manual dispatch, a deploy workflow builds a signed archive using the API key, uploads it to TestFlight with build number equal to the GitHub run number, and the build installs on the user's iPhone
 - [ ] **FND-07** **[ENROLLMENT]**: A day-1 device spike on the TestFlight build confirms and records AlarmKit custom tone playback (file format, maximum length, bundle location) and the foreground banner behavior, so Phase 2 tone work is based on measured limits
@@ -25,7 +25,7 @@ Requirements for the initial release. Each maps to exactly one roadmap phase.
 
 - [ ] **DATA-01**: A `WakeAlarm` SwiftData model exists with the blueprint fields (id, label, hour, minute, repeatDays, isEnabled, skippedOccurrence, sunrise, audio, heavySleeper, wakeUpCheckEnabled, wakeUpCheckDelayMinutes), a default on every property, and no `@Attribute(.unique)`
 - [ ] **DATA-02**: A `WakeRecord` SwiftData model exists (id, alarmID, scheduledTime, dismissedTime, dismissedEarly, challengeCompleted, backupChainExhausted, wakeUpCheckPassed, briefingShown) with defaults on every property
-- [ ] **DATA-03**: `SunriseConfig`, `AudioConfig`, `HeavySleeperConfig` and `ChallengeType` are Codable with a custom `init(from:)` that uses `decodeIfPresent` for every field, so adding a field later never breaks stored alarms
+- [x] **DATA-03**: `SunriseConfig`, `AudioConfig`, `HeavySleeperConfig` and `ChallengeType` are Codable with a custom `init(from:)` that uses `decodeIfPresent` for every field, so adding a field later never breaks stored alarms
 - [ ] **DATA-04**: The models are wrapped in `BirdiSchemaV1` (VersionedSchema) with a `SchemaMigrationPlan`, so a later schema version can migrate stored data
 - [ ] **DATA-05**: `LightControlService` and `WeatherProvider` protocols are defined in BirdiShared so Phase 5 can swap in real implementations without touching SunriseEngine or BriefingService (DEC-07)
 - [ ] **DATA-06**: `BirdiAlarmMetadata` conforms to AlarmKit's `AlarmMetadata` and carries the alarm label, sunrise time and challenge flag, so no App Group is needed in Phases 1-4 (DEC-09)
@@ -195,13 +195,13 @@ Which phases cover which requirements. Each requirement maps to exactly one phas
 | FND-01 | Phase 1 | Pending |
 | FND-02 | Phase 1 | Complete |
 | FND-03 | Phase 1 | Pending |
-| FND-04 | Phase 1 | Pending |
+| FND-04 | Phase 1 | Complete |
 | FND-05 | Phase 1 | Blocked |
 | FND-06 | Phase 1 | Blocked |
 | FND-07 | Phase 1 | Blocked |
 | DATA-01 | Phase 1 | Pending |
 | DATA-02 | Phase 1 | Pending |
-| DATA-03 | Phase 1 | Pending |
+| DATA-03 | Phase 1 | Complete |
 | DATA-04 | Phase 1 | Pending |
 | DATA-05 | Phase 1 | Pending |
 | DATA-06 | Phase 1 | Pending |
