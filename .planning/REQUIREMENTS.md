@@ -28,7 +28,7 @@ Requirements for the initial release. Each maps to exactly one roadmap phase.
 - [x] **DATA-03**: `SunriseConfig`, `AudioConfig`, `HeavySleeperConfig` and `ChallengeType` are Codable with a custom `init(from:)` that uses `decodeIfPresent` for every field, so adding a field later never breaks stored alarms
 - [ ] **DATA-04**: The models are wrapped in `BirdiSchemaV1` (VersionedSchema) with a `SchemaMigrationPlan`, so a later schema version can migrate stored data
 - [ ] **DATA-05**: `LightControlService` and `WeatherProvider` protocols are defined in BirdiShared so Phase 5 can swap in real implementations without touching SunriseEngine or BriefingService (DEC-07)
-- [ ] **DATA-06**: `BirdiAlarmMetadata` conforms to AlarmKit's `AlarmMetadata` and carries the alarm label, sunrise time and challenge flag, so no App Group is needed in Phases 1-4 (DEC-09)
+- [x] **DATA-06**: `BirdiAlarmMetadata` conforms to AlarmKit's `AlarmMetadata` and carries the alarm label, sunrise time and challenge flag, so no App Group is needed in Phases 1-4 (DEC-09)
 
 ### Scheduling
 
@@ -62,7 +62,7 @@ Requirements for the initial release. Each maps to exactly one roadmap phase.
 
 ### Widgets
 
-- [ ] **WGT-01**: BirdiWidgets renders the AlarmKit alert on the Lock Screen, Dynamic Island and StandBy from `BirdiAlarmMetadata` (label, sunrise time, challenge flag) without an App Group
+- [x] **WGT-01**: BirdiWidgets renders the AlarmKit alert on the Lock Screen, Dynamic Island and StandBy from `BirdiAlarmMetadata` (label, sunrise time, challenge flag) without an App Group
 
 ### Settings
 
@@ -204,7 +204,7 @@ Which phases cover which requirements. Each requirement maps to exactly one phas
 | DATA-03 | Phase 1 | Complete |
 | DATA-04 | Phase 1 | Pending |
 | DATA-05 | Phase 1 | Pending |
-| DATA-06 | Phase 1 | Pending |
+| DATA-06 | Phase 1 | Complete |
 | SCHED-01 | Phase 1 | Complete |
 | SCHED-02 | Phase 1 | Pending |
 | SCHED-03 | Phase 1 | Pending |
@@ -223,7 +223,7 @@ Which phases cover which requirements. Each requirement maps to exactly one phas
 | HOME-03 | Phase 1 | Pending |
 | EDIT-01 | Phase 1 | Pending |
 | EDIT-02 | Phase 1 | Pending |
-| WGT-01 | Phase 1 | Pending |
+| WGT-01 | Phase 1 | Complete |
 | SET-01 | Phase 1 | Pending |
 | SET-02 | Phase 2 | Pending |
 | SET-03 | Phase 2 | Pending |
