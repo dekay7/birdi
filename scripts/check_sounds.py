@@ -23,6 +23,8 @@ ALLOWED_LICENSES = ("CC0-1.0", "CC-BY-4.0", "CC-BY-3.0")
 ALLOWED_KINDS = ("tone", "loop", "spike")
 ENTRY_FIELDS = ("id", "file", "kind", "title", "author", "sourceURL", "license")
 LISTED_EXTENSIONS = (".caf", ".m4a")
+# The AlarmKit Lab ships one PCM WAV to test the format (FND-07); no real tone may use it.
+SPIKE_ONLY_EXTENSIONS = (".wav",)
 AUDIO_EXTENSIONS = (".caf", ".m4a", ".wav", ".mp3", ".aiff", ".aac")
 ID_PATTERN = re.compile(r"[a-z0-9_]+")
 LICENSE_TOKEN_SPLIT = re.compile(r"[^A-Za-z0-9]+")
@@ -96,9 +98,19 @@ def check_entry(entry, violations):
             violations.append(
                 (label, f"file '{file_name}' must be a bare file name (no path parts)")
             )
+        elif kind == "spike":
+            if not file_name.endswith(LISTED_EXTENSIONS + SPIKE_ONLY_EXTENSIONS):
+                violations.append(
+                    (label, f"file '{file_name}' must end in .caf, .m4a or .wav")
+                )
         elif not file_name.endswith(LISTED_EXTENSIONS):
+            hint = (
+                " (.wav is allowed only for kind spike)"
+                if file_name.endswith(SPIKE_ONLY_EXTENSIONS)
+                else ""
+            )
             violations.append(
-                (label, f"file '{file_name}' must end in .caf or .m4a")
+                (label, f"file '{file_name}' must end in .caf or .m4a{hint}")
             )
 
     source_url = entry.get("sourceURL")

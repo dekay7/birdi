@@ -203,6 +203,33 @@ class CheckSoundsTests(unittest.TestCase):
                 self.assertEqual(code, 1, out)
                 self.assertIn(expected, out)
 
+    def test_wav_file_is_accepted_for_kind_spike(self):
+        code, out = self.check([entry("spike_pcm_20s", file="spike_pcm_20s.wav", kind="spike")])
+        self.assertEqual(code, 0, out)
+        self.assertIn("sounds.json OK: 1 sounds", out)
+
+    def test_wav_file_is_rejected_for_kind_tone_and_loop(self):
+        for kind in ("tone", "loop"):
+            with self.subTest(kind=kind):
+                code, out = self.check([entry("crisp_chime", file="crisp_chime.wav", kind=kind)])
+                self.assertEqual(code, 1, out)
+                self.assertIn(".caf or .m4a", out)
+                self.assertIn("only for kind spike", out)
+
+    def test_spike_entries_still_need_an_allowed_extension_and_a_listed_file(self):
+        code, out = self.check([entry("odd", file="odd.mp3", kind="spike")])
+        self.assertEqual(code, 1, out)
+        self.assertIn(".caf, .m4a or .wav", out)
+        code, out = self.check([entry("spike_pcm_20s", file="spike_pcm_20s.wav", kind="spike")], files=[])
+        self.assertEqual(code, 1, out)
+        self.assertIn("listed file is missing", out)
+
+    def test_an_unlisted_wav_file_still_fails(self):
+        code, out = self.check([entry()], files=["crisp_chime.caf", "stray.wav"])
+        self.assertEqual(code, 1, out)
+        self.assertIn("stray.wav", out)
+        self.assertIn("not listed", out)
+
     def test_wrong_schema_version_fails(self):
         for version in (2, 0, "1", True, None):
             with self.subTest(version=version):

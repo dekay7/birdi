@@ -340,16 +340,38 @@ final class AlarmKitLabTests: XCTestCase {
         let seconds = Double(encoded.length) / encoded.processingFormat.sampleRate
         XCTAssertEqual(seconds, 20, accuracy: 0.5)
 
+        // The little-endian spike file ships in the bundle, so its Library/Sounds copy must exist.
+        XCTAssertNotNil(Bundle.main.url(forResource: "spike_le_20s", withExtension: "caf"))
         let copy = sounds.appendingPathComponent(AlarmKitLab.libraryCAFName)
-        if Bundle.main.url(forResource: "spike_le_20s", withExtension: "caf") != nil {
-            XCTAssertTrue(FileManager.default.fileExists(atPath: copy.path))
-        } else {
-            XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path))
-            XCTAssertTrue(rig.lab.log.contains { $0.contains("spike_le_20s.caf is not in the app bundle") })
-        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: copy.path), "\(rig.lab.log)")
+        let original = try XCTUnwrap(Bundle.main.url(forResource: "spike_le_20s", withExtension: "caf"))
+        XCTAssertEqual(try Data(contentsOf: copy), try Data(contentsOf: original))
 
         // Running it again replaces the files without failing.
         try rig.lab.prepareLibrarySounds()
         XCTAssertTrue(FileManager.default.fileExists(atPath: aac.path))
+    }
+
+    // MARK: Bundled spike files (FND-07)
+
+    func testTheFourSpikeFilesAreListedInTheManifestAndShipInTheAppBundle() throws {
+        let manifestURL = try XCTUnwrap(Bundle.main.url(forResource: "sounds", withExtension: "json"))
+        let catalog = try SoundCatalog.decode(Data(contentsOf: manifestURL))
+
+        let spikes = catalog.sounds.filter { $0.kind == .spike }
+        XCTAssertEqual(
+            Set(spikes.map(\.file)),
+            ["spike_be_20s.caf", "spike_le_20s.caf", "spike_be_45s.caf", "spike_pcm_20s.wav"]
+        )
+        for spike in spikes {
+            let name = (spike.file as NSString).deletingPathExtension
+            let ext = (spike.file as NSString).pathExtension
+            XCTAssertNotNil(Bundle.main.url(forResource: name, withExtension: ext), "\(spike.file) is missing from the bundle")
+            XCTAssertEqual(spike.license, "CC0-1.0")
+            // A spike file resolves as an alarm tone, because the lab plays it by name.
+            XCTAssertEqual(catalog.alarmToneFileName(for: spike.id), spike.file)
+        }
+        // They are not tones, so they never show up in the tone picker.
+        XCTAssertEqual(catalog.tones.count, 4)
     }
 }

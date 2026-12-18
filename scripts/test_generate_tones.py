@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import wave
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -15,6 +16,8 @@ GENERATOR = "scripts/generate_tones.py"
 SOUNDS_DIR = ROOT / "Birdi" / "Resources" / "Sounds"
 TONE_IDS = ["crisp_chime", "bright_birdsong", "soft_bell", "rising_tone"]
 MAX_SECONDS = 25.0
+SPIKE_FILES = ["spike_be_20s.caf", "spike_le_20s.caf", "spike_be_45s.caf", "spike_pcm_20s.wav"]
+SPIKE_IDS = ["spike_be_20s", "spike_le_20s", "spike_be_45s", "spike_pcm_20s"]
 
 
 def sha256(path):
@@ -156,19 +159,97 @@ class GenerateTonesTests(unittest.TestCase):
 
     def test_manifest_lists_exactly_the_generated_tones(self):
         manifest = json.loads((SOUNDS_DIR / "sounds.json").read_text())
-        ids = [s["id"] for s in manifest["sounds"]]
-        self.assertEqual(ids, TONE_IDS)
-        for sound in manifest["sounds"]:
+        tones = [s for s in manifest["sounds"] if s["kind"] == "tone"]
+        self.assertEqual([s["id"] for s in tones], TONE_IDS)
+        for sound in tones:
             self.assertEqual(sound["file"], f"{sound['id']}.caf")
-            self.assertEqual(sound["kind"], "tone")
             self.assertEqual(sound["license"], "CC0-1.0")
+
+    def test_manifest_lists_the_four_spike_variants_as_generated_cc0(self):
+        manifest = json.loads((SOUNDS_DIR / "sounds.json").read_text())
+        spikes = [s for s in manifest["sounds"] if s["kind"] == "spike"]
+        self.assertEqual([s["id"] for s in spikes], SPIKE_IDS)
+        self.assertEqual([s["file"] for s in spikes], SPIKE_FILES)
+        for sound in spikes:
+            self.assertEqual(sound["license"], "CC0-1.0")
+            self.assertEqual(sound["author"], "Birdi project (generated)")
+            self.assertEqual(sound["sourceURL"], "generated:scripts/generate_tones.py")
+        self.assertEqual(len(manifest["sounds"]), len(TONE_IDS) + len(SPIKE_IDS))
 
     def test_committed_manifest_passes_the_checker(self):
         result = subprocess.run(
             [sys.executable, "scripts/check_sounds.py"], cwd=ROOT, capture_output=True, text=True
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("sounds.json OK: 4 sounds", result.stdout)
+        self.assertIn("sounds.json OK: 8 sounds", result.stdout)
+
+
+class SpikeVariantTests(unittest.TestCase):
+    """`--spike` writes the AlarmKit Lab variants (FND-07)."""
+
+    def test_spike_writes_exactly_the_four_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = generate(tmp, "--spike")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), sorted(SPIKE_FILES))
+
+    def test_spike_files_are_reproducible_and_match_the_committed_bytes(self):
+        with tempfile.TemporaryDirectory() as first, tempfile.TemporaryDirectory() as second:
+            generate(first, "--spike")
+            generate(second, "--spike")
+            for name in SPIKE_FILES:
+                with self.subTest(file=name):
+                    self.assertEqual(sha256(Path(first) / name), sha256(Path(second) / name))
+                    self.assertEqual(sha256(Path(first) / name), sha256(SOUNDS_DIR / name))
+
+    def test_big_endian_45_seconds_brackets_the_reported_30_second_cap(self):
+        short = parse_caf(SOUNDS_DIR / "spike_be_20s.caf")
+        long = parse_caf(SOUNDS_DIR / "spike_be_45s.caf")
+        self.assertEqual(short["duration"], 20.0)
+        self.assertEqual(long["duration"], 45.0)
+        self.assertLess(short["duration"], 30.0)
+        self.assertGreater(long["duration"], 30.0)
+        self.assertEqual(long["format_flags"], 0)
+        self.assertEqual(long["order"], ">")
+
+    def test_little_endian_variant_has_the_flag_and_the_same_samples_as_the_big_endian_one(self):
+        big = parse_caf(SOUNDS_DIR / "spike_be_20s.caf")
+        little = parse_caf(SOUNDS_DIR / "spike_le_20s.caf")
+        self.assertEqual(big["format"], b"lpcm")
+        self.assertEqual(little["format"], b"lpcm")
+        self.assertEqual(big["format_flags"], 0)
+        self.assertEqual(little["format_flags"] & 0x2, 0x2)
+        self.assertEqual(little["order"], "<")
+        self.assertNotEqual(big["pcm"], little["pcm"])
+        self.assertEqual(samples_of(big), samples_of(little))
+
+    def test_spike_voice_is_the_crisp_chime(self):
+        chime = parse_caf(SOUNDS_DIR / "crisp_chime.caf")
+        self.assertEqual(samples_of(chime), samples_of(parse_caf(SOUNDS_DIR / "spike_be_20s.caf")))
+
+    def test_wav_is_mono_16_bit_pcm_for_20_seconds_with_the_same_samples(self):
+        with wave.open(str(SOUNDS_DIR / "spike_pcm_20s.wav"), "rb") as reader:
+            self.assertEqual(reader.getnchannels(), 1)
+            self.assertEqual(reader.getsampwidth(), 2)
+            self.assertEqual(reader.getframerate(), 22050)
+            self.assertEqual(reader.getcomptype(), "NONE")
+            self.assertEqual(reader.getnframes() / reader.getframerate(), 20.0)
+            frames = reader.readframes(reader.getnframes())
+        wav_samples = struct.unpack(f"<{len(frames) // 2}h", frames)
+        self.assertEqual(wav_samples, samples_of(parse_caf(SOUNDS_DIR / "spike_be_20s.caf")))
+        self.assertEqual((SOUNDS_DIR / "spike_pcm_20s.wav").read_bytes()[:4], b"RIFF")
+
+    def test_spike_cannot_be_combined_with_other_options_and_writes_nothing(self):
+        for extra in (("--only", "crisp_chime"), ("--duration", "3"), ("--allow-long",), ("--endianness", "little")):
+            with self.subTest(extra=extra), tempfile.TemporaryDirectory() as tmp:
+                result = generate(tmp, "--spike", *extra)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertEqual(list(Path(tmp).iterdir()), [])
+
+    def test_plain_run_does_not_write_spike_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            generate(tmp, "--only", "crisp_chime", "--duration", "1")
+            self.assertEqual([p.name for p in Path(tmp).iterdir()], ["crisp_chime.caf"])
 
 
 class ToneShapeTests(unittest.TestCase):

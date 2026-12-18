@@ -36,6 +36,42 @@
       "author": "Birdi project (generated)",
       "sourceURL": "generated:scripts/generate_tones.py",
       "license": "CC0-1.0"
+    },
+    {
+      "id": "spike_be_20s",
+      "file": "spike_be_20s.caf",
+      "kind": "spike",
+      "title": "Spike: big-endian CAF 20 s",
+      "author": "Birdi project (generated)",
+      "sourceURL": "generated:scripts/generate_tones.py",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "spike_le_20s",
+      "file": "spike_le_20s.caf",
+      "kind": "spike",
+      "title": "Spike: little-endian CAF 20 s",
+      "author": "Birdi project (generated)",
+      "sourceURL": "generated:scripts/generate_tones.py",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "spike_be_45s",
+      "file": "spike_be_45s.caf",
+      "kind": "spike",
+      "title": "Spike: big-endian CAF 45 s",
+      "author": "Birdi project (generated)",
+      "sourceURL": "generated:scripts/generate_tones.py",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "spike_pcm_20s",
+      "file": "spike_pcm_20s.wav",
+      "kind": "spike",
+      "title": "Spike: PCM WAV 20 s",
+      "author": "Birdi project (generated)",
+      "sourceURL": "generated:scripts/generate_tones.py",
+      "license": "CC0-1.0"
     }
   ]
 }

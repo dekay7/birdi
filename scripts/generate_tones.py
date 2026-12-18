@@ -11,15 +11,22 @@ the samples. Defaults are 22050 Hz, mono, 16-bit, big-endian; `--endianness litt
 sets the little-endian format flag and byte order, in case the on-device spike
 (FND-07) shows AlarmKit wants that.
 
+`--spike` writes the four variants the AlarmKit Lab rings on a device (FND-07): the
+crisp_chime voice as a big-endian CAF at 20 s, a little-endian CAF at 20 s, a big-endian
+CAF at 45 s (past the community-reported 30 s cap, so the 20 s and 45 s files bracket
+it), and a 16-bit little-endian PCM WAV at 20 s. The fixed set ignores the other flags.
+
 Exact float results can differ in the last bit between platforms' math libraries.
 The committed files were generated on Linux with CPython; the reproducibility test
 runs there.
 """
 
 import argparse
+import io
 import math
 import struct
 import sys
+import wave
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -35,6 +42,16 @@ MAX_DURATION = 25.0
 FADE_OUT_SECONDS = 0.1
 
 CAF_LITTLE_ENDIAN_FLAG = 0x2  # kCAFLinearPCMFormatFlagIsLittleEndian
+
+# Spike variants for the AlarmKit Lab (FND-07): (file name, seconds, CAF byte order).
+SPIKE_VOICE = "crisp_chime"
+SPIKE_CAF_VARIANTS = (
+    ("spike_be_20s.caf", 20.0, "big"),
+    ("spike_le_20s.caf", 20.0, "little"),
+    ("spike_be_45s.caf", 45.0, "big"),
+)
+SPIKE_WAV_VARIANT = ("spike_pcm_20s.wav", 20.0)
+SPIKE_FILE_NAMES = tuple(name for name, _, _ in SPIKE_CAF_VARIANTS) + (SPIKE_WAV_VARIANT[0],)
 
 
 # ---------------------------------------------------------------------------
@@ -57,6 +74,17 @@ def caf_bytes(samples, rate=SAMPLE_RATE, endianness="big"):
     data_body = struct.pack(">I", 0) + struct.pack(sample_format, *samples)
     data = struct.pack(">4sq", b"data", len(data_body)) + data_body
     return header + desc + data
+
+
+def wav_bytes(samples, rate=SAMPLE_RATE):
+    """Serialize int16 `samples` as a mono 16-bit little-endian PCM WAV file (stdlib `wave`)."""
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as writer:
+        writer.setnchannels(CHANNELS)
+        writer.setsampwidth(BIT_DEPTH // 8)
+        writer.setframerate(rate)
+        writer.writeframes(struct.pack(f"<{len(samples)}h", *samples))
+    return buffer.getvalue()
 
 
 # ---------------------------------------------------------------------------
@@ -211,6 +239,33 @@ def render(voice_id, duration, rate=SAMPLE_RATE):
     return [max(-32768, min(32767, int(round(v * 32767.0)))) for v in floats]
 
 
+def write_spike_files(out_dir):
+    """Write the four AlarmKit Lab spike files. Returns the paths written.
+
+    The 45 s file skips the 25 s guard on purpose: its job is to sit above the reported 30 s cap.
+    Every file uses the same crisp_chime voice, so the files differ only in format and length.
+    """
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    rendered = {}
+
+    def samples_for(seconds):
+        if seconds not in rendered:
+            rendered[seconds] = render(SPIKE_VOICE, seconds)
+        return rendered[seconds]
+
+    written = []
+    for name, seconds, endianness in SPIKE_CAF_VARIANTS:
+        target = out_dir / name
+        target.write_bytes(caf_bytes(samples_for(seconds), endianness=endianness))
+        written.append(target)
+    wav_name, wav_seconds = SPIKE_WAV_VARIANT
+    target = out_dir / wav_name
+    target.write_bytes(wav_bytes(samples_for(wav_seconds)))
+    written.append(target)
+    return written
+
+
 # ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
@@ -248,12 +303,24 @@ def build_parser():
         default="big",
         help="sample byte order and CAF format flag (default big)",
     )
+    parser.add_argument(
+        "--spike",
+        action="store_true",
+        help="write the four AlarmKit Lab spike files (FND-07) instead of the tones; takes no other options",
+    )
     return parser
 
 
 def main(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
+
+    if args.spike:
+        if args.only or args.allow_long or args.endianness != "big" or args.duration != DEFAULT_DURATION:
+            parser.error("--spike writes a fixed set of files and cannot be combined with other options")
+        for target in write_spike_files(args.out_dir):
+            print(f"wrote {target}")
+        return 0
 
     if not math.isfinite(args.duration) or args.duration <= 0:
         parser.error("--duration must be a positive number of seconds")
