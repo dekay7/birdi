@@ -18,25 +18,19 @@ enum EditorRoute: Identifiable {
 
 /// Alarms Home (HOME-01): every alarm in a native list, with + to add and a tap on a row to edit.
 struct AlarmsHomeView: View {
+    @Environment(AppServices.self) private var services
     @Query private var alarms: [WakeAlarm]
     @State private var route: EditorRoute?
 
     var body: some View {
         List {
-            ForEach(alarms, id: \.id) { alarm in
-                Button {
-                    route = .edit(alarm)
-                } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(timeText(for: alarm))
-                            .font(.largeTitle)
-                        Text("\(AlarmDraft.repeatSummary(alarm.repeatDays)), \(AlarmDraft.displayLabel(alarm.label))")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .buttonStyle(.plain)
+            ForEach(orderedAlarms, id: \.id) { alarm in
+                AlarmRowView(alarm: alarm) { route = .edit(alarm) }
             }
+            .onDelete(perform: delete)
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            ScheduleStatusBanner()
         }
         .overlay {
             if alarms.isEmpty {
@@ -67,9 +61,18 @@ struct AlarmsHomeView: View {
         }
     }
 
-    private func timeText(for alarm: WakeAlarm) -> String {
-        let date = Calendar.current.date(bySettingHour: alarm.hour, minute: alarm.minute, second: 0, of: Date())
-            ?? Date()
-        return date.formatted(date: .omitted, time: .shortened)
+    /// Hour, minute, label and id, so switching an alarm on or off never moves its row.
+    private var orderedAlarms: [WakeAlarm] {
+        alarmListOrder(alarms) { AlarmListKey(hour: $0.hour, minute: $0.minute, label: $0.label, id: $0.id) }
+    }
+
+    private func delete(at offsets: IndexSet) {
+        let ordered = orderedAlarms
+        let doomed = offsets.map { ordered[$0] }
+        Task {
+            for alarm in doomed {
+                await services.library.delete(alarm)
+            }
+        }
     }
 }
