@@ -56,6 +56,10 @@ targets:
     platform: iOS
     sources: [BirdiWidgets]
     dependencies:
+      # BirdiCore is a direct dependency because the widget calls AlarmDisplay. BirdiShared is built as a
+      # dynamic package framework once the test target also uses it, and a framework does not carry its
+      # dependency's symbols into the widget.
+      - package: BirdiCore
       - package: BirdiShared
     info:
       path: BirdiWidgets/Info.plist

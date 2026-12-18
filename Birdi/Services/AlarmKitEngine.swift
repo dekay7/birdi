@@ -8,15 +8,13 @@ import SwiftUI
 /// computes the dates itself so a time zone change or DST jump never depends on a system repeat rule.
 @MainActor
 final class AlarmKitEngine: AlarmEngine {
-    private var manager: AlarmManager { AlarmManager.shared }
-
     var authorization: EngineAuthorization {
-        Self.map(manager.authorizationState)
+        Self.map(AlarmManager.shared.authorizationState)
     }
 
     func requestAuthorization() async -> EngineAuthorization {
         do {
-            return Self.map(try await manager.requestAuthorization())
+            return Self.map(try await AlarmManager.shared.requestAuthorization())
         } catch {
             // A failed request leaves the system state as it was; report whatever it is now.
             return authorization
@@ -24,8 +22,7 @@ final class AlarmKitEngine: AlarmEngine {
     }
 
     func schedule(id: UUID, request: EngineAlarmRequest) async throws {
-        // The variant without a stop button: the system adds one itself.
-        let alert = AlarmPresentation.Alert(title: LocalizedStringResource(stringLiteral: request.title))
+        let alert = Self.makeAlert(title: request.title)
         let attributes = AlarmAttributes<BirdiAlarmMetadata>(
             presentation: AlarmPresentation(alert: alert),
             metadata: request.metadata,
@@ -43,7 +40,7 @@ final class AlarmKitEngine: AlarmEngine {
             sound: sound
         )
         do {
-            _ = try await manager.schedule(id: id, configuration: configuration)
+            _ = try await AlarmManager.shared.schedule(id: id, configuration: configuration)
         } catch let error as AlarmManager.AlarmError {
             switch error {
             case .maximumLimitReached:
@@ -57,11 +54,11 @@ final class AlarmKitEngine: AlarmEngine {
     }
 
     func cancel(id: UUID) async {
-        try? manager.cancel(id: id)
+        try? AlarmManager.shared.cancel(id: id)
     }
 
     func liveAlarms() async -> [LiveAlarm] {
-        let alarms = (try? manager.alarms) ?? []
+        let alarms = (try? AlarmManager.shared.alarms) ?? []
         return alarms.map(Self.liveAlarm)
     }
 
@@ -90,6 +87,19 @@ final class AlarmKitEngine: AlarmEngine {
     }
 
     // MARK: Mapping
+
+    /// iOS 26.1 and later add the initializer without a stop button, because the system supplies one. iOS 26.0
+    /// only has the initializer that asks for a stop button, so that is what runs there.
+    nonisolated private static func makeAlert(title: String) -> AlarmPresentation.Alert {
+        let resource = LocalizedStringResource(stringLiteral: title)
+        if #available(iOS 26.1, *) {
+            return AlarmPresentation.Alert(title: resource)
+        }
+        return AlarmPresentation.Alert(
+            title: resource,
+            stopButton: AlarmButton(text: "Stop", textColor: .white, systemImageName: "stop.circle")
+        )
+    }
 
     nonisolated private static func map(_ state: AlarmManager.AuthorizationState) -> EngineAuthorization {
         switch state {
