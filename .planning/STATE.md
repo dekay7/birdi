@@ -11,7 +11,7 @@ state_head: b72bc350a830f7504cd0cf1b0b0435de4425dc9c
 progress:
   total_phases: 6
   completed_phases: 0
-  total_plans: 16
+  total_plans: 17
   completed_plans: 15
   percent: 0
 ---
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-17)
 ## Current Position
 
 Phase: 01 (Core Alarm Engine & Local Data) — EXECUTING
-Plan: 15 of 16
+Plan: 15 of 17
 Status: Ready to execute
 Last activity: 2026-12-18 — Phase 01 execution started
 
