@@ -319,6 +319,260 @@ final class WakeUpCheckTests: XCTestCase {
         }
     }
 
+    // MARK: Confirm (CHK-02, T-01-26)
+
+    /// A repeating weekday alarm at 07:00 with the check on, created at Monday 12:00. Its first ring is
+    /// Tuesday 07:00, and the clock then moves to 07:05 with the primary stopped and the notification shown.
+    private struct Morning {
+        let rig: Rig
+        let alarm: WakeAlarm
+        let ring: Date
+        let primary: ScheduledOccurrence
+        let check: ScheduledOccurrence
+
+        var checkID: UUID { check.alarmKitID }
+        var userInfo: [AnyHashable: Any] {
+            CheckNotification(alarmID: alarm.id, originalFireDate: ring, notifyAt: ring.addingTimeInterval(300)).userInfo
+        }
+        var checkFireDate: Date { ring.addingTimeInterval(330) }
+    }
+
+    private func makeMorning() async throws -> Morning {
+        let rig = makeRig()
+        await rig.coordinator.refreshAuthorization()
+        var draft = AlarmDraft.newAlarm()
+        draft.wakeUpCheckEnabled = true
+        let alarm = await rig.services.library.create(draft)
+
+        let ring = rig.date(day: 22, hour: 7)
+        let entries = rig.services.scheduler.scheduledEntries()
+        let primary = try XCTUnwrap(entries.first { $0.occurrence.kind == .primary && $0.occurrence.fireDate == ring })
+        let check = try XCTUnwrap(entries.first { $0.occurrence.kind == .wakeUpCheck && $0.occurrence.originalFireDate == ring })
+        return Morning(rig: rig, alarm: alarm, ring: ring, primary: primary, check: check)
+    }
+
+    /// 07:05: the alarm rang and was stopped, and the "Are you up?" notification has been shown.
+    private func ringAndShowTheCheck(_ m: Morning) async {
+        m.rig.clock.now = m.rig.date(day: 22, hour: 7, minute: 5)
+        await m.rig.engine.cancel(id: m.primary.alarmKitID)
+        let id = CheckNotification.id(alarmID: m.alarm.id, originalFireDate: m.ring)
+        m.rig.notifier.markDelivered(id)
+    }
+
+    private func cancelCount(_ m: Morning, of id: UUID) -> Int {
+        m.rig.engine.cancelledIDs.filter { $0 == id }.count
+    }
+
+    func testConfirmCancelsTheCheckAlarmAndRecordsThePassOnce() async throws {
+        let m = try await makeMorning()
+        await ringAndShowTheCheck(m)
+
+        await m.rig.coordinator.confirm(userInfo: m.userInfo)
+
+        XCTAssertEqual(cancelCount(m, of: m.checkID), 1)
+        XCTAssertFalse(m.rig.checkRequests.contains { $0.fireDate == m.checkFireDate })
+        let records = try m.rig.records()
+        XCTAssertEqual(records.count, 1, "the pass and the confirmation share one record")
+        XCTAssertEqual(records.first?.alarmID, m.alarm.id)
+        XCTAssertEqual(records.first?.scheduledTime, m.ring)
+        XCTAssertEqual(records.first?.wakeUpCheckPassed, true)
+    }
+
+    func testAFollowingResyncDoesNotScheduleTheCheckAgain() async throws {
+        let m = try await makeMorning()
+        await ringAndShowTheCheck(m)
+        await m.rig.coordinator.confirm(userInfo: m.userInfo)
+
+        await m.rig.services.scheduler.resyncAll(reason: .foreground)
+        await m.rig.services.scheduler.resyncAll(reason: .alarmEvent)
+
+        XCTAssertFalse(m.rig.checkRequests.contains { $0.fireDate == m.checkFireDate })
+        XCTAssertFalse(
+            m.rig.services.scheduler.scheduledEntries().contains {
+                $0.occurrence.kind == .wakeUpCheck && $0.occurrence.originalFireDate == m.ring
+            }
+        )
+        XCTAssertFalse(m.rig.notifier.notifications.keys.contains(CheckNotification.id(alarmID: m.alarm.id, originalFireDate: m.ring)))
+        XCTAssertEqual(try m.rig.records().first?.wakeUpCheckPassed, true)
+        XCTAssertFalse(m.rig.checkRequests.isEmpty, "later mornings keep their checks")
+    }
+
+    func testConfirmingTheSameCheckTwiceCancelsOnceAndKeepsOneRecord() async throws {
+        let m = try await makeMorning()
+        await ringAndShowTheCheck(m)
+
+        await m.rig.coordinator.confirm(userInfo: m.userInfo)
+        await m.rig.coordinator.confirm(userInfo: m.userInfo)
+
+        XCTAssertEqual(cancelCount(m, of: m.checkID), 1)
+        let records = try m.rig.records()
+        XCTAssertEqual(records.count, 1)
+        XCTAssertEqual(records.first?.wakeUpCheckPassed, true)
+    }
+
+    func testTwoConfirmationsStartedTogetherCancelOnce() async throws {
+        let m = try await makeMorning()
+        await ringAndShowTheCheck(m)
+
+        let coordinator = m.rig.coordinator
+        let payload = WakeUpCheckPayload(alarmID: m.alarm.id, originalFireDate: m.ring)
+        let first = Task { await coordinator.confirm(payload) }
+        let second = Task { await coordinator.confirm(payload) }
+        await first.value
+        await second.value
+
+        XCTAssertEqual(cancelCount(m, of: m.checkID), 1)
+        XCTAssertEqual(try m.rig.records().count, 1)
+    }
+
+    func testConfirmAfterTheCheckWasMarkedFailedChangesNothing() async throws {
+        let m = try await makeMorning()
+        await ringAndShowTheCheck(m)
+        // The check alarm rang unanswered and the recorder stored the failure.
+        let row = WakeRecord(
+            alarmID: m.alarm.id,
+            scheduledTime: m.ring,
+            dismissedTime: m.ring.addingTimeInterval(60),
+            dismissedEarly: false
+        )
+        row.wakeUpCheckPassed = false
+        m.rig.services.container.mainContext.insert(row)
+        try m.rig.services.container.mainContext.save()
+
+        await m.rig.coordinator.confirm(userInfo: m.userInfo)
+
+        XCTAssertEqual(try m.rig.records().count, 1)
+        XCTAssertEqual(try m.rig.records().first?.wakeUpCheckPassed, false, "the check runs once only")
+        XCTAssertEqual(cancelCount(m, of: m.checkID), 0)
+    }
+
+    func testConfirmOnAnEarlyDismissedRecordSetsPassedOnThatRecord() async throws {
+        let m = try await makeMorning()
+        // I'm Up was used before the alarm: a record exists with dismissedEarly and no check answer yet.
+        m.rig.services.container.mainContext.insert(
+            WakeRecord(alarmID: m.alarm.id, scheduledTime: m.ring, dismissedTime: m.ring.addingTimeInterval(-600), dismissedEarly: true)
+        )
+        try m.rig.services.container.mainContext.save()
+        await ringAndShowTheCheck(m)
+
+        await m.rig.coordinator.confirm(userInfo: m.userInfo)
+
+        let records = try m.rig.records()
+        XCTAssertEqual(records.count, 1)
+        XCTAssertEqual(records.first?.wakeUpCheckPassed, true)
+        XCTAssertEqual(records.first?.dismissedEarly, true)
+    }
+
+    func testMalformedUserInfoIsIgnored() async throws {
+        let m = try await makeMorning()
+        await ringAndShowTheCheck(m)
+        let cancelledBefore = m.rig.engine.cancelledIDs
+        let checksBefore = m.rig.checkRequests.count
+        let good = m.alarm.id.uuidString
+
+        let bad: [[AnyHashable: Any]] = [
+            [:],
+            ["alarmID": good],
+            ["originalFireDate": m.ring.timeIntervalSince1970],
+            ["alarmID": "not-a-uuid", "originalFireDate": m.ring.timeIntervalSince1970],
+            ["alarmID": 42, "originalFireDate": m.ring.timeIntervalSince1970],
+            ["alarmID": good, "originalFireDate": "tomorrow"],
+            ["alarmID": good, "originalFireDate": Double.nan],
+            ["alarmID": good, "originalFireDate": Double.infinity],
+            ["alarmID": good, "originalFireDate": -5.0],
+        ]
+        for userInfo in bad {
+            await m.rig.coordinator.confirm(userInfo: userInfo)
+        }
+
+        XCTAssertEqual(m.rig.engine.cancelledIDs, cancelledBefore)
+        XCTAssertEqual(m.rig.checkRequests.count, checksBefore)
+        XCTAssertTrue(try m.rig.records().isEmpty)
+    }
+
+    func testAPayloadForAnAlarmBirdiDoesNotHaveIsIgnored() async throws {
+        let m = try await makeMorning()
+        await ringAndShowTheCheck(m)
+        let forged = CheckNotification(
+            alarmID: UUID(),
+            originalFireDate: m.ring,
+            notifyAt: m.ring.addingTimeInterval(300)
+        )
+
+        await m.rig.coordinator.confirm(userInfo: forged.userInfo)
+
+        XCTAssertEqual(cancelCount(m, of: m.checkID), 0)
+        XCTAssertTrue(try m.rig.records().isEmpty)
+    }
+
+    func testAStaleNotificationForAnOccurrenceBirdiNeverScheduledIsIgnored() async throws {
+        let m = try await makeMorning()
+        let cancelledBefore = m.rig.engine.cancelledIDs
+        let stale = CheckNotification(
+            alarmID: m.alarm.id,
+            originalFireDate: m.ring.addingTimeInterval(-86_400 * 30),
+            notifyAt: m.ring.addingTimeInterval(-86_400 * 30 + 300)
+        )
+
+        await m.rig.coordinator.confirm(userInfo: stale.userInfo)
+
+        XCTAssertTrue(try m.rig.records().isEmpty)
+        XCTAssertEqual(m.rig.engine.cancelledIDs, cancelledBefore)
+    }
+
+    func testAnAlarmKitIDInThePayloadIsNeverUsed() async throws {
+        let m = try await makeMorning()
+        var userInfo = m.userInfo
+        // A payload that tries to name the primary alarm's AlarmKit ID.
+        userInfo["alarmKitID"] = m.primary.alarmKitID.uuidString
+        userInfo["alarmKitIDs"] = [m.primary.alarmKitID.uuidString]
+
+        await m.rig.coordinator.confirm(userInfo: userInfo)
+
+        XCTAssertEqual(cancelCount(m, of: m.primary.alarmKitID), 0)
+        XCTAssertNotNil(m.rig.engine.scheduled[m.primary.alarmKitID], "the primary alarm still rings")
+        XCTAssertEqual(cancelCount(m, of: m.checkID), 1, "only the check alarm found in the store is cancelled")
+    }
+
+    func testAConfirmationDuringAResyncIsAppliedAndTheCheckStaysGone() async throws {
+        let m = try await makeMorning()
+        // New data the next pass has to schedule, so the pass takes several turns of the main actor.
+        var other = AlarmDraft.newAlarm()
+        other.repeatDays = []
+        other.hour = 8
+        other.wakeUpCheckEnabled = true
+        let otherAlarm = WakeAlarm(draft: other.validated())
+        m.rig.services.container.mainContext.insert(otherAlarm)
+        try m.rig.services.container.mainContext.save()
+
+        let scheduler = m.rig.services.scheduler
+        let resync = Task { await scheduler.resyncAll(reason: .edit) }
+        await m.rig.coordinator.confirm(userInfo: m.userInfo)
+        await resync.value
+
+        XCTAssertFalse(m.rig.checkRequests.contains { $0.fireDate == m.checkFireDate })
+        XCTAssertEqual(try m.rig.records().first?.wakeUpCheckPassed, true)
+        XCTAssertFalse(m.rig.notifier.notifications.keys.contains(CheckNotification.id(alarmID: m.alarm.id, originalFireDate: m.ring)))
+        // The other alarm's pair was scheduled by the same pass.
+        let otherRing = m.rig.date(day: 22, hour: 8)
+        XCTAssertTrue(m.rig.checkRequests.contains { $0.fireDate == otherRing.addingTimeInterval(330) })
+        XCTAssertTrue(
+            m.rig.notifier.notifications.keys.contains(CheckNotification.id(alarmID: otherAlarm.id, originalFireDate: otherRing))
+        )
+    }
+
+    func testConfirmReadsThePermissionBeforeItsResyncSoOtherChecksSurvive() async throws {
+        let m = try await makeMorning()
+        await ringAndShowTheCheck(m)
+        // A fresh launch for the tap: nothing has read the permission yet.
+        m.rig.services.scheduler.includeWakeUpChecks = false
+
+        await m.rig.coordinator.confirm(userInfo: m.userInfo)
+
+        XCTAssertTrue(m.rig.services.scheduler.includeWakeUpChecks)
+        XCTAssertFalse(m.rig.checkRequests.isEmpty, "the other mornings keep their check alarms")
+    }
+
     // MARK: Plain values
 
     func testTheNotificationIdentifiersAreWhatTheDelegateExpects() {

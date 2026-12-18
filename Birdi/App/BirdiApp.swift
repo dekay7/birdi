@@ -2,21 +2,15 @@ import SwiftUI
 
 @main
 struct BirdiApp: App {
-    @State private var services: AppServices
-    @State private var lifecycle: AppLifecycle
+    /// The delegate owns the services graph, so one graph serves the whole process and the notification
+    /// delegate it registers at launch talks to the same scheduler the views use (CHK-02).
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @Environment(\.scenePhase) private var scenePhase
-
-    init() {
-        let isTestHost = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
-        let services = isTestHost ? AppServices.forTestHost() : AppServices.live()
-        _services = State(initialValue: services)
-        _lifecycle = State(initialValue: AppLifecycle(services: services))
-    }
 
     var body: some Scene {
         // Local copies, so the Sendable closures below capture the services and not the whole App value.
-        let services = self.services
-        let lifecycle = self.lifecycle
+        let services = appDelegate.services
+        let lifecycle = appDelegate.lifecycle
         return WindowGroup {
             NavigationStack {
                 AlarmsHomeView()

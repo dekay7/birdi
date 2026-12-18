@@ -109,4 +109,78 @@ final class WakeUpCheckCoordinator {
             }
         }
     }
+
+    // MARK: Confirm (CHK-02)
+
+    /// A tap on "I'm up", or on the notification itself. Malformed `userInfo` is ignored.
+    func confirm(userInfo: [AnyHashable: Any]) async {
+        guard let payload = WakeUpCheckPayload(userInfo: userInfo) else { return }
+        await confirm(payload)
+    }
+
+    /// Confirms one check: cancels its AlarmKit alarm, records that the user passed, and resyncs.
+    ///
+    /// Everything it trusts comes from the local data. The payload names an alarm and an original time, and
+    /// nothing else; the AlarmKit ID to cancel is looked up in the store by alarm, original time and kind, so
+    /// a forged payload can never cancel a primary alarm or an alarm Birdi did not schedule (threat T-01-26).
+    ///
+    /// The check runs once only: when the record already holds an answer (passed, or failed because the
+    /// alarm rang), nothing changes. The record is written before the first suspension point, so a second
+    /// confirmation that arrives while this one waits on AlarmKit sees the answer and stops.
+    func confirm(_ payload: WakeUpCheckPayload) async {
+        guard let services else { return }
+        let context = services.container.mainContext
+
+        let alarms = (try? context.fetch(FetchDescriptor<WakeAlarm>())) ?? []
+        guard alarms.contains(where: { $0.id == payload.alarmID }) else { return }
+
+        let existing = (try? context.fetch(
+            WakeRecord.matching(alarmID: payload.alarmID, scheduledTime: payload.originalFireDate)
+        ))?.first
+        if let existing, existing.wakeUpCheckPassed != nil { return }
+
+        let entry = services.scheduler.scheduledEntries().first {
+            $0.occurrence.kind == .wakeUpCheck
+                && $0.occurrence.alarmID == payload.alarmID
+                && $0.occurrence.originalFireDate == payload.originalFireDate
+        }
+        // A check that is neither scheduled nor recorded is not one Birdi knows about (a stale or forged
+        // notification), so there is nothing to confirm.
+        guard entry != nil || existing != nil else { return }
+
+        let record: WakeRecord
+        if let existing {
+            record = existing
+        } else {
+            // The primary has rung but its record is not written yet. The recorder finds this row by alarm
+            // and time later and adds nothing to it.
+            record = WakeRecord(
+                alarmID: payload.alarmID,
+                scheduledTime: payload.originalFireDate,
+                dismissedTime: payload.originalFireDate,
+                dismissedEarly: false
+            )
+            context.insert(record)
+        }
+        record.wakeUpCheckPassed = true
+        do {
+            try context.save()
+            lastSaveError = nil
+        } catch {
+            lastSaveError = error.localizedDescription
+        }
+
+        if let entry {
+            await services.engine.cancel(id: entry.alarmKitID)
+        }
+        notifier.remove(
+            ids: [CheckNotification.id(alarmID: payload.alarmID, originalFireDate: payload.originalFireDate)]
+        )
+
+        // The app may have been launched only for this tap, in which case nothing has read the notification
+        // permission yet and the pass below would plan no checks at all and cancel the others.
+        await refreshAuthorization()
+        // The check is now answered, so the pass does not schedule it again.
+        await services.scheduler.resyncAll(reason: .alarmEvent)
+    }
 }
