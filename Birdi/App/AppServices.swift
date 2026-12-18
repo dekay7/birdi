@@ -32,6 +32,9 @@ final class AppServices {
     /// Compares the stored time zone with the zone now and tells the user when a change moves an alarm to
     /// another day (SCHED-03). Set once inside `make`, like `wakeUpChecks`.
     @ObservationIgnored private(set) var timeZoneChanges: TimeZoneChangeCoordinator!
+    /// Decides whether the full-screen "Are you up?" prompt is showing, from one rule over the stored Wake-Up
+    /// Checks (CHK-02). Set once inside `make`, like `wakeUpChecks`.
+    @ObservationIgnored private(set) var wakeUpPrompts: WakeUpPromptCoordinator!
     /// Set when Birdi could not open its saved alarms and is running from memory instead. Home shows it.
     let storageProblem: String?
 
@@ -149,8 +152,13 @@ final class AppServices {
             defaults: defaults
         )
         services.wakeUpChecks = coordinator
-        scheduler.afterResync = { [weak coordinator] entries in
+        // The prompt follows the same entries: a pass that answers or removes a check closes the prompt, whoever
+        // caused it. `evaluate` never waits on a pass, so it is safe to call from inside one.
+        let prompts = WakeUpPromptCoordinator(services: services)
+        services.wakeUpPrompts = prompts
+        scheduler.afterResync = { [weak coordinator, weak prompts] entries in
             await coordinator?.sync(entries: entries)
+            prompts?.evaluate()
         }
         // Same defaults as the scheduler, so the stored zone and notice live beside the rest of the app's state.
         services.timeZoneChanges = TimeZoneChangeCoordinator(
