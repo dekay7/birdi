@@ -34,11 +34,11 @@ Requirements for the initial release. Each maps to exactly one roadmap phase.
 
 - [x] **SCHED-01**: BirdiCore computes the next occurrence dates for one-time and repeating alarms using `Calendar.nextDate(after:matching:matchingPolicy: .nextTime, repeatedTimePolicy: .first)`, and Linux tests prove spring-forward (2:30 AM fires at 3:00 AM) and fall-back (fires once, on the first occurrence) behavior
 - [x] **SCHED-02**: Each enabled alarm is materialized as individual `.fixed(Date)` AlarmKit alarms covering the next 14 days, and AlarmKit weekly repeat schedules are never used (DEC-01)
-- [ ] **SCHED-03**: `AlarmScheduler.resyncAll()` diffs desired versus scheduled occurrences and runs on app launch, app foreground, any alarm edit, `NSSystemTimeZoneDidChange` and `NSCalendarDayChanged`, so wall-clock times stay correct after a time zone change
-- [ ] **SCHED-04**: A daily `BGAppRefreshTask` tops up the 14-day window so alarms keep ringing when the app has not been opened for days
+- [x] **SCHED-03**: `AlarmScheduler.resyncAll()` diffs desired versus scheduled occurrences and runs on app launch, app foreground, any alarm edit, `NSSystemTimeZoneDidChange` and `NSCalendarDayChanged`, so wall-clock times stay correct after a time zone change
+- [x] **SCHED-04**: A daily `BGAppRefreshTask` tops up the 14-day window so alarms keep ringing when the app has not been opened for days
 - [x] **SCHED-05**: A one-time alarm disables itself after it rings
 - [x] **SCHED-06**: The mapping from each alarm to its scheduled AlarmKit IDs and fire dates (plus any active backup-chain and Wake-Up Check IDs) is stored locally per device in UserDefaults, so each device schedules independently (DEC-12)
-- [ ] **SCHED-07**: Birdi requests AlarmKit authorization just-in-time when the first alarm is saved (with `NSAlarmKitUsageDescription`), and if it is denied or revoked the Alarms Home screen shows a banner explaining that alarms cannot ring until enabled in iOS Settings
+- [x] **SCHED-07**: Birdi requests AlarmKit authorization just-in-time when the first alarm is saved (with `NSAlarmKitUsageDescription`), and if it is denied or revoked the Alarms Home screen shows a banner explaining that alarms cannot ring until enabled in iOS Settings
 
 ### Alarm Actions
 
@@ -54,10 +54,10 @@ Requirements for the initial release. Each maps to exactly one roadmap phase.
 
 ### Alarms Home and Editor
 
-- [ ] **HOME-01**: User can see a native list of all alarms on Alarms Home and add, edit, enable or disable, and delete alarms
+- [x] **HOME-01**: User can see a native list of all alarms on Alarms Home and add, edit, enable or disable, and delete alarms
 - [ ] **HOME-02**: A Next Alarm card at the top of Alarms Home shows the next ring time and the sunrise start time, with a one-tap Skip Next
 - [ ] **HOME-03**: When there are no alarms, Alarms Home shows an empty state with a subtle Birdi mascot (placeholder art until Phase 6)
-- [ ] **EDIT-01**: User can create or edit an alarm in a Form sheet Schedule section: time, repeat days (Sunday to Saturday, empty means one-time), label and enabled state
+- [x] **EDIT-01**: User can create or edit an alarm in a Form sheet Schedule section: time, repeat days (Sunday to Saturday, empty means one-time), label and enabled state
 - [ ] **EDIT-02**: The Alarm Editor Sunrise section (enable, duration of 10, 15, 20 or 30 minutes, screen sunrise toggle) and Audio section (pre-alarm sound, alarm tone, pre-alarm max volume) store their settings and plainly state that sunrise and pre-alarm audio need Bedside Mode (DEC-03)
 
 ### Widgets
@@ -207,21 +207,21 @@ Which phases cover which requirements. Each requirement maps to exactly one phas
 | DATA-06 | Phase 1 | Complete |
 | SCHED-01 | Phase 1 | Complete |
 | SCHED-02 | Phase 1 | Complete |
-| SCHED-03 | Phase 1 | Pending |
-| SCHED-04 | Phase 1 | Pending |
+| SCHED-03 | Phase 1 | Complete |
+| SCHED-04 | Phase 1 | Complete |
 | SCHED-05 | Phase 1 | Complete |
 | SCHED-06 | Phase 1 | Complete |
-| SCHED-07 | Phase 1 | Pending |
+| SCHED-07 | Phase 1 | Complete |
 | ACT-01 | Phase 1 | Pending |
 | ACT-02 | Phase 1 | Pending |
 | ACT-03 | Phase 1 | Complete |
 | ACT-04 | Phase 2 | Pending |
 | CHK-01 | Phase 1 | Pending |
 | CHK-02 | Phase 1 | Pending |
-| HOME-01 | Phase 1 | Pending |
+| HOME-01 | Phase 1 | Complete |
 | HOME-02 | Phase 1 | Pending |
 | HOME-03 | Phase 1 | Pending |
-| EDIT-01 | Phase 1 | Pending |
+| EDIT-01 | Phase 1 | Complete |
 | EDIT-02 | Phase 1 | Pending |
 | WGT-01 | Phase 1 | Complete |
 | SET-01 | Phase 1 | Pending |

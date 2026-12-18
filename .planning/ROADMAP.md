@@ -35,7 +35,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. `swift test` on Linux passes for BirdiCore covering DST spring-forward and fall-back, the 14-day rolling window, skip and Wake-Up Check timing, and GitHub Actions on every push generates the project, builds all targets for the simulator, runs tests, and fails when `sounds.json` lists an NC/ND license, a missing file or an unlisted sound
   4. A signed TestFlight build produced by the CI deploy workflow installs on the user's iPhone, and an alarm set in it rings at the chosen time with the chosen bundled tone while the app is closed and the phone is locked, showing the BirdiWidgets Lock Screen alert
   5. After a time zone change, and after several days without opening the app, alarms still ring at the correct local time, and the device spike has recorded AlarmKit's custom tone format, length and location limits and the foreground banner behavior
-**Plans:** 11/16 plans executed (9 waves)
+**Plans:** 12/16 plans executed (9 waves)
 Plans:
 **Wave 1**
 - [x] 01-01-PLAN.md: BirdiCore package, DST-correct occurrences, 14-day window, Wake-Up Check timing, resync diff (Linux tests)
@@ -59,7 +59,7 @@ Plans:
 
 **Wave 6** *(blocked on Wave 5 completion)*
 - [x] 01-11-PLAN.md: dismissal recording, one-time auto-disable, Skip Next/Undo/I'm Up through the library
-- [ ] 01-12-PLAN.md: app shell, Alarms Home, editor Schedule section, denied banner, resync triggers, background refresh
+- [x] 01-12-PLAN.md: app shell, Alarms Home, editor Schedule section, denied banner, resync triggers, background refresh
 - [ ] 01-15-PLAN.md: AlarmKit Lab and spike sound variants
 
 **Wave 7** *(blocked on Wave 6 completion)*
@@ -142,7 +142,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Core Alarm Engine & Local Data | 11/16 | In Progress | - |
+| 1. Core Alarm Engine & Local Data | 12/16 | In Progress | - |
 | 2. Sunrise Engine & Audio | 0/TBD | Not started | - |
 | 3. Heavy Sleeper Challenges | 0/TBD | Not started | - |
 | 4. Briefing, Watch & Portability | 0/TBD | Not started | - |
