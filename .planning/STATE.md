@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 01
 current_phase_name: Core Alarm Engine & Local Data
 status: executing
-stopped_at: Completed 01-05-PLAN.md
-last_updated: "2026-12-18T07:16:34.153Z"
+stopped_at: Completed 01-06-PLAN.md
+last_updated: "2026-12-18T07:38:01.870Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 01 execution started
-state_head: 06c6b6ee331c251e96a2c7e35eb500050b29ff7b
+state_head: 0dcb0e61a4044d28f209b231fedf7f24de8908ab
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 16
-  completed_plans: 5
+  completed_plans: 6
   percent: 0
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-17)
 ## Current Position
 
 Phase: 01 (Core Alarm Engine & Local Data) — EXECUTING
-Plan: 6 of 16
+Plan: 7 of 16
 Status: Ready to execute
 Last activity: 2026-12-18 — Phase 01 execution started
 
@@ -61,6 +61,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 01 P03 | 4 min | 3 tasks | 6 files |
 | Phase 01 P04 | 3 min | 2 tasks | 6 files |
 | Phase 01 P05 | 7 min | 3 tasks | 5 files |
+| Phase 01 P06 | 25 min | 2 tasks | 10 files |
 
 ## Accumulated Context
 
@@ -85,6 +86,7 @@ Recent decisions affecting current work:
 - [Phase 01]: ChallengeType decodes any unrecognized or non-string value as .shake; SoundCatalog drops malformed entries instead of failing the manifest
 - [Phase 01]: 01-05: Public repo dekay7/birdi with default branch main; bundle IDs org.kapadia.birdi, .widgets, .watchkitapp; Team ID 2H4UTGBF2M; CI on every push and PR
 - [Phase 01]: 01-05: gsd/phase-01 HEAD pushed to origin main via ci-verify.sh --main; local upstream not set; local master is an ancestor of origin/main so rename after Phase 1 is safe
+- [Phase 01]: ci-macos.yml runs on every push and PR with no paths filter; BirdiTests depends on BirdiCore directly to decode sounds.json
 
 ### Pending Todos
 
@@ -106,6 +108,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-12-18T07:16:34.122Z
-Stopped at: Completed 01-05-PLAN.md
+Last session: 2026-12-18T07:38:01.838Z
+Stopped at: Completed 01-06-PLAN.md
 Resume file: None

@@ -13,9 +13,9 @@ Requirements for the initial release. Each maps to exactly one roadmap phase.
 
 ### Foundation and Delivery
 
-- [ ] **FND-01**: Running `xcodegen generate` from `project.yml` produces an Xcode project containing the Birdi app, the BirdiWidgets extension and the local BirdiCore and BirdiShared packages, and no `.pbxproj` file is hand-edited or committed by hand (DEC-06)
+- [x] **FND-01**: Running `xcodegen generate` from `project.yml` produces an Xcode project containing the Birdi app, the BirdiWidgets extension and the local BirdiCore and BirdiShared packages, and no `.pbxproj` file is hand-edited or committed by hand (DEC-06)
 - [x] **FND-02**: BirdiCore is pure Swift (Foundation only) and its unit tests pass under `swift test` on Linux
-- [ ] **FND-03**: On every push and pull request, GitHub Actions on a macOS runner generates the project, builds all targets for the simulator and runs the unit tests, and the run fails if any step fails
+- [x] **FND-03**: On every push and pull request, GitHub Actions on a macOS runner generates the project, builds all targets for the simulator and runs the unit tests, and the run fails if any step fails
 - [x] **FND-04**: `Birdi/Resources/Sounds/sounds.json` lists id, file, kind, title, author, sourceURL and license for every bundled sound (placeholder tones in Phase 1), and a CI check fails the build when any entry is NC or ND, a listed file is missing or a sound file is unlisted
 - [ ] **FND-05** **[ENROLLMENT]**: The Apple Developer Program enrollment is active, bundle IDs for Birdi, BirdiWidgets and BirdiWatch are registered, the App Store Connect app record exists, and the App Store Connect API key (.p8, key ID, issuer ID) is stored as GitHub Actions secrets
 - [ ] **FND-06** **[ENROLLMENT]**: On `main` or manual dispatch, a deploy workflow builds a signed archive using the API key, uploads it to TestFlight with build number equal to the GitHub run number, and the build installs on the user's iPhone
@@ -192,9 +192,9 @@ Which phases cover which requirements. Each requirement maps to exactly one phas
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| FND-01 | Phase 1 | Pending |
+| FND-01 | Phase 1 | Complete |
 | FND-02 | Phase 1 | Complete |
-| FND-03 | Phase 1 | Pending |
+| FND-03 | Phase 1 | Complete |
 | FND-04 | Phase 1 | Complete |
 | FND-05 | Phase 1 | Blocked |
 | FND-06 | Phase 1 | Blocked |
