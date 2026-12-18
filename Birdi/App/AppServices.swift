@@ -1,0 +1,130 @@
+import BirdiCore
+import BirdiShared
+import Foundation
+import Observation
+import SwiftData
+import UIKit
+
+/// The composition root: builds the container, the scheduling engine, the stores and the services that sit
+/// on top of them, and wires the wake-history recorder into the scheduler (plan 01-11 left that call here).
+///
+/// Views reach it through the SwiftUI environment. Tests and previews build the same graph from injected
+/// parts through `make(...)`.
+@MainActor
+@Observable
+final class AppServices {
+    let container: ModelContainer
+    let settings: DeviceSettings
+    let catalog: SoundCatalog
+    let scheduler: AlarmScheduler
+    let library: AlarmLibrary
+    /// Held here because the scheduler's hooks capture the recorder strongly while the recorder only holds
+    /// the library weakly. Without this reference the library would be released at once.
+    let recorder: AlarmEventRecorder
+    /// Set when Birdi could not open its saved alarms and is running from memory instead. Home shows it.
+    let storageProblem: String?
+
+    private init(
+        container: ModelContainer,
+        settings: DeviceSettings,
+        catalog: SoundCatalog,
+        scheduler: AlarmScheduler,
+        library: AlarmLibrary,
+        recorder: AlarmEventRecorder,
+        storageProblem: String?
+    ) {
+        self.container = container
+        self.settings = settings
+        self.catalog = catalog
+        self.scheduler = scheduler
+        self.library = library
+        self.recorder = recorder
+        self.storageProblem = storageProblem
+    }
+
+    /// The real app: on-disk SwiftData, AlarmKit, and this device's own settings.
+    static func live() -> AppServices {
+        make(
+            engine: AlarmKitEngine(),
+            inMemory: false,
+            defaults: .standard,
+            isPad: UIDevice.current.userInterfaceIdiom == .pad
+        )
+    }
+
+    /// What the app builds when an XCTest bundle hosts it, so a test run never schedules a real alarm or
+    /// touches the saved alarms of the simulator.
+    static func forTestHost() -> AppServices {
+        let suite = "birdi.testhost.\(UUID().uuidString)"
+        return make(
+            engine: FakeAlarmEngine(authorization: .notDetermined),
+            inMemory: true,
+            defaults: UserDefaults(suiteName: suite) ?? .standard,
+            isPad: false
+        )
+    }
+
+    /// Builds the whole graph from injected parts. `catalog` defaults to the bundled `sounds.json`.
+    static func make(
+        engine: any AlarmEngine,
+        inMemory: Bool,
+        defaults: UserDefaults,
+        isPad: Bool,
+        catalog: SoundCatalog? = nil,
+        now: @escaping () -> Date = { Date() },
+        calendar: @escaping () -> Calendar = { Calendar.autoupdatingCurrent }
+    ) -> AppServices {
+        var storageProblem: String?
+        let container: ModelContainer
+        do {
+            container = try BirdiModelContainer.make(inMemory: inMemory)
+        } catch {
+            // Never lose the ability to ring: keep going from memory and tell the user on Home.
+            storageProblem = error.localizedDescription
+            do {
+                container = try BirdiModelContainer.make(inMemory: true)
+            } catch {
+                fatalError("Birdi could not create even an in-memory alarm store: \(error)")
+            }
+        }
+
+        let resolvedCatalog = catalog ?? bundledCatalog()
+        let settings = DeviceSettings(defaults: defaults, isPad: isPad)
+        let context = container.mainContext
+        let scheduler = AlarmScheduler(
+            modelContext: context,
+            engine: engine,
+            store: ScheduledOccurrenceStore(defaults: defaults),
+            settings: settings,
+            catalog: resolvedCatalog,
+            now: now,
+            calendar: calendar
+        )
+        let library = AlarmLibrary(modelContext: context, scheduler: scheduler)
+        let recorder = AlarmEventRecorder(modelContext: context, now: now)
+        recorder.install(on: scheduler, library: library)
+
+        return AppServices(
+            container: container,
+            settings: settings,
+            catalog: resolvedCatalog,
+            scheduler: scheduler,
+            library: library,
+            recorder: recorder,
+            storageProblem: storageProblem
+        )
+    }
+
+    /// The tone list from the bundled `sounds.json`. A missing or unreadable manifest gives an empty catalog,
+    /// so alarms still ring with the system sound instead of not being scheduled.
+    static func bundledCatalog(bundle: Bundle = .main) -> SoundCatalog {
+        guard
+            let url = bundle.url(forResource: "sounds", withExtension: "json"),
+            let data = try? Data(contentsOf: url),
+            let catalog = try? SoundCatalog.decode(data)
+        else {
+            return .empty
+        }
+        return catalog
+    }
+}
