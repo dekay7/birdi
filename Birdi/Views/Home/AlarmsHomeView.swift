@@ -68,6 +68,15 @@ struct AlarmsHomeView: View {
         .sheet(isPresented: $showingSettings) {
             SettingsView()
         }
+        // The "Are you up?" cover sits on the app root above both sheets and waits until neither is open, so
+        // an unsaved editor draft is never closed from under the user. This view only reports.
+        .onChange(of: sheetIsOpen, initial: true) { _, open in
+            services.wakeUpPrompts.setHomeSheetOpen(open)
+        }
+    }
+
+    private var sheetIsOpen: Bool {
+        route != nil || showingSettings
     }
 
     private var list: some View {

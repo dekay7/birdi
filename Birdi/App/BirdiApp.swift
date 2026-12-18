@@ -15,6 +15,8 @@ struct BirdiApp: App {
             NavigationStack {
                 AlarmsHomeView()
             }
+            // One "Are you up?" cover above both Home sheets (CHK-02).
+            .wakeUpPromptCover(services.wakeUpPrompts)
             .environment(services)
             .modelContainer(services.container)
             .task {
