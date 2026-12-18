@@ -6,7 +6,7 @@ public enum WakeUpCheckTiming {
     public static let delayOptions: [Int] = [3, 5, 10, 15]
     public static let defaultDelay = 5
     /// The pre-scheduled alarm rings this long after the "Are you up?" notification.
-    public static let alarmOffsetSeconds: TimeInterval = 30
+    public static let alarmOffsetSeconds: TimeInterval = 60
 
     /// Returns `minutes` when it is one of `delayOptions`, otherwise `defaultDelay`.
     public static func normalizedDelay(_ minutes: Int) -> Int {
@@ -14,7 +14,7 @@ public enum WakeUpCheckTiming {
     }
 }
 
-/// Notification time (T + delay) and the backup alarm time (30 s after the notification) for a Wake-Up Check.
+/// Notification time (T + delay) and the backup alarm time (60 s after the notification) for a Wake-Up Check.
 /// Both are elapsed offsets from an absolute instant, so `addingTimeInterval` is correct across DST.
 public func wakeUpCheckTimes(originalFire: Date, delayMinutes: Int) -> (notifyAt: Date, alarmAt: Date) {
     let delay = WakeUpCheckTiming.normalizedDelay(delayMinutes)

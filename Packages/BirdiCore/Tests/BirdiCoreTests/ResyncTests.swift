@@ -31,21 +31,21 @@ struct WakeUpCheckTimingTests {
         let t = Date(timeIntervalSinceReferenceDate: 1_000_000)
         let times = wakeUpCheckTimes(originalFire: t, delayMinutes: 5)
         #expect(times.notifyAt == t.addingTimeInterval(300))
-        #expect(times.alarmAt == t.addingTimeInterval(330))
+        #expect(times.alarmAt == t.addingTimeInterval(360))
     }
 
     @Test func threeMinuteDelay() {
         let t = Date(timeIntervalSinceReferenceDate: 1_000_000)
         let times = wakeUpCheckTimes(originalFire: t, delayMinutes: 3)
         #expect(times.notifyAt == t.addingTimeInterval(180))
-        #expect(times.alarmAt == t.addingTimeInterval(210))
+        #expect(times.alarmAt == t.addingTimeInterval(240))
     }
 
-    @Test func alarmIsAlwaysThirtySecondsAfterNotification() {
+    @Test func alarmIsAlwaysSixtySecondsAfterNotification() {
         let t = Date(timeIntervalSinceReferenceDate: 42)
         for delay in [-1, 0, 3, 5, 7, 10, 15, 60] {
             let times = wakeUpCheckTimes(originalFire: t, delayMinutes: delay)
-            #expect(times.alarmAt.timeIntervalSince(times.notifyAt) == 30)
+            #expect(times.alarmAt.timeIntervalSince(times.notifyAt) == 60)
         }
     }
 
@@ -76,7 +76,7 @@ struct DesiredOccurrencesTests {
         #expect(Set(primaries.map(\.alarmID)) == [id(1), id(2)])
         #expect(checks.count == 2)
         #expect(Set(checks.map(\.alarmID)) == [id(1), id(2)])
-        let expected = makeDate(ny, 2026, 6, 2, 7, 5, 30)
+        let expected = makeDate(ny, 2026, 6, 2, 7, 6, 0)
         #expect(checks.allSatisfy { $0.fireDate == expected })
     }
 
@@ -87,7 +87,7 @@ struct DesiredOccurrencesTests {
         let primary = result[0], check = result[1]
         #expect(primary.kind == .primary && check.kind == .wakeUpCheck)
         #expect(check.originalFireDate == primary.fireDate)
-        #expect(check.fireDate == primary.fireDate.addingTimeInterval(630))
+        #expect(check.fireDate == primary.fireDate.addingTimeInterval(660))
     }
 
     @Test func checksOmittedWhenNotIncluded() {
@@ -337,7 +337,7 @@ struct ScheduledOccurrenceCodingTests {
         let fire = Date(timeIntervalSinceReferenceDate: 786_000_000.125)
         let primary = Occurrence(alarmID: id(1), fireDate: fire, kind: .primary, originalFireDate: fire)
         let check = Occurrence(
-            alarmID: id(1), fireDate: fire.addingTimeInterval(330), kind: .wakeUpCheck, originalFireDate: fire
+            alarmID: id(1), fireDate: fire.addingTimeInterval(360), kind: .wakeUpCheck, originalFireDate: fire
         )
         let entries = [
             ScheduledOccurrence(alarmKitID: UUID(), occurrence: primary),

@@ -61,7 +61,7 @@ private func buildThreeShapedDelivery(completion: @escaping @Sendable () -> Void
 /// that read the system objects into `NotificationResponseInput` are checked on a device.
 ///
 /// The clock starts Monday 2026-12-21 12:00 in New York. A weekday alarm at 07:00 with the Wake-Up Check on
-/// first rings Tuesday 07:00, and the check alarm 5 minutes and 30 seconds later.
+/// first rings Tuesday 07:00, and the check alarm 6 minutes later (5 minute delay plus 60 seconds).
 @MainActor
 final class NotificationDelegateTests: XCTestCase {
     @MainActor

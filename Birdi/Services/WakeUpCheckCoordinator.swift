@@ -21,7 +21,7 @@ struct WakeUpCheckNotice: Identifiable, Equatable, Sendable {
 /// CHK-02).
 ///
 /// A check is two things that must exist together or not at all (RESEARCH Pitfall 8): the notification at
-/// the original time plus the delay, and an AlarmKit alarm 30 seconds later. The alarm is the scheduler's
+/// the original time plus the delay, and an AlarmKit alarm 60 seconds later. The alarm is the scheduler's
 /// work. This class follows every pass of the scheduler (`AlarmScheduler.afterResync`) and makes the
 /// pending notifications match the check alarms the pass left in the store, one for one.
 ///
@@ -104,7 +104,7 @@ final class WakeUpCheckCoordinator {
             let notification = CheckNotification(
                 alarmID: occurrence.alarmID,
                 originalFireDate: occurrence.originalFireDate,
-                // The alarm rings 30 s after the notification, so this is the original time plus the delay.
+                // The alarm rings 60 s after the notification, so this is the original time plus the delay.
                 notifyAt: occurrence.fireDate.addingTimeInterval(-WakeUpCheckTiming.alarmOffsetSeconds)
             )
             desired[notification.id] = (notification, entry)

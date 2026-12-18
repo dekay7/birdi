@@ -88,11 +88,11 @@ final class WakeUpCheckTests: XCTestCase {
         let alarm = await rig.services.library.create(checkDraft(delay: 5))
 
         let ring = rig.date(day: 22, hour: 7)
-        // The primary rings at 07:00 and the check alarm 5 minutes and 30 seconds later.
+        // The primary rings at 07:00 and the check alarm 6 minutes later (5 minute delay plus 60 seconds).
         XCTAssertEqual(rig.primaryRequests.map(\.fireDate), [ring])
-        XCTAssertEqual(rig.checkRequests.map(\.fireDate), [ring.addingTimeInterval(330)])
+        XCTAssertEqual(rig.checkRequests.map(\.fireDate), [ring.addingTimeInterval(360)])
 
-        // The notification is the original time plus the delay, 30 seconds before the alarm.
+        // The notification is the original time plus the delay, 60 seconds before the alarm.
         let id = CheckNotification.id(alarmID: alarm.id, originalFireDate: ring)
         XCTAssertEqual(rig.notifier.notifications.count, 1)
         let notification = try XCTUnwrap(rig.notifier.notifications[id])
@@ -336,7 +336,7 @@ final class WakeUpCheckTests: XCTestCase {
         var userInfo: [AnyHashable: Any] {
             CheckNotification(alarmID: alarm.id, originalFireDate: ring, notifyAt: ring.addingTimeInterval(300)).userInfo
         }
-        var checkFireDate: Date { ring.addingTimeInterval(330) }
+        var checkFireDate: Date { ring.addingTimeInterval(360) }
     }
 
     private func makeMorning() async throws -> Morning {
@@ -557,7 +557,7 @@ final class WakeUpCheckTests: XCTestCase {
         XCTAssertFalse(m.rig.notifier.notifications.keys.contains(CheckNotification.id(alarmID: m.alarm.id, originalFireDate: m.ring)))
         // The other alarm's pair was scheduled by the same pass.
         let otherRing = m.rig.date(day: 22, hour: 8)
-        XCTAssertTrue(m.rig.checkRequests.contains { $0.fireDate == otherRing.addingTimeInterval(330) })
+        XCTAssertTrue(m.rig.checkRequests.contains { $0.fireDate == otherRing.addingTimeInterval(360) })
         XCTAssertTrue(
             m.rig.notifier.notifications.keys.contains(CheckNotification.id(alarmID: otherAlarm.id, originalFireDate: otherRing))
         )
