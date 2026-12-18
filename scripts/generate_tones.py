@@ -126,8 +126,81 @@ def voice_crisp_chime(total, rate):
     return normalize(out, 0.8)
 
 
+# (start s, length s, start Hz, end Hz, level) for the chirps of one birdsong phrase.
+BIRDSONG_PHRASE = (
+    (0.00, 0.09, 2200.0, 3600.0, 1.0),
+    (0.14, 0.09, 2600.0, 4200.0, 0.9),
+    (0.28, 0.07, 3000.0, 4800.0, 0.8),
+    (0.42, 0.12, 2400.0, 5000.0, 1.0),
+    (0.62, 0.06, 3200.0, 4600.0, 0.7),
+    (0.72, 0.06, 3200.0, 4600.0, 0.7),
+)
+
+
+def chirp(rate, length_seconds, start_hz, end_hz, level):
+    """Upward linear frequency sweep under a smooth sine-shaped envelope."""
+    count = int(length_seconds * rate)
+    sweep = (end_hz - start_hz) / (2.0 * length_seconds)
+    out = []
+    for index in range(count):
+        t = index / rate
+        phase = 2.0 * math.pi * (start_hz * t + sweep * t * t)
+        out.append(level * math.sin(math.pi * t / length_seconds) * math.sin(phase))
+    return out
+
+
+def voice_bright_birdsong(total, rate):
+    """Short upward chirps between 2 and 5 kHz in bird-like phrases, every 1.5 s. Peak 0.7."""
+    period = 1.5
+    phrase = silence(int(0.85 * rate))
+    for start, length, start_hz, end_hz, level in BIRDSONG_PHRASE:
+        overlap_add(phrase, chirp(rate, length, start_hz, end_hz, level), int(start * rate))
+    out = silence(total)
+    strike = 0
+    while int(strike * period * rate) < total:
+        overlap_add(out, phrase, int(strike * period * rate))
+        strike += 1
+    return normalize(out, 0.7)
+
+
+# (frequency ratio, level, decay time constant s) for the bell partials.
+BELL_PARTIALS = ((1.0, 1.0, 1.4), (2.76, 0.5, 0.8), (5.4, 0.25, 0.4))
+BELL_FUNDAMENTAL_HZ = 523.25
+
+
+def voice_soft_bell(total, rate):
+    """Bell partials at ratios 1, 2.76 and 5.4 with long decay, struck every 2 s. Peak 0.6."""
+    period = 2.0
+    ring_seconds = 6.0
+    bell = silence(int(ring_seconds * rate))
+    for ratio, level, tau in BELL_PARTIALS:
+        partial = decaying_sine(BELL_FUNDAMENTAL_HZ * ratio, rate, ring_seconds, tau, attack=0.003)
+        overlap_add(bell, [level * v for v in partial], 0)
+    out = silence(total)
+    strike = 0
+    while int(strike * period * rate) < total:
+        overlap_add(out, bell, int(strike * period * rate))
+        strike += 1
+    return normalize(out, 0.6)
+
+
+def voice_rising_tone(total, rate):
+    """Pitch rises 440 to 880 Hz and level rises 0.2 to 0.8 across the file."""
+    out = []
+    for index in range(total):
+        progress = index / total
+        t = index / rate
+        length = total / rate
+        phase = 2.0 * math.pi * (440.0 * t + 220.0 * t * t / length)
+        out.append((0.2 + 0.6 * progress) * math.sin(phase))
+    return out
+
+
 VOICES = {
     "crisp_chime": voice_crisp_chime,
+    "bright_birdsong": voice_bright_birdsong,
+    "soft_bell": voice_soft_bell,
+    "rising_tone": voice_rising_tone,
 }
 
 
