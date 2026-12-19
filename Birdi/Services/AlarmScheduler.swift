@@ -32,7 +32,9 @@ enum ResyncIssue: Equatable {
 /// cancels every real alarm. So when Birdi could not open its on-disk store (`savedAlarmsAvailable` is
 /// false and the app runs from an empty in-memory fallback) a pass does nothing at all: no cancel, no
 /// schedule, no orphan sweep, no store save. Alarms already held by AlarmKit keep ringing, and `pause`
-/// tells Home why nothing changes.
+/// tells Home why nothing changes. The two reads a pass depends on get the same treatment: a saved-alarm
+/// read that throws and an AlarmKit read that throws (WR-02) each end the pass untouched, because a failed
+/// read must never be taken for "nothing there". The next pass with working reads recovers by itself.
 @MainActor
 @Observable
 final class AlarmScheduler {
@@ -43,14 +45,21 @@ final class AlarmScheduler {
     /// How many passes have run. Tests use it to prove that calls coalesce.
     private(set) var passCount = 0
 
-    /// Why scheduling is paused right now, or nil when it is not (CR-01). Home shows it first.
+    /// Why the last pass stopped without changing anything, or nil. Only the two read gates set it.
+    private(set) var lastPause: ResyncPause?
+
+    /// Why scheduling is paused right now, or nil when it is not (CR-01). Home shows it first. A store that
+    /// did not open outranks everything: it holds for the whole run, whatever the last pass did.
     var pause: ResyncPause? {
-        savedAlarmsAvailable ? nil : .storageUnavailable
+        savedAlarmsAvailable ? lastPause : .storageUnavailable
     }
 
     /// Whether the plan includes Wake-Up Check alarms. `WakeUpCheckCoordinator.refreshAuthorization` sets it,
     /// because a check needs notification permission to be answerable (D-08).
     @ObservationIgnored var includeWakeUpChecks = false
+    /// Reads the saved alarms. It throws when the store cannot be read, and a pass then pauses instead of
+    /// planning against an empty list (CR-01). Tests replace it to play a failing read.
+    @ObservationIgnored var readAlarms: () throws -> [WakeAlarm]
     /// Plan 01-11 supplies the occurrences the user already dealt with.
     @ObservationIgnored var handledProvider: () -> HandledOccurrences = { HandledOccurrences.none }
     /// Plan 01-15 names AlarmKit IDs the AlarmKit Lab owns, so orphan cleanup leaves them alone.
@@ -109,6 +118,7 @@ final class AlarmScheduler {
         self.now = now
         self.calendar = calendar
         self.authorization = engine.authorization
+        self.readAlarms = { try modelContext.fetch(FetchDescriptor<WakeAlarm>()) }
     }
 
     /// What this device has scheduled, as the store records it.
@@ -239,25 +249,43 @@ final class AlarmScheduler {
         // SET-01: with ringing off, this device's alarms are cancelled and none are scheduled. Only
         // AlarmKit and the per-device store change; the alarms themselves are never touched.
         if !settings.ringAlarmsOnThisDevice {
-            await cancelAllForRingOff()
+            // A failed AlarmKit read ends the pass before anything is cancelled or saved.
+            guard await cancelAllForRingOff() else { return }
+            setLastPause(nil)
             lastResync = now()
             return
         }
 
         // SCHED-07: without permission nothing is scheduled and nothing is shown as an error. The banner
-        // on Home reads `authorization`.
+        // on Home reads `authorization`. Nothing was read, so there is nothing to pause on.
         guard authorization == .authorized else {
+            setLastPause(nil)
             lastResync = now()
             return
         }
 
-        lastIssue = nil
         let passNow = now()
         let passCalendar = calendar()
 
-        var alarms = fetchAlarms()
+        // CR-01 and WR-02: both reads must work before the pass may change anything. A pause leaves
+        // `lastIssue` and `lastResync` as they were.
+        var alarms: [WakeAlarm]
+        do {
+            alarms = try readAlarms()
+        } catch {
+            setLastPause(.fetchFailed)
+            return
+        }
         var specs = alarms.map(\.spec)
-        let live = await engine.liveAlarms()
+        let live: [LiveAlarm]
+        do {
+            live = try await engine.readLiveAlarms()
+        } catch {
+            setLastPause(.alarmKitReadFailed)
+            return
+        }
+        setLastPause(nil)
+        lastIssue = nil
         let result = reconcile(
             scheduled: store.load(),
             live: live,
@@ -271,7 +299,13 @@ final class AlarmScheduler {
         // again before deciding what should be scheduled.
         if let eventHandler {
             await eventHandler(result)
-            alarms = fetchAlarms()
+            // The handler is idempotent, so ending the pass here is safe: the next pass starts again.
+            do {
+                alarms = try readAlarms()
+            } catch {
+                setLastPause(.fetchFailed)
+                return
+            }
             specs = alarms.map(\.spec)
         }
 
@@ -358,9 +392,16 @@ final class AlarmScheduler {
     }
 
     /// Ring Alarms on This Device is off: cancel everything this device holds except an alert that is
-    /// ringing right now, and drop it from the store.
-    private func cancelAllForRingOff() async {
-        let live = await engine.liveAlarms()
+    /// ringing right now, and drop it from the store. Returns false, having changed nothing, when AlarmKit's
+    /// list could not be read.
+    private func cancelAllForRingOff() async -> Bool {
+        let live: [LiveAlarm]
+        do {
+            live = try await engine.readLiveAlarms()
+        } catch {
+            setLastPause(.alarmKitReadFailed)
+            return false
+        }
         let alerting = Set(live.filter { $0.state == .alerting }.map(\.id))
         let excluded = orphanExclusions()
         let stored = store.load()
@@ -379,12 +420,14 @@ final class AlarmScheduler {
         }
         remaining.sort { $0.occurrence.fireDate < $1.occurrence.fireDate }
         store.save(remaining)
+        return true
     }
 
     // MARK: Helpers
 
-    private func fetchAlarms() -> [WakeAlarm] {
-        (try? modelContext.fetch(FetchDescriptor<WakeAlarm>())) ?? []
+    /// Changes `lastPause` only when the value differs, so the banner does not redraw on every pass.
+    private func setLastPause(_ value: ResyncPause?) {
+        if lastPause != value { lastPause = value }
     }
 
     /// Title, tone and Lock Screen metadata for one occurrence. A tone the catalog does not know leaves

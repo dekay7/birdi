@@ -33,9 +33,20 @@ protocol AlarmEngine: AnyObject {
     func requestAuthorization() async -> EngineAuthorization
     func schedule(id: UUID, request: EngineAlarmRequest) async throws
     func cancel(id: UUID) async
-    func liveAlarms() async -> [LiveAlarm]
+    /// Every alarm AlarmKit holds for Birdi. It throws when the system cannot answer, so the scheduler never
+    /// mistakes "could not read" for "holds nothing" (WR-02).
+    func readLiveAlarms() async throws -> [LiveAlarm]
     func authorizationChanges() -> AsyncStream<EngineAuthorization>
     func liveAlarmChanges() -> AsyncStream<[LiveAlarm]>
+}
+
+extension AlarmEngine {
+    /// The live alarms, or an empty list when the read fails. For display and diagnostics only, such as the
+    /// AlarmKit Lab: an empty list here cannot be told apart from "AlarmKit holds nothing". The scheduler
+    /// must use `readLiveAlarms`, and a guard in `scripts/check_guards.sh` keeps it off this one.
+    func liveAlarms() async -> [LiveAlarm] {
+        (try? await readLiveAlarms()) ?? []
+    }
 }
 
 /// In-memory engine used by tests and previews. It keeps its alarms in a dictionary and can be told to
@@ -50,6 +61,8 @@ final class FakeAlarmEngine: AlarmEngine {
     var limit: Int?
     /// Set to make every `schedule` call fail with this error (after the authorization and limit checks).
     var scheduleFailure: AlarmEngineError?
+    /// Set to make `readLiveAlarms` fail with this error, like an AlarmKit list that cannot be read.
+    var liveReadFailure: AlarmEngineError?
     private(set) var scheduled: [UUID: EngineAlarmRequest] = [:]
     private(set) var requestCount = 0
     private(set) var scheduleCallCount = 0
@@ -89,7 +102,12 @@ final class FakeAlarmEngine: AlarmEngine {
         states[id] = nil
     }
 
-    func liveAlarms() async -> [LiveAlarm] {
+    func readLiveAlarms() async throws -> [LiveAlarm] {
+        if let liveReadFailure { throw liveReadFailure }
+        return liveSnapshot()
+    }
+
+    private func liveSnapshot() -> [LiveAlarm] {
         scheduled.keys
             .map { LiveAlarm(id: $0, state: states[$0] ?? .scheduled) }
             .sorted { $0.id.uuidString < $1.id.uuidString }
@@ -131,9 +149,10 @@ final class FakeAlarmEngine: AlarmEngine {
         for continuation in authorizationContinuations { continuation.yield(value) }
     }
 
-    /// Pushes the current live set to everything observing `liveAlarmChanges()`.
+    /// Pushes the current live set to everything observing `liveAlarmChanges()`. A `liveReadFailure` does
+    /// not silence it: the stream carries what AlarmKit pushes, not what a read returns.
     func emitLiveAlarms() async {
-        let live = await liveAlarms()
+        let live = liveSnapshot()
         for continuation in liveContinuations { continuation.yield(live) }
     }
 }

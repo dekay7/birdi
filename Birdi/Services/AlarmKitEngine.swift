@@ -57,9 +57,13 @@ final class AlarmKitEngine: AlarmEngine {
         try? AlarmManager.shared.cancel(id: id)
     }
 
-    func liveAlarms() async -> [LiveAlarm] {
-        let alarms = (try? AlarmManager.shared.alarms) ?? []
-        return alarms.map(Self.liveAlarm)
+    func readLiveAlarms() async throws -> [LiveAlarm] {
+        do {
+            return try AlarmManager.shared.alarms.map(Self.liveAlarm)
+        } catch {
+            // Never turn a failed read into an empty list: the scheduler would take it for "no alarms" (WR-02).
+            throw AlarmEngineError.other(String(describing: error))
+        }
     }
 
     func authorizationChanges() -> AsyncStream<EngineAuthorization> {

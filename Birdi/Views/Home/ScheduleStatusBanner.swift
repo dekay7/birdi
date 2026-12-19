@@ -1,39 +1,35 @@
+import BirdiCore
 import SwiftUI
 import UIKit
 
 /// Says why alarms might not ring, so a scheduling problem is never silent (SCHED-07). One message at a
-/// time, most serious first:
+/// time, most serious first. The order and every word live in BirdiCore (`scheduleStatus`), where Linux
+/// tests pin them:
 ///
-/// 1. Alarm permission is off in iOS Settings, with a button that opens Settings.
-/// 2. Ring Alarms on This Device is off.
-/// 3. AlarmKit's limit stopped Birdi from scheduling everything, or another scheduling error happened.
-/// 4. Birdi could not open its saved alarms.
+/// 1. Alarm scheduling is paused because Birdi could not trust what it read: the saved alarms did not open
+///    or could not be read, or iOS would not list its alarms. Nothing was changed and scheduled alarms ring.
+/// 2. Alarm permission is off in iOS Settings, with a button that opens Settings.
+/// 3. Ring Alarms on This Device is off.
+/// 4. AlarmKit's limit stopped Birdi from scheduling everything.
+/// 5. Another scheduling error happened.
 ///
-/// Nothing shows when everything is fine, and the denied message goes away on its own once permission
-/// returns, because the scheduler republishes its authorization state.
+/// Nothing shows when everything is fine, and a message goes away on its own once its cause does, because
+/// the scheduler republishes the state this reads.
 struct ScheduleStatusBanner: View {
     @Environment(AppServices.self) private var services
     @Environment(\.openURL) private var openURL
 
-    private enum Message {
-        case denied
-        case ringOff
-        case limit
-        case schedulingError
-        case storage
-    }
-
     var body: some View {
-        if let message {
+        if let status = Self.status(services: services) {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(text(for: message))
+                    Text(status.message)
                         .font(.subheadline)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    if message == .denied {
+                    if status == .denied {
                         Button("Open Settings") { openSettings() }
                             .buttonStyle(.bordered)
                     }
@@ -45,31 +41,22 @@ struct ScheduleStatusBanner: View {
         }
     }
 
-    private var message: Message? {
-        if services.scheduler.authorization == .denied { return .denied }
-        if !services.settings.ringAlarmsOnThisDevice { return .ringOff }
+    /// Maps the scheduler's state into the BirdiCore rule. Internal so CI can test the mapping.
+    static func status(services: AppServices) -> ScheduleStatus? {
+        var limitReached = false
+        var schedulingError = false
         switch services.scheduler.lastIssue {
-        case .limitReached: return .limit
-        case .engine: return .schedulingError
+        case .limitReached: limitReached = true
+        case .engine: schedulingError = true
         case nil: break
         }
-        if services.storageProblem != nil { return .storage }
-        return nil
-    }
-
-    private func text(for message: Message) -> String {
-        switch message {
-        case .denied:
-            "Alarms are off for Birdi. Your alarms cannot ring until you turn them on in iOS Settings."
-        case .ringOff:
-            "Alarms will not ring on this device. Turn on Ring Alarms on This Device in Settings."
-        case .limit:
-            "Birdi scheduled your nearest alarms. More are added as days pass."
-        case .schedulingError:
-            "Birdi could not schedule some alarms. It will try again the next time you open the app."
-        case .storage:
-            "Birdi could not open your saved alarms. Alarms you add now will be lost when you close the app."
-        }
+        return scheduleStatus(
+            pause: services.scheduler.pause,
+            alarmPermissionDenied: services.scheduler.authorization == .denied,
+            ringAlarmsOnThisDevice: services.settings.ringAlarmsOnThisDevice,
+            limitReached: limitReached,
+            schedulingError: schedulingError
+        )
     }
 
     private func openSettings() {
