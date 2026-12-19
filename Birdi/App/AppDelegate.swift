@@ -94,12 +94,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         }
     }
 
-    /// Answers `willPresent` on the main actor: banner and sound.
+    /// Answers `willPresent` on the main actor: banner, sound and Notification Center. Without `.list` iOS shows a
+    /// foreground notification as a banner only and never keeps it in Notification Center.
     nonisolated func presentationOptions(
         completion: @escaping @Sendable (UNNotificationPresentationOptions) -> Void
     ) {
         Task { @MainActor in
-            completion([.banner, .sound])
+            completion([.banner, .list, .sound])
         }
     }
 

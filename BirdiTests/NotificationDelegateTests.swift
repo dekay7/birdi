@@ -319,7 +319,7 @@ final class NotificationDelegateTests: XCTestCase {
         try? await Task.sleep(for: .milliseconds(150))
 
         XCTAssertEqual(answers.count, 1)
-        XCTAssertEqual(answers.first?.options, [.banner, .sound])
+        XCTAssertEqual(answers.first?.options, [.banner, .list, .sound])
         XCTAssertEqual(answers.first?.onMain, true)
     }
 
