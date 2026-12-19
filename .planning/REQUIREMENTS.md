@@ -19,7 +19,7 @@ Requirements for the initial release. Each maps to exactly one roadmap phase.
 - [x] **FND-04**: `Birdi/Resources/Sounds/sounds.json` lists id, file, kind, title, author, sourceURL and license for every bundled sound (placeholder tones in Phase 1), and a CI check fails the build when any entry is NC or ND, a listed file is missing or a sound file is unlisted
 - [x] **FND-05** **[ENROLLMENT]**: The Apple Developer Program enrollment is active, bundle IDs for Birdi, BirdiWidgets and BirdiWatch are registered, the App Store Connect app record exists, and the App Store Connect API key (.p8, key ID, issuer ID) is stored as GitHub Actions secrets
 - [x] **FND-06** **[ENROLLMENT]**: On `main` or manual dispatch, a deploy workflow builds a signed archive using the API key, uploads it to TestFlight with build number equal to the GitHub run number, and the build installs on the user's iPhone
-- [ ] **FND-07** **[ENROLLMENT]**: A day-1 device spike on the TestFlight build confirms and records AlarmKit custom tone playback (file format, maximum length, bundle location) and the foreground banner behavior, so Phase 2 tone work is based on measured limits
+- [x] **FND-07** **[ENROLLMENT]**: A day-1 device spike on the TestFlight build confirms and records AlarmKit custom tone playback (file format, maximum length, bundle location) and the foreground banner behavior, so Phase 2 tone work is based on measured limits
 
 ### Data and Persistence
 
@@ -198,7 +198,7 @@ Which phases cover which requirements. Each requirement maps to exactly one phas
 | FND-04 | Phase 1 | Complete |
 | FND-05 | Phase 1 | Complete |
 | FND-06 | Phase 1 | Complete |
-| FND-07 | Phase 1 | Blocked |
+| FND-07 | Phase 1 | Complete |
 | DATA-01 | Phase 1 | Complete |
 | DATA-02 | Phase 1 | Complete |
 | DATA-03 | Phase 1 | Complete |
