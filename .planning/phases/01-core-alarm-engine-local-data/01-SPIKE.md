@@ -1,8 +1,17 @@
 # Phase 1 AlarmKit Device Spike (FND-07)
 
-Status: device session recorded, plan still open. Measured on the user's iPhone with TestFlight build 3. Open items are listed at the end of this file.
+Status: finished on 2026-12-19. The AlarmKit measurements come from TestFlight build 3. The Wake-Up Check, "Are you up?" prompt and time zone results come from the follow-up builds 4, 5 and 6 on the same iPhone (iPhone17,1, iOS 27.2.1). Items that were not run or not reported are listed under "Still blank or open" at the end, with the reason.
 
 Evidence key: "Report" means a line from the AlarmKit Lab report (device model iPhone17,1, report time 13:49:45). "User note" means what the user typed in the chat after the session. Where the user did not say something, the cell says so instead of guessing.
+
+Builds on this device:
+
+| Build | What it carried |
+| ----- | --------------- |
+| 3 | The spike build (commit 3615638). All AlarmKit measurements below. Wake-Up Check notification tap crashed. |
+| 4 | Plan 01-17: the notification tap crash fix (completion-handler delegate form) and the time zone change notice. |
+| 5 | The follow-up alarm offset changed to 60 seconds, and the full-screen "Are you up?" prompt (plan 01-18). |
+| 6 | Commit 8de9554: the prompt window starts when the alarm rings and ends when the follow-up rings. |
 
 ## Header
 
@@ -41,7 +50,7 @@ Note: the device runs iOS 27.2.1. All results below are for iOS 27. They are not
 | 6 | Timing accuracy | Lateness measured while the lab screen was open | 1 s, 0 s and 0 s (small samples, screen in front) | Report: Crisp Chime with extension "late by 1 s", PCM WAV "late by 0 s", Library/Sounds little-endian CAF "late by 0 s" |
 | 7 | Force quit | Test alarm pending, Birdi force quit | Pass. The alarm still rang. | User note: "force quitting the birdi app still played the alarm" |
 | 7 | Reboot | Not in the user script | Not tested | none |
-| 7 | Time zone change | Covered by the Success criterion 5 section | See below. Partial. | See below |
+| 7 | Time zone change | Covered by the Success criterion 5 section | See below. Partial: the card and the notice were checked; ringing at the wall-clock time in a new zone was not confirmed. | See below |
 | 8 | Lock Screen presentation | "Lab: <variant>" and "SC4" shown by the BirdiWidgets presentation | The label showed on the Lock Screen for the lab variants and for the SC4 alarm. Whether `NSSupportsLiveActivities` or an App Group was needed was not tested separately; it works with the current build configuration. | User notes: "the lock screen does show lab: variant" and "it ... showed SC4" |
 
 ## Success criterion 4
@@ -71,9 +80,13 @@ Result: **PARTIAL (not a pass)**
 | Next Alarm card shows the same wall-clock time after opening Birdi | pass | User note: "Time still shows the same as I had set" |
 | Alarm rang at that wall-clock time in the new zone | **not confirmed** | The user described a new zone that jumped ahead of the alarm time, which moved the one-time alarm to the next day, so it could not ring that day. The user did not report a run where the new zone's clock had not yet passed the alarm time. |
 | Alarm returns to the original day when the zone is set back | observed: it does not move back. The user said "This might be fine..." | User note: "if my timezone jumps ahead of the alarm, the alarm moves to the next day, but when putting the timezone back, it doesn't jump back." |
-| Unopened part (3 or more days, weekday alarm rings without opening Birdi) | pending, human-check after Task 3 | not yet run |
+| Time zone notice, in-app banner (plan 01-17, builds 4 to 6) | pass | The banner appeared. The banner dismiss and the no-duplicate-on-reopen checks were not reported. |
+| Time zone notice, local notification (builds 4 to 6) | pass, with a platform limit | The notification arrived only when Birdi was opened after the zone changed. iOS does not run a suspended app on a zone change, so a notification cannot arrive while Birdi is closed. While Sleep Focus was on, the notification did not show and was not found in Notification Center; with Focus off it arrived on opening Birdi. Notifications for Birdi were allowed with banners. User note: "I only got the notification after I opened the Birdi app after changing the time zone." Nothing in Birdi removes the notification. When Birdi stays open the banner disappears after a few seconds, which is iOS's normal foreground banner. User note: "the notification goes away if the birdi app continues to stay open". |
+| Unopened part (3 or more days, weekday alarm rings without opening Birdi) | **not run, skipped by the user's choice** | The user chose to skip the multi-day check. This part of Success criterion 5 stays unverified. |
 
-Open question for the user: did an alarm ring at its wall-clock time in a new zone whose clock had not yet passed that time? And is the "moved to the next day and stays there" behavior for a one-time alarm acceptable, or should the alarm return to the original day when the zone goes back?
+Open questions that remain: no run was reported in which the new zone's clock had not yet passed the alarm time, so ringing at the wall-clock time in the new zone is still not confirmed. The "moved to the next day and stays there" behavior of a one-time alarm was met by the notice from plan 01-17 (it names each alarm that moved to another day); the user did not ask for the alarm to return to the original day, and no code changed for it.
+
+Overall result for Success criterion 5: the Next Alarm card and the time zone notice are confirmed on the device. The ring at the new wall-clock time and the multi-day unopened-app check are not confirmed.
 
 ## Daily-use checks (Task 2 part D)
 
@@ -81,11 +94,31 @@ Open question for the user: did an alarm ring at its wall-clock time in a new zo
 | ----- | ------ | -------- |
 | Skip Next then Undo on the card | pass | User note: "Skip next and undo work." |
 | I'm Up inside the sunrise window | pass | User note: "I'm up works." |
-| Wake-Up Check: tap the "Are you up?" notification | **FAIL: the app crashed** | User note: "when clicking on the notif the app crashed." No crash log has been collected. |
-| Wake-Up Check: tap "I'm up" on the notification, follow-up alarm stays quiet | not reported | The user reported only the crash on tapping the notification itself. |
+| Wake-Up Check: tap the "Are you up?" notification, build 3 | **FAIL: the app crashed** | User note: "when clicking on the notif the app crashed." No crash log was collected. The crash was UIKit's snapshot assertion off the main thread (see below). |
+| Wake-Up Check: tap the "Are you up?" notification, build 4 | pass | The tap no longer crashes; the user said it works now. The user did not report closed, backgrounded and open as separate cases. |
+| Wake-Up Check: tap "I'm up" on the notification, follow-up alarm stays quiet | not reported | The user reported only the crash on tapping the notification itself. (The in-app "I'm up" below did cancel the follow-up.) |
 | Force quit with a test alarm pending | pass, the alarm still rang | User note: "force quitting the birdi app still played the alarm" |
 
-Defect: tapping the "Are you up?" notification crashes Birdi. In plan 01-14 this path is `userNotificationCenter(_:didReceive:)` in `Birdi/App/AppDelegate.swift`, which handles both the "I'm up" action and the default tap (`UNNotificationDefaultActionIdentifier`) and then calls `wakeUpChecks.confirm(payload)`. The cause has not been found. No crash log has been collected, and nothing here was run beyond reading the code.
+Defect found on build 3 and fixed: tapping the "Are you up?" notification crashed Birdi. The cause was the async form of `userNotificationCenter(_:didReceive:)` in `Birdi/App/AppDelegate.swift`: the compiler-made bridge called UIKit's completion handler off the main thread and UIKit asserted. Plan 01-17 switched both delegate methods to the completion-handler form (a main-actor Task calls the completion once on every path) and added guard 8 in `scripts/check_guards.sh`. Build 4 confirmed on the device that the tap no longer crashes.
+
+### Follow-up alarm offset
+
+The user chose 60 seconds instead of 30 seconds between the "Are you up?" notification and the follow-up alarm (commits deef606 and bf74800, the test update). The delay picker (3, 5, 10, 15 minutes) is unchanged.
+
+### "Are you up?" prompt (plans 01-17 and 01-18, builds 5 and 6)
+
+| Check | Build | Result | Evidence |
+| ----- | ----- | ------ | -------- |
+| "I'm up" on the prompt | 5 | pass | User note: "I'm up worked." |
+| Tapping the notification removes it from Notification Center | 5 | observed, normal iOS behavior | At that time the prompt did not reappear on later opens once its 60 second window had passed. This showed the window was too narrow. |
+| "Not yet" | 5 | works as designed | It left the follow-up ringing. The prompt did not return until Birdi had been in the background or the notification was tapped again, as designed. |
+| Window change | 6 | user decision 2026-12-19 | The window now starts when the alarm rings and ends when the follow-up rings. Reason: people on Do Not Disturb may not see the notification, and the prompt gives them a way to cancel the follow-up. Commit 8de9554. |
+| 1. Opening Birdi before the notification is due shows the prompt, and "I'm up" cancels the follow-up | 6 | pass | User note: "Worked." |
+| 2. The prompt still shows after the notification was tapped away or cleared | 6 | pass | User note: "Worked" |
+| 3. After the follow-up has rung the prompt no longer appears | 6 | pass | User note: "True, the prompt no longer appears." |
+| 4. With a Focus on (notification hidden), the prompt still appears on opening Birdi | 6 | pass | User note: "Worked." |
+
+Not tested: the full-screen layout at the largest text size, VoiceOver, whether the alarm's own alert shows above the prompt when the follow-up rings while the prompt is open, and a cold launch from a tap shown separately. None was reported.
 
 ## Decisions applied
 
@@ -97,6 +130,8 @@ Defect: tapping the "Are you up?" notification crashes Birdi. In plan 01-14 this
 | (d) named() only worked without extension or only from Library/Sounds | Finding, no code change | `named()` needs the file extension: without it AlarmKit plays the system default tone. Checked `Birdi/Services/AlarmKitEngine.swift`: it passes `request.toneFileName` straight to `.named(...)`. That value comes from `SoundCatalog.alarmToneFileName(for:)` in `Packages/BirdiCore/Sources/BirdiCore/SoundCatalog.swift`, which returns the manifest `file` field. All manifest `file` values in `sounds.json` carry an extension (`crisp_chime.caf`, `soft_bell.caf`, and so on), and `check_sounds.py` enforces that. So product tones are already passed with the extension, and nothing can pass an extension-less name. Only the lab's `lab_libsounds.caf` and `lab_aac.m4a` variants use Library/Sounds names, and they carry extensions too. |
 | (e) no custom variant rang: record "system default sound only" | Not applicable | Custom bundled CAF tones rang with their own sound. |
 
+No spike decision rule (a) to (e) triggered a change to `scripts/generate_tones.py`, the four product tone files, `WindowPolicy.standard`, `ResyncTests.swift` or `AlarmKitEngine.swift`. The only code changes after the spike came from the device session's defects and decisions, not from the rules: plan 01-17 (notification tap crash fix and time zone notice), plan 01-18 (the "Are you up?" prompt), the 60 second follow-up offset, and the prompt window change in commit 8de9554. This plan's own commits changed no app code.
+
 ## Findings outside the checklist (from the user's notes)
 
 These are product and platform notes, not measurements, and are not applied by this plan.
@@ -106,11 +141,17 @@ These are product and platform notes, not measurements, and are not applied by t
 
 ## Still blank or open
 
-- Burst timing: per-alarm clock times and lateness for the 5 alarms (all 5 rang).
-- Whether the PCM WAV, Library/Sounds little-endian CAF and Library/Sounds AAC played the custom tone or the system default tone (each only "rang").
-- Whether the 20 s big-endian CAF loops, and whether the 45 s file is cut off after 10 s (the user stopped both at about 10 s).
-- The probe found no limit up to 200, and was run with 0 Birdi alarms scheduled.
-- Reboot behavior: not tested.
-- Success criterion 5: ring at wall-clock time in the new zone not confirmed (open question above); the unopened-app multi-day check is pending.
-- Wake-Up Check notification tap crashed the app: defect open in plan 01-14, no crash log yet.
-- Whether "I'm up" on the notification keeps the follow-up alarm quiet was not reported.
+Not verified, and why:
+
+- **Success criterion 5, unopened part (3 or more days, a weekday alarm rings each morning without opening Birdi): not run.** The user chose to skip it. The scheduler's rolling window (`WindowPolicy.standard`, 14 days) and the force quit pass above are the only evidence that alarms ring without Birdi open. This part of the criterion stays partly unverified.
+- **Success criterion 5, ring at the new wall-clock time: not confirmed.** No run was reported in which the new zone's clock had not yet passed the alarm time.
+- **Time zone notice banner dismiss and no-duplicate-on-reopen: not reported.**
+- **Time zone notice while Birdi is closed: not possible on iOS.** A suspended app is not run on a zone change, so the notification arrives on the next open. This is a platform limit, not a defect found in Birdi.
+- **Reboot behavior: not tested.**
+- **Burst timing:** per-alarm clock times and lateness for the 5 alarms were not captured (all 5 rang).
+- **Which tone played** for the PCM WAV, Library/Sounds little-endian CAF and Library/Sounds AAC variants (each only "rang") was not captured.
+- **Whether the 20 s big-endian CAF loops, and whether the 45 s file is cut off after 10 s:** not captured (the user stopped both at about 10 s).
+- **Scheduled-alarm limit:** found none up to the probe's cap of 200, and it was run with 0 Birdi alarms scheduled, so it does not show the limit with real alarms present.
+- **Wake-Up Check "I'm up" button on the notification:** whether it keeps the follow-up quiet was not reported. The notification tap in each state (closed, backgrounded, open) was not reported separately.
+- **Prompt presentation:** largest text size, VoiceOver, the alarm alert over the prompt and a cold launch from a tap were not reported.
+- All measurements are for iOS 27.2.1, not iOS 26.
