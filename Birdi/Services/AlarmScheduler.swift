@@ -1,3 +1,4 @@
+import BirdiCore
 import BirdiShared
 import Foundation
 import Observation
@@ -25,6 +26,13 @@ enum ResyncIssue: Equatable {
 /// running does not start a second pass beside it. It asks for one more pass after the running one, and
 /// any number of such calls share that one follow-up, so the schedule always ends up matching the data as
 /// it stands when the last caller returns.
+///
+/// A pass only changes the schedule when it can trust what it reads (CR-01). Planning against saved alarms
+/// that could not be read looks exactly like planning for a person with no alarms, and the diff then
+/// cancels every real alarm. So when Birdi could not open its on-disk store (`savedAlarmsAvailable` is
+/// false and the app runs from an empty in-memory fallback) a pass does nothing at all: no cancel, no
+/// schedule, no orphan sweep, no store save. Alarms already held by AlarmKit keep ringing, and `pause`
+/// tells Home why nothing changes.
 @MainActor
 @Observable
 final class AlarmScheduler {
@@ -34,6 +42,11 @@ final class AlarmScheduler {
     private(set) var lastResync: Date?
     /// How many passes have run. Tests use it to prove that calls coalesce.
     private(set) var passCount = 0
+
+    /// Why scheduling is paused right now, or nil when it is not (CR-01). Home shows it first.
+    var pause: ResyncPause? {
+        savedAlarmsAvailable ? nil : .storageUnavailable
+    }
 
     /// Whether the plan includes Wake-Up Check alarms. `WakeUpCheckCoordinator.refreshAuthorization` sets it,
     /// because a check needs notification permission to be answerable (D-08).
@@ -63,6 +76,8 @@ final class AlarmScheduler {
     @ObservationIgnored private let settings: DeviceSettings
     @ObservationIgnored private let catalog: SoundCatalog
     @ObservationIgnored private let policy: WindowPolicy
+    /// False when the on-disk alarm store did not open and the saved alarms are not the ones in `modelContext`.
+    @ObservationIgnored private let savedAlarmsAvailable: Bool
     /// The clock and calendar this scheduler plans with. `AlarmLibrary` actions read them too, so a skip or
     /// an I'm Up is judged against the same time as the resync that follows it.
     @ObservationIgnored let now: () -> Date
@@ -79,6 +94,7 @@ final class AlarmScheduler {
         store: ScheduledOccurrenceStore,
         settings: DeviceSettings,
         catalog: SoundCatalog,
+        savedAlarmsAvailable: Bool = true,
         policy: WindowPolicy = .standard,
         now: @escaping () -> Date = { Date() },
         calendar: @escaping () -> Calendar = { Calendar.autoupdatingCurrent }
@@ -88,6 +104,7 @@ final class AlarmScheduler {
         self.store = store
         self.settings = settings
         self.catalog = catalog
+        self.savedAlarmsAvailable = savedAlarmsAvailable
         self.policy = policy
         self.now = now
         self.calendar = calendar
@@ -211,6 +228,13 @@ final class AlarmScheduler {
     private func runPass(reason: ResyncReason) async {
         passCount += 1
         authorization = engine.authorization
+
+        // CR-01: the saved alarms in `modelContext` are an empty fallback, so nothing in this pass can be
+        // trusted. This gate comes before the Ring Alarms branch on purpose: that branch cancels alarms and
+        // rewrites the store too, and a paused pass does nothing at all. `performPass` still runs
+        // `afterResync` afterwards. It only reads the unchanged store to keep the check notifications
+        // matching the entries that still exist, so it cannot cancel an alarm.
+        guard savedAlarmsAvailable else { return }
 
         // SET-01: with ringing off, this device's alarms are cancelled and none are scheduled. Only
         // AlarmKit and the per-device store change; the alarms themselves are never touched.

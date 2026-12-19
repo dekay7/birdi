@@ -86,6 +86,8 @@ final class AppServices {
 
     /// Builds the whole graph from injected parts. `catalog` defaults to the bundled `sounds.json`, and
     /// `wakeUpNotifier` and `timeZoneNotifier` to fakes, so a test never asks the system for anything.
+    /// `makeContainer` builds the SwiftData container from the in-memory flag; nil means the real
+    /// `BirdiModelContainer.make`. A test passes one that throws to play a store that will not open.
     static func make(
         engine: any AlarmEngine,
         inMemory: Bool,
@@ -94,18 +96,22 @@ final class AppServices {
         catalog: SoundCatalog? = nil,
         wakeUpNotifier: (any WakeUpCheckNotifier)? = nil,
         timeZoneNotifier: (any TimeZoneNoticeNotifier)? = nil,
+        makeContainer: ((Bool) throws -> ModelContainer)? = nil,
         now: @escaping () -> Date = { Date() },
         calendar: @escaping () -> Calendar = { Calendar.autoupdatingCurrent }
     ) -> AppServices {
+        let build: (Bool) throws -> ModelContainer = makeContainer ?? { try BirdiModelContainer.make(inMemory: $0) }
         var storageProblem: String?
         let container: ModelContainer
         do {
-            container = try BirdiModelContainer.make(inMemory: inMemory)
+            container = try build(inMemory)
         } catch {
-            // Never lose the ability to ring: keep going from memory and tell the user on Home.
+            // Keep the screens working from memory and tell the user on Home. The scheduler is told it may
+            // not change the schedule (CR-01): an empty fallback would read as "no alarms" and cancel every
+            // alarm AlarmKit holds, so alarms already scheduled keep ringing and nothing new is planned.
             storageProblem = error.localizedDescription
             do {
-                container = try BirdiModelContainer.make(inMemory: true)
+                container = try build(true)
             } catch {
                 fatalError("Birdi could not create even an in-memory alarm store: \(error)")
             }
@@ -120,6 +126,7 @@ final class AppServices {
             store: ScheduledOccurrenceStore(defaults: defaults),
             settings: settings,
             catalog: resolvedCatalog,
+            savedAlarmsAvailable: storageProblem == nil,
             now: now,
             calendar: calendar
         )
