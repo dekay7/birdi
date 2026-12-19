@@ -37,8 +37,8 @@ public struct ActiveWakeUpCheck: Sendable, Hashable {
 /// - its alarm is in `specs` with the check on. The alarm's own `isEnabled` is not required, because a
 ///   one-time alarm switches itself off when it rings and its check lives on (the same rule the scheduler's
 ///   retention rule uses);
-/// - the original ring time has passed;
-/// - the notification time has come;
+/// - the original ring time has passed (the notification time does not matter, so the prompt is there even
+///   when the notification was cleared, tapped away or hidden by a Focus mode);
 /// - the follow-up alarm has not rung yet;
 /// - the occurrence has no recorded answer.
 public func activeWakeUpChecks(
@@ -48,11 +48,10 @@ public func activeWakeUpChecks(
     now: Date
 ) -> [ActiveWakeUpCheck] {
     let windows = unansweredCheckWindows(entries: entries, specs: specs, handled: handled).filter {
-        // The start is the notification time, not the original ring: until Birdi has asked, a person must
-        // not be able to answer, or the check proves nothing. This is the one deliberate narrowing of "the
-        // original ring time has passed". The moment itself counts, so the prompt and the notification
-        // arrive together.
-        $0.originalFireDate <= now && $0.notifyAt <= now
+        // The start is the moment the original alarm rang, not the notification time. A person on Do Not
+        // Disturb may never see the notification, and Birdi must still let them say they are up from inside
+        // the app (user decision 2026-12-19, replacing the narrower start at the notification time).
+        $0.originalFireDate <= now
             // The end is the follow-up time: the alarm rings then and the check is recorded as failed, so
             // "I'm up" must not be offered for it any more.
             && now < $0.followUpAt
@@ -68,8 +67,8 @@ public func activeWakeUpChecks(
     return sorted.filter { seen.insert($0.ref).inserted }
 }
 
-/// The earliest notification time that is still ahead of `now` for a check that could become active, or nil
-/// when none is. The app arms a timer for it, so a prompt opens at the start of the window even when Birdi is
+/// The earliest moment still ahead of `now` at which a check that could become active starts being active (the
+/// original ring time), or nil when none is. The app arms a timer for it, so a prompt opens at the start of the window even when Birdi is
 /// already in the foreground and nobody taps the notification. It uses the same entries, alarms and answers
 /// as `activeWakeUpChecks`, so it cannot disagree with it about which checks count.
 public func nextWakeUpCheckStart(
@@ -79,7 +78,7 @@ public func nextWakeUpCheckStart(
     now: Date
 ) -> Date? {
     unansweredCheckWindows(entries: entries, specs: specs, handled: handled)
-        .map(\.notifyAt)
+        .map(\.originalFireDate)
         .filter { $0 > now }
         .min()
 }

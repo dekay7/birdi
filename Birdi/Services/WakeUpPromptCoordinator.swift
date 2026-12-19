@@ -16,7 +16,7 @@ struct WakeUpPrompt: Identifiable, Equatable, Sendable {
 /// Decides whether the "Are you up?" prompt is on screen (CHK-02), and answers it.
 ///
 /// There is one rule and one function. The rule is BirdiCore's `activeWakeUpChecks`: a check is active from
-/// its notification time until its follow-up alarm rings, while it has no recorded answer. `evaluate()` runs
+/// the moment its alarm rings until its follow-up alarm rings, while it has no recorded answer. `evaluate()` runs
 /// that rule and is the only place that sets `current`. It is called from every place that could change the
 /// answer: a scene becoming active (a cold launch included), the end of every scheduler pass, a tap on the
 /// notification, the two timers below, and after "I'm up" and "Not yet". Nothing remembers a tap, so tapping
@@ -28,8 +28,8 @@ struct WakeUpPrompt: Identifiable, Equatable, Sendable {
 ///
 /// Two timers keep the prompt in step with the clock while Birdi stays open. The end timer closes a prompt
 /// when its follow-up alarm rings, so "I'm up" is never offered for a check whose follow-up already rang. The
-/// start timer opens the prompt when a check's notification comes due, so a person who has Birdi in the
-/// foreground and does not tap the banner still gets asked. Both only call `evaluate()`.
+/// start timer opens the prompt when a check's alarm rings, so a person who has Birdi in the
+/// foreground and never sees the notification (Do Not Disturb, for one) still gets asked. Both only call `evaluate()`.
 @MainActor
 @Observable
 final class WakeUpPromptCoordinator {
@@ -44,7 +44,7 @@ final class WakeUpPromptCoordinator {
 
     /// The timer that closes the prompt at its follow-up time. Tests read it.
     @ObservationIgnored private(set) var expiryTask: Task<Void, Never>?
-    /// The timer that opens the prompt at the next notification time while no prompt shows. Tests read it.
+    /// The timer that opens the prompt at the next ring time while no prompt shows. Tests read it.
     @ObservationIgnored private(set) var startTask: Task<Void, Never>?
 
     @ObservationIgnored private weak var services: AppServices?

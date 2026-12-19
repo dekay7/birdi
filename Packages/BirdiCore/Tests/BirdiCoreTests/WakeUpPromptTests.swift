@@ -68,13 +68,20 @@ struct WakeUpPromptTests {
 
     // MARK: The window
 
-    @Test func theQuestionIsNotDueWhenTheAlarmHasOnlyJustRung() {
-        let ring = at(7, 0)
-        let result = active([checkEntry(idA, ring: ring)], specs: [spec(idA)], now: at(7, 0, 30))
-        #expect(result.isEmpty)
+    @Test func theWindowStartsWhenTheAlarmRingsAndThatMomentCounts() {
+        let entries = [checkEntry(idA, ring: at(7, 0))]
+        #expect(active(entries, specs: [spec(idA)], now: at(6, 59, 59)).isEmpty)
+        #expect(active(entries, specs: [spec(idA)], now: at(7, 0, 0)).count == 1)
     }
 
-    @Test func theWindowStartsAtTheNotificationTimeAndThatMomentCounts() {
+    @Test func theCheckIsActiveBeforeItsNotificationIsDue() {
+        // A person on Do Not Disturb may never see the notification, so the prompt must not wait for it.
+        let entries = [checkEntry(idA, ring: at(7, 0))]
+        #expect(active(entries, specs: [spec(idA)], now: at(7, 0, 30)).count == 1)
+        #expect(active(entries, specs: [spec(idA)], now: at(7, 4, 59)).count == 1)
+    }
+
+    @Test func anActiveCheckCarriesItsRingNotificationAndFollowUpTimes() {
         let ring = at(7, 0)
         let result = active([checkEntry(idA, ring: ring)], specs: [spec(idA)], now: at(7, 5, 0))
 
@@ -121,7 +128,8 @@ struct WakeUpPromptTests {
         let specs = [spec(idA, delay: delay)]
         let due = ring.addingTimeInterval(Double(delay) * 60)
 
-        #expect(active(entries, specs: specs, now: due.addingTimeInterval(-1)).isEmpty)
+        #expect(active(entries, specs: specs, now: ring.addingTimeInterval(-1)).isEmpty)
+        #expect(active(entries, specs: specs, now: due.addingTimeInterval(-1)).count == 1)
         #expect(active(entries, specs: specs, now: due).first?.notifyAt == due)
         #expect(active(entries, specs: specs, now: due.addingTimeInterval(59)).count == 1)
         #expect(active(entries, specs: specs, now: due.addingTimeInterval(60)).isEmpty)
@@ -207,20 +215,20 @@ struct WakeUpPromptTests {
 
     // MARK: The next start (for the in-app timer)
 
-    @Test func theNextStartIsTheEarliestNotificationTimeStillAhead() {
-        // A: ring 07:00, notification 07:05. B: ring 07:02, notification 07:07.
+    @Test func theNextStartIsTheEarliestRingTimeStillAhead() {
+        // A rings 07:00 and B rings 07:02. A window starts when its alarm rings.
         let entries = [checkEntry(idB, ring: at(7, 2)), checkEntry(idA, ring: at(7, 0))]
         let specs = [spec(idA), spec(idB)]
 
-        #expect(nextWakeUpCheckStart(entries: entries, specs: specs, handled: .none, now: at(7, 0, 30)) == at(7, 5))
-        #expect(nextWakeUpCheckStart(entries: entries, specs: specs, handled: .none, now: at(7, 5, 1)) == at(7, 7))
+        #expect(nextWakeUpCheckStart(entries: entries, specs: specs, handled: .none, now: at(6, 59)) == at(7, 0))
+        #expect(nextWakeUpCheckStart(entries: entries, specs: specs, handled: .none, now: at(7, 0, 1)) == at(7, 2))
     }
 
     @Test func aStartThatIsNowIsActiveAndNotAhead() {
         let entries = [checkEntry(idA, ring: at(7, 0))]
 
-        #expect(nextWakeUpCheckStart(entries: entries, specs: [spec(idA)], handled: .none, now: at(7, 5)) == nil)
-        #expect(active(entries, specs: [spec(idA)], now: at(7, 5)).count == 1)
+        #expect(nextWakeUpCheckStart(entries: entries, specs: [spec(idA)], handled: .none, now: at(7, 0)) == nil)
+        #expect(active(entries, specs: [spec(idA)], now: at(7, 0)).count == 1)
     }
 
     @Test func thereIsNoNextStartOnceEveryWindowHasOpened() {

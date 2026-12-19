@@ -188,17 +188,21 @@ final class WakeUpPromptCoordinatorTests: XCTestCase {
         XCTAssertEqual(rig.prompts.current?.id, first.id)
     }
 
-    func testTheWindowStartsAtTheNotificationTimeAndEndsAtTheFollowUp() async throws {
+    func testTheWindowStartsWhenTheAlarmRingsAndEndsAtTheFollowUp() async throws {
         let rig = await makeRig()
         await rig.addAlarm()
 
-        rig.clock.now = rig.tuesday(7, 0, 30)
+        rig.clock.now = rig.tuesday(6, 59, 59)
         rig.prompts.handleScenePhase(.active)
-        XCTAssertNil(rig.prompts.current, "the alarm has only just rung, the question is not due")
+        XCTAssertNil(rig.prompts.current, "the alarm has not rung yet")
+
+        rig.clock.now = rig.tuesday(7, 0, 0)
+        rig.prompts.evaluate()
+        XCTAssertNotNil(rig.prompts.current, "the start is inclusive, and the notification need not be due")
 
         rig.clock.now = rig.tuesday(7, 5, 0)
         rig.prompts.evaluate()
-        XCTAssertNotNil(rig.prompts.current, "the start is inclusive")
+        XCTAssertNotNil(rig.prompts.current)
 
         rig.clock.now = rig.tuesday(7, 5, 59)
         rig.prompts.evaluate()
@@ -570,15 +574,15 @@ final class WakeUpPromptCoordinatorTests: XCTestCase {
     func testTheStartTimerOpensThePromptWhileBirdiIsAlreadyOpen() async throws {
         let rig = await makeRig()
         let alarm = await rig.addAlarm(oneTime: true)
-        rig.clock.now = rig.tuesday(7, 4, 0)
+        rig.clock.now = rig.tuesday(6, 59, 0)
         rig.prompts.handleScenePhase(.active)
-        XCTAssertNil(rig.prompts.current, "the notification is not due yet")
+        XCTAssertNil(rig.prompts.current, "the alarm has not rung yet")
         await settle { rig.gate.requests.count >= 1 }
-        XCTAssertEqual(rig.gate.requests, [60], "it waits until the notification time")
+        XCTAssertEqual(rig.gate.requests, [60], "it waits until the alarm rings")
         XCTAssertNotNil(rig.prompts.startTask)
         XCTAssertNil(rig.prompts.expiryTask)
 
-        rig.clock.now = rig.tuesday(7, 5, 0)
+        rig.clock.now = rig.tuesday(7, 0, 0)
         rig.gate.releaseAll()
         await settle { rig.prompts.current != nil }
 
@@ -591,13 +595,13 @@ final class WakeUpPromptCoordinatorTests: XCTestCase {
     func testTheStartTimerShowsNothingForACheckThatWasAnsweredMeanwhile() async throws {
         let rig = await makeRig()
         let alarm = await rig.addAlarm(oneTime: true)
-        rig.clock.now = rig.tuesday(7, 4, 0)
+        rig.clock.now = rig.tuesday(6, 59, 0)
         rig.prompts.handleScenePhase(.active)
         await settle { rig.gate.requests.count >= 1 }
         XCTAssertNotNil(rig.prompts.startTask)
 
         try rig.answer(alarm, ring: rig.tuesday(7), passed: true)
-        rig.clock.now = rig.tuesday(7, 5, 0)
+        rig.clock.now = rig.tuesday(7, 0, 0)
         rig.gate.releaseAll()
         await settle { rig.prompts.startTask == nil }
 
@@ -689,5 +693,26 @@ private final class SleepGate {
         let waiting = parked
         parked = []
         for continuation in waiting { continuation.resume() }
+    }
+}
+
+// A check is also answerable before its notification is due (user decision 2026-12-19): a person on Do Not
+// Disturb may never see the notification.
+extension WakeUpPromptCoordinatorTests {
+    func testOpeningBirdiBeforeTheNotificationIsDueShowsThePromptAndImUpCancelsTheFollowUp() async throws {
+        let rig = await makeRig()
+        let alarm = await rig.addAlarm()
+        let ring = rig.tuesday(7)
+        let check = try XCTUnwrap(rig.checkEntry(alarm, ring: ring))
+
+        rig.clock.now = rig.tuesday(7, 2, 0)
+        rig.prompts.handleScenePhase(.active)
+        XCTAssertEqual(rig.prompts.current?.check.alarmID, alarm.id, "the notification is not due until 07:05")
+
+        await rig.prompts.confirmCurrent()
+
+        XCTAssertNil(rig.prompts.current)
+        XCTAssertEqual(rig.cancelCount(check.alarmKitID), 1, "the follow-up alarm was cancelled")
+        XCTAssertEqual(try rig.records().first?.wakeUpCheckPassed, true)
     }
 }
