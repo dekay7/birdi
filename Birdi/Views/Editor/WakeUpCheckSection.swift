@@ -31,7 +31,7 @@ struct WakeUpCheckSection: View {
         } header: {
             Text("Wake-Up Check")
         } footer: {
-            Text("After you stop the alarm, Birdi asks if you are up. If you do not answer, the alarm rings again.")
+            Text("A few minutes after the alarm time, Birdi asks if you are up. If you do not answer, a follow-up alarm rings a minute later.")
         }
         .task {
             // The user may have changed the permission in iOS Settings since the app last looked.
