@@ -131,6 +131,66 @@ if [ -d Birdi ]; then
   report "notification-delegate-no-async-form" "$matches"
 fi
 
+# 9. gitignore-private-folders: /feedback/ and /tmp-images/ are lines of the tracked .gitignore (WR-07).
+#    scripts/ci-verify.sh builds its snapshot with `git add -A` and pushes it to a public remote. `git add -A`
+#    honors .gitignore, but an ignore rule that lives only in one clone's .git/info/exclude protects that
+#    clone alone. Personal folders must be ignored by the tracked file so every clone is safe.
+matches=""
+for folder in "/feedback/" "/tmp-images/"; do
+  if [ ! -f .gitignore ] || ! grep -qxF "$folder" .gitignore; then
+    matches="${matches}.gitignore:1:missing ${folder}"$'\n'
+  fi
+done
+matches="${matches%$'\n'}"
+report "gitignore-private-folders" "$matches"
+
+# 10. deploy-workflow-gated: the TestFlight deploy runs only from main and only after the checks (WR-06).
+#     A bare push or a dispatch from any branch used to start the archive with the signing secrets and no
+#     test in front of it. The workflow must have a `needs:` line that names both prerequisite jobs (guards
+#     and core), an `if:` that requires refs/heads/main on at least three lines (one per job), and no pull
+#     request trigger.
+DEPLOY_WORKFLOW=".github/workflows/deploy.yml"
+if [ -f "$DEPLOY_WORKFLOW" ]; then
+  matches=""
+  if ! grep -E '^[[:space:]]*needs:' "$DEPLOY_WORKFLOW" | grep -q 'guards' \
+    || ! grep -E '^[[:space:]]*needs:' "$DEPLOY_WORKFLOW" | grep -q 'core'; then
+    matches="${matches}${DEPLOY_WORKFLOW}:1:no needs line naming guards and core"$'\n'
+  fi
+  main_only="$(grep -cE "^[[:space:]]*if:.*github\.ref == 'refs/heads/main'" "$DEPLOY_WORKFLOW" || true)"
+  if [ "${main_only:-0}" -lt 3 ]; then
+    matches="${matches}${DEPLOY_WORKFLOW}:1:fewer than three jobs are limited to refs/heads/main"$'\n'
+  fi
+  pr_trigger="$(grep -nE '^[[:space:]]*pull_request(_target)?[[:space:]]*:' "$DEPLOY_WORKFLOW" | sed "s|^|${DEPLOY_WORKFLOW}:|" || true)"
+  if [ -n "$pr_trigger" ]; then
+    matches="${matches}${pr_trigger}"$'\n'
+  fi
+  matches="${matches%$'\n'}"
+  report "deploy-workflow-gated" "$matches"
+fi
+
+# 11. scheduler-no-empty-on-read-failure: a failed read must never be taken for "nothing there" (CR-01, WR-02).
+#     `(try? read) ?? []` turns a thrown fetch or a thrown AlarmKit read into an empty list, and an empty list
+#     makes the resync cancel every real alarm. The scheduler and the AlarmKit engine must let a read throw,
+#     and the scheduler must not call the non-throwing `liveAlarms` convenience, which swallows the failure
+#     (it is for display and diagnostics only).
+matches=""
+for f in Birdi/Services/AlarmScheduler.swift Birdi/Services/AlarmKitEngine.swift; do
+  if [ -f "$f" ]; then
+    found="$(grep -HnE 'try\?.*\?\?[[:space:]]*\[[[:space:]]*\]' "$f" || true)"
+    if [ -n "$found" ]; then
+      matches="${matches}${found}"$'\n'
+    fi
+  fi
+done
+if [ -f Birdi/Services/AlarmScheduler.swift ]; then
+  found="$(grep -HnE '\.liveAlarms\(' Birdi/Services/AlarmScheduler.swift || true)"
+  if [ -n "$found" ]; then
+    matches="${matches}${found}"$'\n'
+  fi
+fi
+matches="${matches%$'\n'}"
+report "scheduler-no-empty-on-read-failure" "$matches"
+
 if [ "$FAILED" -ne 0 ]; then
   exit 1
 fi
