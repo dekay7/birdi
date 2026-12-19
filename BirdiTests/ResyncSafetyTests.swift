@@ -163,4 +163,274 @@ final class ResyncSafetyTests: XCTestCase {
         await services.scheduler.resyncAll(reason: .launch)
         XCTAssertNil(services.scheduler.pause)
     }
+
+    // MARK: Saved-alarm read gate (CR-01)
+
+    /// Counts how often a reader ran, so a test can let the first read work and fail the second.
+    @MainActor
+    private final class ReadCounter {
+        var count = 0
+    }
+
+    func testAFailedSavedAlarmReadPausesThePassAndChangesNothing() async throws {
+        let h = try SchedulerHarness()
+        try h.insertAlarm()
+        await h.scheduler.resyncAll(reason: .launch)
+        let storeBefore = h.store.load()
+        let liveBefore = Set(h.engine.scheduled.keys)
+        let callsBefore = h.engine.scheduleCallCount
+        let resyncedBefore = h.scheduler.lastResync
+        let issueBefore = h.scheduler.lastIssue
+        XCTAssertEqual(storeBefore.count, 10)
+
+        // A day later a healthy pass would plan something new, so the unchanged calls below are the gate.
+        h.clock.now = h.clock.now.addingTimeInterval(24 * 3600)
+        h.scheduler.readAlarms = { throw TestOpenFailure() }
+        await h.scheduler.resyncAll(reason: .foreground)
+
+        XCTAssertTrue(h.engine.cancelledIDs.isEmpty)
+        XCTAssertEqual(h.engine.scheduleCallCount, callsBefore)
+        XCTAssertEqual(Set(h.engine.scheduled.keys), liveBefore)
+        XCTAssertEqual(h.store.load(), storeBefore)
+        XCTAssertEqual(h.scheduler.pause, .fetchFailed)
+        XCTAssertEqual(h.scheduler.lastResync, resyncedBefore)
+        XCTAssertEqual(h.scheduler.lastIssue, issueBefore)
+    }
+
+    func testTheNextGoodReadRecoversWithoutDuplicatesOrLosses() async throws {
+        let h = try SchedulerHarness()
+        try h.insertAlarm()
+        await h.scheduler.resyncAll(reason: .launch)
+        let liveBefore = Set(h.engine.scheduled.keys)
+        let callsBefore = h.engine.scheduleCallCount
+        let storeBefore = h.store.load()
+
+        let working = h.scheduler.readAlarms
+        h.scheduler.readAlarms = { throw TestOpenFailure() }
+        await h.scheduler.resyncAll(reason: .foreground)
+        XCTAssertEqual(h.scheduler.pause, .fetchFailed)
+
+        h.scheduler.readAlarms = working
+        await h.scheduler.resyncAll(reason: .foreground)
+
+        XCTAssertNil(h.scheduler.pause)
+        XCTAssertEqual(Set(h.engine.scheduled.keys), liveBefore)
+        XCTAssertEqual(h.engine.scheduleCallCount, callsBefore)
+        XCTAssertTrue(h.engine.cancelledIDs.isEmpty)
+        XCTAssertEqual(h.store.load(), storeBefore)
+    }
+
+    func testAFailedSecondReadAfterTheDismissalHandlerAlsoPausesThePass() async throws {
+        let rig = LaunchRig()
+        let services = rig.launch(storeOpens: true)
+        await services.library.create(AlarmDraft.newAlarm())
+        let liveBefore = Set(rig.engine.scheduled.keys)
+        let callsBefore = rig.engine.scheduleCallCount
+        let storeBefore = services.scheduler.scheduledEntries()
+        XCTAssertEqual(liveBefore.count, 10)
+
+        // The first read of the pass works and the second one throws. Read as "no alarms", that second read
+        // would cancel every entry.
+        let counter = ReadCounter()
+        let working = services.scheduler.readAlarms
+        services.scheduler.readAlarms = {
+            counter.count += 1
+            if counter.count > 1 { throw TestOpenFailure() }
+            return try working()
+        }
+        await services.scheduler.resyncAll(reason: .foreground)
+
+        XCTAssertEqual(counter.count, 2, "the pass reached its second read")
+        XCTAssertTrue(rig.engine.cancelledIDs.isEmpty)
+        XCTAssertEqual(rig.engine.scheduleCallCount, callsBefore)
+        XCTAssertEqual(Set(rig.engine.scheduled.keys), liveBefore)
+        XCTAssertEqual(services.scheduler.scheduledEntries(), storeBefore)
+        XCTAssertEqual(services.scheduler.pause, .fetchFailed)
+    }
+
+    func testAFailedReadOnAFreshLaunchSchedulesNothing() async throws {
+        let h = try SchedulerHarness()
+        try h.insertAlarm()
+        h.scheduler.readAlarms = { throw TestOpenFailure() }
+
+        await h.scheduler.resyncAll(reason: .launch)
+
+        XCTAssertEqual(h.engine.scheduleCallCount, 0)
+        XCTAssertTrue(h.engine.scheduled.isEmpty)
+        XCTAssertTrue(h.store.load().isEmpty)
+        XCTAssertEqual(h.scheduler.pause, .fetchFailed)
+    }
+
+    // MARK: AlarmKit read gate (WR-02)
+
+    private func oneTimeDraft() -> AlarmDraft {
+        var draft = AlarmDraft.newAlarm()
+        draft.repeatDays = []
+        return draft
+    }
+
+    /// A one-time 7:00 alarm and a weekday 9:00 alarm are scheduled, then the one-time alarm rings and is
+    /// dismissed while Birdi is not watching: it is gone from AlarmKit and past, with no wake record.
+    private func stageADismissedOneTimeAlarm() async throws -> (r: RecorderHarness, primary: ScheduledOccurrence) {
+        let r = try RecorderHarness()
+        let oneTime = try r.h.insertAlarm(oneTimeDraft())
+        var weekdays = AlarmDraft.newAlarm()
+        weekdays.hour = 9
+        try r.h.insertAlarm(weekdays)
+        await r.h.scheduler.resyncAll(reason: .launch)
+        let entries = r.h.store.load()
+        XCTAssertEqual(entries.count, 11)
+        let primary = try XCTUnwrap(
+            entries.first { $0.occurrence.alarmID == oneTime.id && $0.occurrence.kind == .primary }
+        )
+        r.h.clock.now = r.date(day: 22, hour: 7, minute: 1)
+        await r.h.engine.cancel(id: primary.alarmKitID)
+        return (r, primary)
+    }
+
+    func testAFailedAlarmKitReadPausesThePassBeforeAnyWakeRecordOrReschedule() async throws {
+        let (r, _) = try await stageADismissedOneTimeAlarm()
+        let cancelledBefore = r.h.engine.cancelledIDs
+        let callsBefore = r.h.engine.scheduleCallCount
+        let storeBefore = r.h.store.load()
+
+        r.h.engine.liveReadFailure = .other("AlarmKit read failed")
+        await r.h.scheduler.resyncAll(reason: .alarmEvent)
+
+        XCTAssertEqual(r.h.engine.cancelledIDs, cancelledBefore)
+        XCTAssertEqual(r.h.engine.scheduleCallCount, callsBefore)
+        XCTAssertEqual(r.h.store.load(), storeBefore)
+        XCTAssertTrue(try r.records().isEmpty, "no false wake record")
+        XCTAssertEqual(try r.alarms().filter(\.isEnabled).count, 2, "the one-time alarm is not switched off")
+        XCTAssertEqual(r.h.scheduler.pause, .alarmKitReadFailed)
+    }
+
+    func testTheNextGoodAlarmKitReadRecoversWithoutSchedulingAnythingTwice() async throws {
+        let (r, primary) = try await stageADismissedOneTimeAlarm()
+        let futureIDs = Set(r.h.store.load().map(\.alarmKitID)).subtracting([primary.alarmKitID])
+        let callsBefore = r.h.engine.scheduleCallCount
+
+        r.h.engine.liveReadFailure = .other("AlarmKit read failed")
+        await r.h.scheduler.resyncAll(reason: .alarmEvent)
+        XCTAssertEqual(r.h.scheduler.pause, .alarmKitReadFailed)
+
+        r.h.engine.liveReadFailure = nil
+        await r.h.scheduler.resyncAll(reason: .alarmEvent)
+
+        XCTAssertNil(r.h.scheduler.pause)
+        XCTAssertEqual(r.h.engine.scheduleCallCount, callsBefore)
+        XCTAssertTrue(futureIDs.isSubset(of: Set(r.h.engine.scheduled.keys)))
+        let fireDates = r.h.engine.scheduled.values.map(\.fireDate)
+        XCTAssertEqual(Set(fireDates).count, fireDates.count, "no occurrence is live twice")
+        XCTAssertEqual(try r.records().count, 1, "the dismissal is recorded once, by the first good read")
+    }
+
+    func testAnAlarmKitListThatIsReadAndEmptyIsStillTreatedAsEmpty() async throws {
+        let (r, _) = try await stageADismissedOneTimeAlarm()
+        // AlarmKit really holds nothing: every remaining alarm is gone, and the read works.
+        for entry in r.h.store.load() { await r.h.engine.cancel(id: entry.alarmKitID) }
+        let callsBefore = r.h.engine.scheduleCallCount
+
+        await r.h.scheduler.resyncAll(reason: .alarmEvent)
+
+        XCTAssertNil(r.h.scheduler.pause)
+        XCTAssertEqual(try r.records().count, 1, "the due primary is recorded as dismissed")
+        XCTAssertEqual(r.h.engine.scheduleCallCount, callsBefore + 10, "the vanished weekday alarms are scheduled again")
+        XCTAssertEqual(r.h.engine.scheduled.count, 10)
+    }
+
+    func testRingAlarmsOffWithAFailedAlarmKitReadCancelsNothingUntilTheReadWorks() async throws {
+        let h = try SchedulerHarness()
+        try h.insertAlarm()
+        await h.scheduler.resyncAll(reason: .launch)
+        let storeBefore = h.store.load()
+        let liveBefore = Set(h.engine.scheduled.keys)
+
+        h.settings.ringAlarmsOnThisDevice = false
+        h.engine.liveReadFailure = .other("AlarmKit read failed")
+        await h.scheduler.resyncAll(reason: .settingsChange)
+
+        XCTAssertTrue(h.engine.cancelledIDs.isEmpty)
+        XCTAssertEqual(h.store.load(), storeBefore)
+        XCTAssertEqual(Set(h.engine.scheduled.keys), liveBefore)
+        XCTAssertEqual(h.scheduler.pause, .alarmKitReadFailed)
+
+        h.engine.liveReadFailure = nil
+        await h.scheduler.resyncAll(reason: .settingsChange)
+
+        XCTAssertNil(h.scheduler.pause)
+        XCTAssertEqual(Set(h.engine.cancelledIDs), Set(storeBefore.map(\.alarmKitID)))
+        XCTAssertTrue(h.store.load().isEmpty)
+        XCTAssertTrue(h.engine.scheduled.isEmpty)
+    }
+
+    func testTheNonThrowingLiveAlarmsConvenienceAndTheStreamHelperSurviveAFailureSetting() async throws {
+        let h = try SchedulerHarness()
+        try h.insertAlarm()
+        await h.scheduler.resyncAll(reason: .launch)
+        let stream = h.engine.liveAlarmChanges()
+
+        let live = await h.engine.liveAlarms()
+        XCTAssertEqual(live.count, 10)
+
+        h.engine.liveReadFailure = .other("AlarmKit read failed")
+        let failed = await h.engine.liveAlarms()
+        XCTAssertTrue(failed.isEmpty)
+
+        await h.engine.emitLiveAlarms()
+        var iterator = stream.makeAsyncIterator()
+        let published = await iterator.next()
+        XCTAssertEqual(published?.count, 10, "emitLiveAlarms still publishes the live set")
+    }
+
+    // MARK: Home banner mapping (SCHED-07)
+
+    func testTheBannerPutsAStorageFailureFirstEvenWhenPermissionIsDenied() async throws {
+        let rig = LaunchRig()
+        rig.engine.authorization = .denied
+        let services = rig.launch(storeOpens: false)
+
+        XCTAssertEqual(services.scheduler.authorization, .denied)
+        XCTAssertEqual(ScheduleStatusBanner.status(services: services), .paused(.storageUnavailable))
+    }
+
+    func testTheBannerKeepsTheOlderStatusesInTheirOrder() async throws {
+        let healthy = LaunchRig().launch(storeOpens: true)
+        XCTAssertNil(ScheduleStatusBanner.status(services: healthy))
+
+        let deniedRig = LaunchRig()
+        deniedRig.engine.authorization = .denied
+        let denied = deniedRig.launch(storeOpens: true)
+        XCTAssertEqual(ScheduleStatusBanner.status(services: denied), .denied)
+
+        let ringOff = LaunchRig().launch(storeOpens: true)
+        ringOff.settings.ringAlarmsOnThisDevice = false
+        XCTAssertEqual(ScheduleStatusBanner.status(services: ringOff), .ringOff)
+
+        let limitRig = LaunchRig()
+        limitRig.engine.limit = 3
+        let limited = limitRig.launch(storeOpens: true)
+        await limited.library.create(AlarmDraft.newAlarm())
+        XCTAssertEqual(ScheduleStatusBanner.status(services: limited), .limitReached)
+
+        let failingRig = LaunchRig()
+        failingRig.engine.scheduleFailure = .other("refused")
+        let failing = failingRig.launch(storeOpens: true)
+        await failing.library.create(AlarmDraft.newAlarm())
+        XCTAssertEqual(ScheduleStatusBanner.status(services: failing), .schedulingError)
+    }
+
+    func testTheBannerClearsOnceAGoodPassFollowsAFailedAlarmKitRead() async throws {
+        let rig = LaunchRig()
+        let services = rig.launch(storeOpens: true)
+        await services.library.create(AlarmDraft.newAlarm())
+
+        rig.engine.liveReadFailure = .other("AlarmKit read failed")
+        await services.scheduler.resyncAll(reason: .foreground)
+        XCTAssertEqual(ScheduleStatusBanner.status(services: services), .paused(.alarmKitReadFailed))
+
+        rig.engine.liveReadFailure = nil
+        await services.scheduler.resyncAll(reason: .foreground)
+        XCTAssertNil(ScheduleStatusBanner.status(services: services))
+    }
 }
