@@ -3,6 +3,12 @@ name: deploy
 # Signed Release archive uploaded to TestFlight (FND-06).
 # Triggers are exactly push to main and manual dispatch. There is no pull-request trigger of any
 # kind, so untrusted code never runs with these secrets (T-01-14).
+# Every job runs only on the main branch, so a manual dispatch from another branch skips the whole run
+# before any secret is read. That check lives in this file, so it stops a dispatch from the wrong
+# branch but not a person who can edit this file on a branch and dispatch it. The real boundary would be
+# a GitHub Environment limited to main that holds the three signing secrets (a repository setting).
+# The deploy needs the repo guards and the BirdiCore tests to pass first: the two prerequisite jobs
+# mirror the matching jobs of ci-linux.yml, and testflight starts only when both succeeded.
 # Keep this file name: the build number is github.run_number, which restarts if the workflow
 # file is renamed or recreated.
 on:
@@ -19,7 +25,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  guards:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: bash scripts/check_guards.sh
+
+  core:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    container: swift:6.2
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: swift test --package-path Packages/BirdiCore
+
   testflight:
+    needs: [guards, core]
+    # success() is spelled out so a failed or skipped prerequisite can never be read as passed.
+    if: success() && github.ref == 'refs/heads/main'
     runs-on: macos-26
     timeout-minutes: 60
     steps:

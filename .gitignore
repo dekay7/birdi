@@ -18,4 +18,9 @@ __pycache__/
 *.cer
 .env
 
+# Personal folders that never leave this machine. scripts/ci-verify.sh publishes the working tree to a
+# public remote with `git add -A`, so they must be ignored by this tracked file in every clone (WR-07).
+/feedback/
+/tmp-images/
+
 .DS_Store
