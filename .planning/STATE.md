@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 01
 current_phase_name: Core Alarm Engine & Local Data
 status: executing
-stopped_at: Completed 01-16-PLAN.md
-last_updated: "2026-12-19T07:43:04.325Z"
+stopped_at: Completed 01-19-PLAN.md
+last_updated: "2026-12-19T08:26:35.130Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 01 execution started
-state_head: 802f3d99ffef0f12f5263afc74243e64c14c77aa
+state_head: 136d2d30f927d25f7d172744f620a397b1cd0260
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 19
-  completed_plans: 18
+  completed_plans: 19
   percent: 0
 ---
 
@@ -28,8 +28,8 @@ See: .planning/PROJECT.md (updated 2026-12-17)
 ## Current Position
 
 Phase: 01 (Core Alarm Engine & Local Data) — EXECUTING
-Plan: 18 of 18 (all plans executed; the orchestrator closes the phase)
-Status: Plan 01-16 complete; phase not yet verified or closed
+Plan: 19 of 19 (all plans executed; the orchestrator closes the phase)
+Status: Plan 01-19 complete (review gap closure: CR-01, WR-02, WR-06, WR-07); phase not yet verified or closed
 Last activity: 2026-12-18 — Phase 01 execution started
 
 Progress: [░░░░░░░░░░] 0%
@@ -74,6 +74,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 01 P17 | 31 min | 3 tasks | 13 files |
 | Phase 01 P18 | 60 min | 3 tasks | 14 files |
 | Phase 01 P16 | n/a | 3 tasks | 1 files |
+| Phase 01 P19 | 100 min | 3 tasks | 11 files |
 
 ## Accumulated Context
 
@@ -125,6 +126,8 @@ Recent decisions affecting current work:
 - [Phase 01]: Time zone notice lists only alarms whose next ring moves to a different calendar day (user decision); the last seen zone is stored first so repeated checks are idempotent, and the notification post is its own task that no resync awaits
 - [Phase 01]: 01-18: one BirdiCore rule (activeWakeUpChecks) decides the full-screen Are you up prompt; a notification tap keeps no state and only re-runs the rule; the window is the notification time to the follow-up time (widening is one comparison)
 - [Phase 01]: 01-18: start and end timers through an injected sleeper keep the prompt in step with the clock while Birdi is open (orchestrator and user direction)
+- [Phase 01]: Resync passes gate on every input they cannot trust: a failed store open, saved-alarm read or AlarmKit read ends the pass untouched and shows a paused banner at top priority (CR-01, WR-02)
+- [Phase 01]: Deploy runs only from main and only after the guards and BirdiCore tests; the real dispatch boundary is a GitHub Environment limited to main, a repository setting the owner has not made (WR-06)
 
 ### Pending Todos
 
@@ -146,6 +149,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-12-19T07:43:04.286Z
-Stopped at: Completed 01-16-PLAN.md
+Last session: 2026-12-19T08:26:35.090Z
+Stopped at: Completed 01-19-PLAN.md
 Resume file: None
