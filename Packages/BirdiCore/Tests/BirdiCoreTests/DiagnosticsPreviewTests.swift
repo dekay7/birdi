@@ -226,4 +226,122 @@ struct DiagnosticsPreviewTests {
         #expect(!DiagnosticsPreview.wakeUpCheckNotificationID.hasPrefix("wakeupcheck."))
         #expect(!DiagnosticsPreview.timeZoneNotificationID.hasPrefix("wakeupcheck."))
     }
+
+    // MARK: Background refresh report (SCHED-04)
+
+    private let enGB = Locale(identifier: "en_GB")
+
+    @Test("The Background App Refresh answer is put in plain words")
+    func availabilityWords() {
+        #expect(BackgroundRefreshAvailability.available.words == "On for Birdi.")
+        #expect(
+            BackgroundRefreshAvailability.denied.words
+                == "Off for Birdi. Turn on Background App Refresh for Birdi in iOS Settings, under General, then Background App Refresh."
+        )
+        #expect(
+            BackgroundRefreshAvailability.restricted.words
+                == "Restricted by iOS, for example by parental controls or a device profile. Birdi cannot change this."
+        )
+        #expect(
+            BackgroundRefreshAvailability.unknown.words == "Not known. iOS gave an answer Birdi does not recognize."
+        )
+    }
+
+    @Test("The report has four labelled rows in order, with the day and the time joined by at")
+    func reportRows() {
+        let ran = makeDate(ny, 2026, 12, 20, 3, 12)
+        let report = BackgroundRefreshReport.make(
+            availability: .available,
+            lastBackgroundRefresh: ran,
+            lastTimeZoneEvent: ran,
+            lastResync: ResyncStamp(words: "Birdi coming to the front", time: ran),
+            calendar: ny,
+            locale: enUS
+        )
+        #expect(
+            report.rows.map(\.label)
+                == [
+                    "Background App Refresh",
+                    "Birdi's refresh last ran",
+                    "iOS last told Birdi the time zone changed",
+                    "Birdi last re-checked its alarms",
+                ]
+        )
+        #expect(report.rows[0].value == "On for Birdi.")
+        #expect(plain(report.rows[1].value) == "Dec 20 at 3:12 AM")
+        #expect(plain(report.rows[2].value) == "Dec 20 at 3:12 AM")
+        #expect(plain(report.rows[3].value) == "Dec 20 at 3:12 AM, started by Birdi coming to the front")
+    }
+
+    @Test("With nothing recorded, rows two to four read never")
+    func reportNever() {
+        let report = BackgroundRefreshReport.make(
+            availability: .denied,
+            lastBackgroundRefresh: nil,
+            lastTimeZoneEvent: nil,
+            lastResync: nil,
+            calendar: ny,
+            locale: enUS
+        )
+        #expect(report.rows.count == 4)
+        #expect(report.rows[0].value == BackgroundRefreshAvailability.denied.words)
+        #expect(report.rows[1...3].map(\.value) == ["never", "never", "never"])
+    }
+
+    @Test("The clock text follows the calendar's zone and the locale")
+    func reportZoneAndLocale() {
+        let ran = makeDate(ny, 2026, 12, 20, 3, 12)
+        func value(_ calendar: Calendar, _ locale: Locale) -> String {
+            let report = BackgroundRefreshReport.make(
+                availability: .available,
+                lastBackgroundRefresh: ran,
+                lastTimeZoneEvent: nil,
+                lastResync: nil,
+                calendar: calendar,
+                locale: locale
+            )
+            return plain(report.rows[1].value)
+        }
+        #expect(value(kolkata, enUS) != value(ny, enUS))
+        #expect(value(kolkata, enUS).contains("1:42 PM"))
+        #expect(value(ny, enGB).contains("03:12"))
+    }
+
+    @Test("The explanation is one exact sentence")
+    func reportExplanation() {
+        let report = BackgroundRefreshReport.make(
+            availability: .unknown,
+            lastBackgroundRefresh: nil,
+            lastTimeZoneEvent: nil,
+            lastResync: nil,
+            calendar: ny,
+            locale: enUS
+        )
+        #expect(
+            report.explanation
+                == "iOS decides when background refreshes run, and nothing wakes Birdi when the time zone changes, so Birdi notices a change the next time it runs."
+        )
+        #expect(report.explanation.filter { $0 == "." }.count == 1)
+        #expect(report.explanation.hasSuffix("."))
+    }
+
+    @Test("No report word contains an em dash")
+    func reportHasNoEmDash() {
+        let ran = makeDate(ny, 2026, 12, 20, 3, 12)
+        var words: [String] = []
+        for availability in [BackgroundRefreshAvailability.available, .denied, .restricted, .unknown] {
+            let report = BackgroundRefreshReport.make(
+                availability: availability,
+                lastBackgroundRefresh: ran,
+                lastTimeZoneEvent: nil,
+                lastResync: ResyncStamp(words: "a new day", time: ran),
+                calendar: ny,
+                locale: enUS
+            )
+            words += report.rows.map(\.label) + report.rows.map(\.value) + [report.explanation]
+        }
+        for word in words {
+            #expect(!word.contains(emDash))
+        }
+    }
 }
