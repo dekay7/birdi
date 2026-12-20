@@ -5,9 +5,8 @@ import SwiftUI
 /// nobody sets a pre-alarm sound and expects it to play from a locked phone.
 enum BedsideModeCopy {
     static let note =
-        "Sunrise and the pre-alarm sound play only in Bedside Mode, which arrives in a later update. "
-        + "Your alarm tone rings either way."
-    static let sunriseNote = "Sunrise plays only in Bedside Mode, which arrives in a later update."
+        "The pre-alarm sound plays only while Bedside Mode is on. Your alarm tone rings either way."
+    static let sunriseNote = "The screen sunrise plays only while Bedside Mode is on."
 }
 
 /// The editor's Sunrise section (EDIT-02): on or off, how long it lasts, and the screen sunrise. It edits

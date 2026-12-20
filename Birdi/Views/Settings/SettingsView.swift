@@ -28,6 +28,8 @@ struct SettingsView: View {
                     Text("Turn this off on devices you do not want ringing. Your alarms stay saved.")
                 }
 
+                BedsideSettingsSection()
+
                 Section {
                     NavigationLink("About") {
                         AboutView()
