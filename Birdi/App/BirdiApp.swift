@@ -17,6 +17,8 @@ struct BirdiApp: App {
             }
             // One "Are you up?" cover above both Home sheets (CHK-02).
             .wakeUpPromptCover(services.wakeUpPrompts)
+            // The Bedside Mode screen, one cover at the root like the prompt above (BED-01).
+            .bedsideCover(services.bedside)
             .environment(services)
             .modelContainer(services.container)
             .task {

@@ -56,6 +56,10 @@ struct NextAlarmCard: View {
                 .controlSize(.large)
             }
 
+            if let alarmID = model.upcomingAlarmID, let fireDate = model.upcomingFireDate {
+                bedsideRow(alarmID: alarmID, fireDate: fireDate)
+            }
+
             if model.upcomingAlarmID != nil {
                 skipRow(model)
             }
@@ -76,6 +80,27 @@ struct NextAlarmCard: View {
         .padding()
         .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .accessibilityElement(children: .contain)
+    }
+
+    /// Starts Bedside Mode for the next alarm at once, even when it is hours away (BED-01, D-04).
+    private func bedsideRow(alarmID: UUID, fireDate: Date) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button {
+                services.bedside.start(alarmID: alarmID, fireDate: fireDate)
+            } label: {
+                Label(BedsideText.startButtonTitle, systemImage: "moon.stars")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .accessibilityHint(BedsideText.startButtonHint)
+
+            // VoiceOver reads the same words as the button's hint, so the visible line stays out of its way.
+            Text(BedsideText.startButtonHint)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+        }
     }
 
     private func skipRow(_ model: NextAlarmCardModel) -> some View {

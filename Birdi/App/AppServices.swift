@@ -35,6 +35,9 @@ final class AppServices {
     /// Decides whether the full-screen "Are you up?" prompt is showing, from one rule over the stored Wake-Up
     /// Checks (CHK-02). Set once inside `make`, like `wakeUpChecks`.
     @ObservationIgnored private(set) var wakeUpPrompts: WakeUpPromptCoordinator!
+    /// Starts and ends Bedside Mode and owns its one session (BED-01, BED-02). Set once inside `make`, like
+    /// `wakeUpChecks`.
+    @ObservationIgnored private(set) var bedside: BedsideCoordinator!
     /// Set when Birdi could not open its saved alarms and is running from memory instead. Home shows it.
     let storageProblem: String?
     /// The state behind Settings, Diagnostics, Previews and tests. It needs nothing from the services above and
@@ -79,6 +82,7 @@ final class AppServices {
             wakeUpNotifier: UserNotificationsCheckNotifier(),
             timeZoneNotifier: UserNotificationsTimeZoneNotifier(),
             previewNotifier: UserNotificationsPreviewNotifier(),
+            bedsideEnvironment: .live(),
             backgroundRefreshStatus: { BackgroundRefreshAvailability(UIApplication.shared.backgroundRefreshStatus) }
         )
     }
@@ -110,6 +114,7 @@ final class AppServices {
         wakeUpNotifier: (any WakeUpCheckNotifier)? = nil,
         timeZoneNotifier: (any TimeZoneNoticeNotifier)? = nil,
         previewNotifier: (any PreviewNotifier)? = nil,
+        bedsideEnvironment: BedsideEnvironment? = nil,
         makeContainer: ((Bool) throws -> ModelContainer)? = nil,
         backgroundRefreshStatus: (@MainActor () -> BackgroundRefreshAvailability)? = nil,
         now: @escaping () -> Date = { Date() },
@@ -196,6 +201,12 @@ final class AppServices {
         services.timeZoneChanges = TimeZoneChangeCoordinator(
             services: services,
             notifier: timeZoneNotifier ?? FakeTimeZoneNoticeNotifier(),
+            defaults: defaults
+        )
+        // Nil means a fake screen, so the test host never dims or keeps awake the real one.
+        services.bedside = BedsideCoordinator(
+            services: services,
+            environment: bedsideEnvironment ?? .fake(screen: FakeScreen()),
             defaults: defaults
         )
         return services
