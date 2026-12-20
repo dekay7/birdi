@@ -40,6 +40,8 @@ final class AppServices {
     /// The state behind Settings, Diagnostics, Previews and tests. It needs nothing from the services above and
     /// touches none of them (T-01-50).
     let previewLab: DiagnosticsPreviewLab
+    /// When each resync trigger last ran, for the Background refresh block of Previews and tests.
+    let refreshLog: RefreshLog
 
     private init(
         container: ModelContainer,
@@ -51,7 +53,8 @@ final class AppServices {
         labRegistry: LabRegistry,
         engine: any AlarmEngine,
         storageProblem: String?,
-        previewLab: DiagnosticsPreviewLab
+        previewLab: DiagnosticsPreviewLab,
+        refreshLog: RefreshLog
     ) {
         self.container = container
         self.settings = settings
@@ -63,6 +66,7 @@ final class AppServices {
         self.engine = engine
         self.storageProblem = storageProblem
         self.previewLab = previewLab
+        self.refreshLog = refreshLog
     }
 
     /// The real app: on-disk SwiftData, AlarmKit, and this device's own settings.
@@ -74,7 +78,8 @@ final class AppServices {
             isPad: UIDevice.current.userInterfaceIdiom == .pad,
             wakeUpNotifier: UserNotificationsCheckNotifier(),
             timeZoneNotifier: UserNotificationsTimeZoneNotifier(),
-            previewNotifier: UserNotificationsPreviewNotifier()
+            previewNotifier: UserNotificationsPreviewNotifier(),
+            backgroundRefreshStatus: { BackgroundRefreshAvailability(UIApplication.shared.backgroundRefreshStatus) }
         )
     }
 
@@ -93,6 +98,7 @@ final class AppServices {
     /// Builds the whole graph from injected parts. `catalog` defaults to the bundled `sounds.json`, and
     /// `wakeUpNotifier`, `timeZoneNotifier` and `previewNotifier` to fakes, so a test never asks the system for
     /// anything.
+    /// `backgroundRefreshStatus` reads the system's Background App Refresh setting; nil means `.unknown`.
     /// `makeContainer` builds the SwiftData container from the in-memory flag; nil means the real
     /// `BirdiModelContainer.make`. A test passes one that throws to play a store that will not open.
     static func make(
@@ -105,6 +111,7 @@ final class AppServices {
         timeZoneNotifier: (any TimeZoneNoticeNotifier)? = nil,
         previewNotifier: (any PreviewNotifier)? = nil,
         makeContainer: ((Bool) throws -> ModelContainer)? = nil,
+        backgroundRefreshStatus: (@MainActor () -> BackgroundRefreshAvailability)? = nil,
         now: @escaping () -> Date = { Date() },
         calendar: @escaping () -> Calendar = { Calendar.autoupdatingCurrent }
     ) -> AppServices {
@@ -147,6 +154,7 @@ final class AppServices {
         let labRegistry = LabRegistry(defaults: defaults)
         scheduler.orphanExclusions = { labRegistry.ids }
 
+        let refreshLog = RefreshLog(defaults: defaults)
         let services = AppServices(
             container: container,
             settings: settings,
@@ -161,8 +169,11 @@ final class AppServices {
                 notifier: previewNotifier ?? FakePreviewNotifier(),
                 defaults: defaults,
                 now: now,
-                calendar: calendar
-            )
+                calendar: calendar,
+                refreshLog: refreshLog,
+                backgroundRefreshStatus: backgroundRefreshStatus ?? { BackgroundRefreshAvailability.unknown }
+            ),
+            refreshLog: refreshLog
         )
 
         // The coordinator needs the services it follows, so it is created after them. After every pass the

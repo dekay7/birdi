@@ -185,3 +185,104 @@ public enum PreviewSendOutcome: Sendable, Equatable {
         }
     }
 }
+
+// MARK: Background refresh report (SCHED-03, SCHED-04)
+
+/// What iOS says about Background App Refresh for Birdi.
+public enum BackgroundRefreshAvailability: Sendable, Equatable, CaseIterable {
+    case available
+    case denied
+    case restricted
+    case unknown
+
+    public var words: String {
+        switch self {
+        case .available:
+            "On for Birdi."
+        case .denied:
+            "Off for Birdi. Turn on Background App Refresh for Birdi in iOS Settings, under General, then Background App Refresh."
+        case .restricted:
+            "Restricted by iOS, for example by parental controls or a device profile. Birdi cannot change this."
+        case .unknown:
+            "Not known. iOS gave an answer Birdi does not recognize."
+        }
+    }
+}
+
+/// The last thing that made Birdi re-check its alarms: the trigger in plain words, and when.
+public struct ResyncStamp: Sendable, Equatable {
+    public var words: String
+    public var time: Date
+
+    public init(words: String, time: Date) {
+        self.words = words
+        self.time = time
+    }
+}
+
+/// One line of a diagnostics block: a label and its value.
+public struct DiagnosticsRow: Sendable, Equatable {
+    public var label: String
+    public var value: String
+
+    public init(label: String, value: String) {
+        self.label = label
+        self.value = value
+    }
+}
+
+/// The Background refresh block of Previews and tests: four rows and one sentence about what Birdi cannot
+/// force. It reports and never changes anything.
+public struct BackgroundRefreshReport: Sendable, Equatable {
+    public var rows: [DiagnosticsRow]
+    public var explanation: String
+
+    public static let explanationText =
+        "iOS decides when background refreshes run, and nothing wakes Birdi when the time zone changes, so Birdi notices a change the next time it runs."
+
+    /// A missing time reads "never". Times show the month and day and the short time, joined by " at ", in the
+    /// calendar's zone and the given locale.
+    public static func make(
+        availability: BackgroundRefreshAvailability,
+        lastBackgroundRefresh: Date?,
+        lastTimeZoneEvent: Date?,
+        lastResync: ResyncStamp?,
+        calendar: Calendar,
+        locale: Locale
+    ) -> BackgroundRefreshReport {
+        func text(_ date: Date?) -> String {
+            guard let date else { return "never" }
+            return timeText(date, calendar: calendar, locale: locale)
+        }
+        let resyncText: String
+        if let lastResync {
+            resyncText = "\(timeText(lastResync.time, calendar: calendar, locale: locale)), started by \(lastResync.words)"
+        } else {
+            resyncText = "never"
+        }
+        return BackgroundRefreshReport(
+            rows: [
+                DiagnosticsRow(label: "Background App Refresh", value: availability.words),
+                DiagnosticsRow(label: "Birdi's refresh last ran", value: text(lastBackgroundRefresh)),
+                DiagnosticsRow(label: "iOS last told Birdi the time zone changed", value: text(lastTimeZoneEvent)),
+                DiagnosticsRow(label: "Birdi last re-checked its alarms", value: resyncText),
+            ],
+            explanation: explanationText
+        )
+    }
+
+    /// "Dec 20 at 3:12 AM". The day comes from a month and day template and the time from the short time
+    /// style, so the text does not depend on the date-time pattern ICU picks for the locale.
+    private static func timeText(_ date: Date, calendar: Calendar, locale: Locale) -> String {
+        let day = DateFormatter()
+        day.locale = locale
+        day.timeZone = calendar.timeZone
+        day.dateFormat = DateFormatter.dateFormat(fromTemplate: "MMMd", options: 0, locale: locale)
+        let time = DateFormatter()
+        time.locale = locale
+        time.timeZone = calendar.timeZone
+        time.dateStyle = .none
+        time.timeStyle = .short
+        return "\(day.string(from: date)) at \(time.string(from: date))"
+    }
+}

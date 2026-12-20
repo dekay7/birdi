@@ -103,6 +103,8 @@ final class AppLifecycle {
     /// What the background refresh handler runs. The next request goes in first, so the chain of daily
     /// refreshes survives even when this run is cut short by the system.
     func runBackgroundRefresh() async {
+        // The record goes in first of all, so "Birdi's refresh last ran" is true even when the rest is cut short.
+        services.refreshLog.record(.backgroundRefresh, at: now())
         scheduleNextRefresh()
         await resync(.backgroundRefresh).value
     }
@@ -111,6 +113,7 @@ final class AppLifecycle {
     @discardableResult
     func resync(_ reason: ResyncReason) -> Task<Void, Never> {
         lastResyncReason = reason
+        services.refreshLog.record(reason, at: now())
         // Synchronous and before the pass below, so the stored zone is updated before a second trigger can
         // run. The notification it may start is its own task, and nothing here waits for it (T-01-37).
         services.timeZoneChanges?.checkForChange()

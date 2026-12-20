@@ -1,6 +1,7 @@
 import BirdiCore
 import Foundation
 import Observation
+import UIKit
 import UserNotifications
 
 /// The state behind Settings, Diagnostics, Previews and tests (CHK-02, SCHED-03, SCHED-07).
@@ -42,19 +43,27 @@ final class DiagnosticsPreviewLab {
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let calendar: () -> Calendar
     @ObservationIgnored private let locale: Locale
+    @ObservationIgnored private let refreshLog: RefreshLog
+    @ObservationIgnored private let backgroundRefreshStatus: @MainActor () -> BackgroundRefreshAvailability
 
+    /// `refreshLog` defaults to one over `defaults`, and the status reader to "not known", so a test that does
+    /// not care about the Background refresh block builds the lab as before.
     init(
         notifier: any PreviewNotifier,
         defaults: UserDefaults,
         now: @escaping () -> Date,
         calendar: @escaping () -> Calendar,
-        locale: Locale = .autoupdatingCurrent
+        locale: Locale = .autoupdatingCurrent,
+        refreshLog: RefreshLog? = nil,
+        backgroundRefreshStatus: @escaping @MainActor () -> BackgroundRefreshAvailability = { .unknown }
     ) {
         self.notifier = notifier
         self.defaults = defaults
         self.now = now
         self.calendar = calendar
         self.locale = locale
+        self.refreshLog = refreshLog ?? RefreshLog(defaults: defaults)
+        self.backgroundRefreshStatus = backgroundRefreshStatus
         self.response = Self.readResponse(defaults)
     }
 
@@ -152,6 +161,22 @@ final class DiagnosticsPreviewLab {
         )
     }
 
+    // MARK: Background refresh
+
+    /// The Background refresh block, read now: the system's setting through the status reader, and the times
+    /// the refresh log holds. It reads and never writes.
+    func backgroundRefreshReport() -> BackgroundRefreshReport {
+        let latest = refreshLog.latest()
+        return BackgroundRefreshReport.make(
+            availability: backgroundRefreshStatus(),
+            lastBackgroundRefresh: refreshLog.lastRun(of: .backgroundRefresh),
+            lastTimeZoneEvent: refreshLog.lastRun(of: .timeZoneChange),
+            lastResync: latest.map { ResyncStamp(words: $0.reason.plainWords, time: $0.at) },
+            calendar: calendar(),
+            locale: locale
+        )
+    }
+
     private func clearResponse() {
         response = nil
         defaults.removeObject(forKey: Self.responseKey)
@@ -167,5 +192,17 @@ final class DiagnosticsPreviewLab {
             epoch.isFinite, epoch > 0
         else { return nil }
         return StoredResponse(result: result, at: Date(timeIntervalSince1970: epoch))
+    }
+}
+
+extension BackgroundRefreshAvailability {
+    /// Maps the system's answer. An answer a later iOS adds reads as not known.
+    init(_ status: UIBackgroundRefreshStatus) {
+        switch status {
+        case .available: self = .available
+        case .denied: self = .denied
+        case .restricted: self = .restricted
+        @unknown default: self = .unknown
+        }
     }
 }

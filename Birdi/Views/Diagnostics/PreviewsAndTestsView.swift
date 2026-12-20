@@ -12,6 +12,8 @@ struct PreviewsAndTestsView: View {
     @State private var showingSampleNotice = false
     /// Which of the sample scheduling messages shows now, or nil when none does.
     @State private var statusIndex: Int?
+    /// Built when the screen appears, so the iOS setting and the times are read again each time it opens.
+    @State private var report: BackgroundRefreshReport?
 
     var body: some View {
         let lab = services.previewLab
@@ -96,9 +98,32 @@ struct PreviewsAndTestsView: View {
             } footer: {
                 Text("Steps through every message Alarms Home can show about the schedule, starting with the paused one. After the last one it hides.")
             }
+
+            if let report {
+                Section {
+                    ForEach(Array(report.rows.enumerated()), id: \.offset) { _, row in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(row.label)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                            Text(row.value)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                    Text(report.explanation)
+                        .font(.footnote)
+                } header: {
+                    Text("Background refresh")
+                } footer: {
+                    Text("These values are read when this screen opens. Close it and open it again to read them again.")
+                }
+            }
         }
         .navigationTitle("Previews and tests")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            report = lab.backgroundRefreshReport()
+        }
         .fullScreenCover(isPresented: $showingPrompt) {
             VStack(spacing: 0) {
                 Text(DiagnosticsPreview.promptPreviewBanner)
