@@ -132,4 +132,98 @@ struct DiagnosticsPreviewTests {
             #expect(!text.contains(emDash))
         }
     }
+
+    // MARK: Sample prompt, notice, notification and statuses
+
+    @Test("The sample prompt reads like the real one, in the locale's clock style")
+    func samplePromptWords() {
+        let now = makeDate(ny, 2026, 12, 21, 12)
+        let prompt = DiagnosticsPreview.samplePrompt(now: now, calendar: ny, locale: enUS)
+        #expect(prompt.title == "Are you up?")
+        #expect(plain(prompt.detail) == "Sample alarm rang at 7:00 AM.")
+        #expect(
+            plain(prompt.followUpLine)
+                == "A follow-up alarm rings at 7:06 AM unless you tell Birdi you are up."
+        )
+
+        let british = DiagnosticsPreview.samplePrompt(now: now, calendar: ny, locale: Locale(identifier: "en_GB"))
+        #expect(plain(british.detail) == "Sample alarm rang at 07:00.")
+        #expect(plain(british.followUpLine).contains("07:06"))
+    }
+
+    @Test("The sample time zone notice moves one alarm to another day and expires at its new ring")
+    func sampleNotice() {
+        let now = makeDate(ny, 2026, 12, 21, 12)
+        let notice = DiagnosticsPreview.sampleTimeZoneNotice(now: now, calendar: ny)
+        #expect(notice.headline(locale: enUS) == "Your time zone changed to Berlin.")
+        #expect(notice.lines(locale: enUS).count == 1)
+        #expect(notice.changes.first?.label == "Sample alarm")
+        #expect(notice.changes.first?.alarmID == DiagnosticsPreview.alarmID)
+        #expect(notice.oldZoneIdentifier == "America/New_York")
+        #expect(notice.newZoneIdentifier == "Europe/Berlin")
+
+        let change = notice.changes[0]
+        #expect(change.newRing > now)
+        #expect(notice.active(at: now) != nil)
+        #expect(notice.active(at: change.newRing) == nil)
+
+        let oldDay = makeCalendar("America/New_York").dateComponents([.year, .month, .day], from: change.oldRing)
+        let newDay = makeCalendar("Europe/Berlin").dateComponents([.year, .month, .day], from: change.newRing)
+        #expect(oldDay != newDay)
+        #expect(plain(notice.lines(locale: enUS)[0]).contains("It now rings"))
+    }
+
+    @Test("The test Time zone changed notification says it is a test before the real words")
+    func timeZoneNotificationWords() {
+        let now = makeDate(ny, 2026, 12, 21, 12)
+        let text = DiagnosticsPreview.timeZoneNotificationText(now: now, calendar: ny, locale: enUS)
+        let notice = DiagnosticsPreview.sampleTimeZoneNotice(now: now, calendar: ny)
+        #expect(text.title == "Time zone changed")
+        #expect(text.body == "This is a test. " + notice.notificationBody(locale: enUS))
+        #expect(!text.body.contains(emDash))
+    }
+
+    @Test("The seven sample scheduling statuses come in order, with the storage message first")
+    func sampleStatuses() {
+        let statuses = DiagnosticsPreview.sampleScheduleStatuses
+        #expect(
+            statuses == [
+                .paused(.storageUnavailable), .paused(.fetchFailed), .paused(.alarmKitReadFailed),
+                .denied, .ringOff, .limitReached, .schedulingError,
+            ]
+        )
+        #expect(
+            statuses[0].message
+                == "Alarm scheduling is paused. Birdi could not open your saved alarms. Nothing was deleted, and alarms Birdi already scheduled still ring. Anything you add or change now will not ring and will be lost when you close Birdi. Close and reopen Birdi to try again."
+        )
+        #expect(Set(statuses.map(\.message)).count == 7)
+    }
+
+    @Test("The sample markers say what they are and have no em dash")
+    func sampleMarkers() {
+        #expect(DiagnosticsPreview.sampleCaption == "Sample only. This is not a real message.")
+        #expect(DiagnosticsPreview.promptPreviewBanner == "Preview only. Nothing you press here changes anything.")
+        #expect(!DiagnosticsPreview.sampleCaption.contains(emDash))
+        #expect(!DiagnosticsPreview.promptPreviewBanner.contains(emDash))
+    }
+
+    @Test("Every sample word is free of em dashes")
+    func sampleWordsHaveNoEmDash() {
+        let now = makeDate(ny, 2026, 12, 21, 12)
+        let prompt = DiagnosticsPreview.samplePrompt(now: now, calendar: ny, locale: enUS)
+        let notice = DiagnosticsPreview.sampleTimeZoneNotice(now: now, calendar: ny)
+        var words = [prompt.title, prompt.detail, prompt.followUpLine, notice.headline(locale: enUS)]
+        words += notice.lines(locale: enUS)
+        words += DiagnosticsPreview.sampleScheduleStatuses.map(\.message)
+        for word in words {
+            #expect(!word.contains(emDash))
+        }
+    }
+
+    @Test("The preview source never names the real check prefix")
+    func sourceDoesNotNameThePrefix() {
+        // The ids are plain strings; this guards the idea (the shell guard guards the file).
+        #expect(!DiagnosticsPreview.wakeUpCheckNotificationID.hasPrefix("wakeupcheck."))
+        #expect(!DiagnosticsPreview.timeZoneNotificationID.hasPrefix("wakeupcheck."))
+    }
 }
