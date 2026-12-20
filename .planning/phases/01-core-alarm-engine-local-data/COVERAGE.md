@@ -51,7 +51,7 @@
 
 | capability | decision | reason |
 |---|---|---|
-| BGAppRefreshTask (daily window top-up) | INTEGRATE | plan 01-12 |
+| BGAppRefreshTask (daily window top-up) | INTEGRATE | plan 01-12; the last request time, earliest start and accepted or refused result are shown in Previews and tests (quick task after plan 01-20) |
 | BGProcessingTask | OPT-OUT | not needed: no long-running background work in Phase 1 |
 | UIApplication.backgroundRefreshStatus (read only) | INTEGRATE | plan 01-20, shown in Settings, Diagnostics, Previews and tests |
 | waking Birdi on a time zone change | OPT-OUT | no API Birdi uses wakes a suspended app on a time zone change; the alternatives need a location permission or a server, which D-08 and DEC-13 rule out; not checked on a device |
