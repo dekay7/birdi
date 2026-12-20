@@ -29,6 +29,12 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    NavigationLink("About") {
+                        AboutView()
+                    }
+                }
+
+                Section {
                     NavigationLink("AlarmKit Lab") {
                         AlarmKitLabScreen(services: services)
                     }

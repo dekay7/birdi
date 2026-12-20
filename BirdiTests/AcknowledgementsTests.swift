@@ -6,6 +6,7 @@ import XCTest
 /// The Acknowledgements screen lists what the bundled `sounds.json` says (SET-03, D-21). The screen reads
 /// `services.catalog` through `SoundCredits.sections(from:)`, so this test runs the same path on the real
 /// bundled manifest.
+@MainActor
 final class AcknowledgementsTests: XCTestCase {
     func testTheBundledManifestCreditsTheFourTonesAndNoSpikes() {
         let catalog = AppServices.bundledCatalog()
