@@ -220,6 +220,39 @@ public struct ResyncStamp: Sendable, Equatable {
     }
 }
 
+/// What iOS answered when Birdi last asked it to run a background refresh.
+public enum RefreshRequestOutcome: Sendable, Equatable {
+    case accepted
+    /// iOS refused the request. The text is short plain words, already cleaned by `cleanError`.
+    case refused(String)
+}
+
+/// The last time Birdi asked iOS to run a background refresh: when it asked, the earliest time it asked for,
+/// and whether iOS accepted. It says nothing about whether iOS ever ran the refresh.
+public struct RefreshRequestStamp: Sendable, Equatable {
+    public var askedAt: Date
+    public var earliestStart: Date?
+    public var outcome: RefreshRequestOutcome
+
+    public init(askedAt: Date, earliestStart: Date?, outcome: RefreshRequestOutcome) {
+        self.askedAt = askedAt
+        self.earliestStart = earliestStart
+        self.outcome = outcome
+    }
+
+    /// The longest error text shown or stored.
+    public static let maxErrorLength = 120
+
+    /// Makes an error text short and plain: line breaks and runs of spaces become one space, an em dash
+    /// becomes a hyphen, the text is cut at `maxErrorLength`, and an empty text reads "unknown error".
+    public static func cleanError(_ text: String) -> String {
+        let spaced = text.replacingOccurrences(of: "\u{2014}", with: "-")
+        let words = spaced.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).joined(separator: " ")
+        guard !words.isEmpty else { return "unknown error" }
+        return String(words.prefix(maxErrorLength))
+    }
+}
+
 /// One line of a diagnostics block: a label and its value.
 public struct DiagnosticsRow: Sendable, Equatable {
     public var label: String
@@ -231,7 +264,7 @@ public struct DiagnosticsRow: Sendable, Equatable {
     }
 }
 
-/// The Background refresh block of Previews and tests: four rows and one sentence about what Birdi cannot
+/// The Background refresh block of Previews and tests: six rows and one sentence about what Birdi cannot
 /// force. It reports and never changes anything.
 public struct BackgroundRefreshReport: Sendable, Equatable {
     public var rows: [DiagnosticsRow]
@@ -244,6 +277,7 @@ public struct BackgroundRefreshReport: Sendable, Equatable {
     /// calendar's zone and the given locale.
     public static func make(
         availability: BackgroundRefreshAvailability,
+        lastRequest: RefreshRequestStamp?,
         lastBackgroundRefresh: Date?,
         lastTimeZoneEvent: Date?,
         lastResync: ResyncStamp?,
@@ -260,9 +294,29 @@ public struct BackgroundRefreshReport: Sendable, Equatable {
         } else {
             resyncText = "never"
         }
+        let requestText: String
+        let resultText: String
+        if let lastRequest {
+            var asked = timeText(lastRequest.askedAt, calendar: calendar, locale: locale)
+            if let earliest = lastRequest.earliestStart {
+                asked += ", earliest start \(timeText(earliest, calendar: calendar, locale: locale))"
+            }
+            requestText = asked
+            switch lastRequest.outcome {
+            case .accepted:
+                resultText = "accepted"
+            case .refused(let reason):
+                resultText = "refused: \(RefreshRequestStamp.cleanError(reason))"
+            }
+        } else {
+            requestText = "never"
+            resultText = "never"
+        }
         return BackgroundRefreshReport(
             rows: [
                 DiagnosticsRow(label: "Background App Refresh", value: availability.words),
+                DiagnosticsRow(label: "Last asked iOS to run a refresh", value: requestText),
+                DiagnosticsRow(label: "iOS's answer to that request", value: resultText),
                 DiagnosticsRow(label: "Birdi's refresh last ran", value: text(lastBackgroundRefresh)),
                 DiagnosticsRow(label: "iOS last told Birdi the time zone changed", value: text(lastTimeZoneEvent)),
                 DiagnosticsRow(label: "Birdi last re-checked its alarms", value: resyncText),

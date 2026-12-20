@@ -247,11 +247,13 @@ struct DiagnosticsPreviewTests {
         )
     }
 
-    @Test("The report has four labelled rows in order, with the day and the time joined by at")
+    @Test("The report has six labelled rows in order, with the day and the time joined by at")
     func reportRows() {
         let ran = makeDate(ny, 2026, 12, 20, 3, 12)
+        let later = makeDate(ny, 2026, 12, 20, 15, 12)
         let report = BackgroundRefreshReport.make(
             availability: .available,
+            lastRequest: RefreshRequestStamp(askedAt: ran, earliestStart: later, outcome: .accepted),
             lastBackgroundRefresh: ran,
             lastTimeZoneEvent: ran,
             lastResync: ResyncStamp(words: "Birdi coming to the front", time: ran),
@@ -262,30 +264,35 @@ struct DiagnosticsPreviewTests {
             report.rows.map(\.label)
                 == [
                     "Background App Refresh",
+                    "Last asked iOS to run a refresh",
+                    "iOS's answer to that request",
                     "Birdi's refresh last ran",
                     "iOS last told Birdi the time zone changed",
                     "Birdi last re-checked its alarms",
                 ]
         )
         #expect(report.rows[0].value == "On for Birdi.")
-        #expect(plain(report.rows[1].value) == "Dec 20 at 3:12 AM")
-        #expect(plain(report.rows[2].value) == "Dec 20 at 3:12 AM")
-        #expect(plain(report.rows[3].value) == "Dec 20 at 3:12 AM, started by Birdi coming to the front")
+        #expect(plain(report.rows[1].value) == "Dec 20 at 3:12 AM, earliest start Dec 20 at 3:12 PM")
+        #expect(report.rows[2].value == "accepted")
+        #expect(plain(report.rows[3].value) == "Dec 20 at 3:12 AM")
+        #expect(plain(report.rows[4].value) == "Dec 20 at 3:12 AM")
+        #expect(plain(report.rows[5].value) == "Dec 20 at 3:12 AM, started by Birdi coming to the front")
     }
 
-    @Test("With nothing recorded, rows two to four read never")
+    @Test("With nothing recorded, rows two to six read never")
     func reportNever() {
         let report = BackgroundRefreshReport.make(
             availability: .denied,
+            lastRequest: nil,
             lastBackgroundRefresh: nil,
             lastTimeZoneEvent: nil,
             lastResync: nil,
             calendar: ny,
             locale: enUS
         )
-        #expect(report.rows.count == 4)
+        #expect(report.rows.count == 6)
         #expect(report.rows[0].value == BackgroundRefreshAvailability.denied.words)
-        #expect(report.rows[1...3].map(\.value) == ["never", "never", "never"])
+        #expect(report.rows[1...5].map(\.value) == ["never", "never", "never", "never", "never"])
     }
 
     @Test("The clock text follows the calendar's zone and the locale")
@@ -294,23 +301,52 @@ struct DiagnosticsPreviewTests {
         func value(_ calendar: Calendar, _ locale: Locale) -> String {
             let report = BackgroundRefreshReport.make(
                 availability: .available,
-                lastBackgroundRefresh: ran,
+                lastRequest: nil,
+            lastBackgroundRefresh: ran,
                 lastTimeZoneEvent: nil,
                 lastResync: nil,
                 calendar: calendar,
                 locale: locale
             )
-            return plain(report.rows[1].value)
+            return plain(report.rows[3].value)
         }
         #expect(value(kolkata, enUS) != value(ny, enUS))
         #expect(value(kolkata, enUS).contains("1:42 PM"))
         #expect(value(ny, enGB).contains("03:12"))
     }
 
+    @Test("A refused request shows the plain error text, and a request with no earliest time shows only when it was asked")
+    func reportRefusedRequest() {
+        let asked = makeDate(ny, 2026, 12, 20, 3, 12)
+        let refused = BackgroundRefreshReport.make(
+            availability: .available,
+            lastRequest: RefreshRequestStamp(
+                askedAt: asked, earliestStart: nil, outcome: .refused("iOS did not permit this request.")),
+            lastBackgroundRefresh: nil,
+            lastTimeZoneEvent: nil,
+            lastResync: nil,
+            calendar: ny,
+            locale: enUS
+        )
+        #expect(plain(refused.rows[1].value) == "Dec 20 at 3:12 AM")
+        #expect(refused.rows[2].value == "refused: iOS did not permit this request.")
+    }
+
+    @Test("An error text is made short and plain: one line, no em dash, at most 120 characters, never empty")
+    func cleanError() {
+        #expect(RefreshRequestStamp.cleanError("  two\n lines\t here  ") == "two lines here")
+        #expect(!RefreshRequestStamp.cleanError("a \u{2014} b").contains(emDash))
+        #expect(RefreshRequestStamp.cleanError("a \u{2014} b") == "a - b")
+        #expect(RefreshRequestStamp.cleanError(String(repeating: "x", count: 500)).count == 120)
+        #expect(RefreshRequestStamp.cleanError("") == "unknown error")
+        #expect(RefreshRequestStamp.cleanError(" \n ") == "unknown error")
+    }
+
     @Test("The explanation is one exact sentence")
     func reportExplanation() {
         let report = BackgroundRefreshReport.make(
             availability: .unknown,
+            lastRequest: nil,
             lastBackgroundRefresh: nil,
             lastTimeZoneEvent: nil,
             lastResync: nil,
@@ -332,7 +368,8 @@ struct DiagnosticsPreviewTests {
         for availability in [BackgroundRefreshAvailability.available, .denied, .restricted, .unknown] {
             let report = BackgroundRefreshReport.make(
                 availability: availability,
-                lastBackgroundRefresh: ran,
+                lastRequest: nil,
+            lastBackgroundRefresh: ran,
                 lastTimeZoneEvent: nil,
                 lastResync: ResyncStamp(words: "a new day", time: ran),
                 calendar: ny,

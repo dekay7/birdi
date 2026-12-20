@@ -85,6 +85,168 @@ final class RefreshLogTests: XCTestCase {
         XCTAssertNil(log.latest()?.reason)
     }
 
+    // MARK: The last request Birdi sent to iOS
+
+    func testNoRequestRecordedReadsAsNone() {
+        XCTAssertNil(RefreshLog(defaults: makeDefaults()).lastRequest())
+    }
+
+    func testAnAcceptedRequestIsReadBackAlsoThroughASecondLog() {
+        let defaults = makeDefaults()
+        let asked = Date(timeIntervalSince1970: 1_766_404_800)
+        let earliest = Date(timeIntervalSince1970: 1_766_448_000)
+
+        RefreshLog(defaults: defaults).recordRequest(asked: asked, earliestStart: earliest, outcome: .accepted)
+
+        XCTAssertEqual(
+            RefreshLog(defaults: defaults).lastRequest(),
+            RefreshRequestStamp(askedAt: asked, earliestStart: earliest, outcome: .accepted)
+        )
+    }
+
+    func testARefusedRequestKeepsItsCleanedAndBoundedErrorText() {
+        let defaults = makeDefaults()
+        let log = RefreshLog(defaults: defaults)
+        let asked = Date(timeIntervalSince1970: 1_766_404_800)
+        let long = "bad \u{2014} thing\n" + String(repeating: "x", count: 400)
+
+        log.recordRequest(asked: asked, earliestStart: nil, outcome: .refused(long))
+
+        guard case .refused(let text)? = log.lastRequest()?.outcome else { return XCTFail("expected a refusal") }
+        XCTAssertLessThanOrEqual(text.count, RefreshRequestStamp.maxErrorLength)
+        XCTAssertFalse(text.contains("\u{2014}"))
+        XCTAssertFalse(text.contains("\n"))
+        XCTAssertTrue(text.hasPrefix("bad - thing x"))
+        XCTAssertNil(log.lastRequest()?.earliestStart)
+    }
+
+    func testTheNewestRequestReplacesTheOlderOne() {
+        let log = RefreshLog(defaults: makeDefaults())
+        log.recordRequest(asked: Date(timeIntervalSince1970: 1_766_404_800), earliestStart: nil, outcome: .refused("no"))
+        log.recordRequest(asked: Date(timeIntervalSince1970: 1_766_404_900), earliestStart: nil, outcome: .accepted)
+
+        XCTAssertEqual(log.lastRequest()?.outcome, .accepted)
+        XCTAssertEqual(log.lastRequest()?.askedAt, Date(timeIntervalSince1970: 1_766_404_900))
+    }
+
+    func testAStoredRequestOfTheWrongShapeReadsAsNone() {
+        let defaults = makeDefaults()
+        let log = RefreshLog(defaults: defaults)
+        let bad: [Any] = [
+            "not a dictionary",
+            ["at": "yesterday", "accepted": true],
+            ["at": 1_766_404_800.0, "accepted": "yes"],
+            ["at": 1_766_404_800.0],
+            ["at": 0.0, "accepted": true],
+            ["at": -5.0, "accepted": true],
+            ["accepted": true],
+        ]
+        for value in bad {
+            defaults.set(value, forKey: RefreshLog.requestKey)
+            XCTAssertNil(log.lastRequest(), "\(value)")
+        }
+    }
+
+    func testANonFiniteTimeIsNeverStoredOrRead() {
+        let defaults = makeDefaults()
+        let log = RefreshLog(defaults: defaults)
+
+        log.recordRequest(asked: Date(timeIntervalSince1970: .infinity), earliestStart: nil, outcome: .accepted)
+        XCTAssertNil(log.lastRequest(), "a non-finite asked time records nothing")
+
+        let asked = Date(timeIntervalSince1970: 1_766_404_800)
+        log.recordRequest(asked: asked, earliestStart: Date(timeIntervalSince1970: .nan), outcome: .accepted)
+        XCTAssertEqual(log.lastRequest()?.askedAt, asked)
+        XCTAssertNil(log.lastRequest()?.earliestStart, "a non-finite earliest time counts as none")
+    }
+
+    func testARefusalWithoutTextOrWithAnOverlongStoredTextStillReadsPlainly() {
+        let defaults = makeDefaults()
+        let log = RefreshLog(defaults: defaults)
+
+        defaults.set(["at": 1_766_404_800.0, "accepted": false], forKey: RefreshLog.requestKey)
+        XCTAssertEqual(log.lastRequest()?.outcome, .refused("unknown error"))
+
+        defaults.set(
+            ["at": 1_766_404_800.0, "accepted": false, "error": String(repeating: "y", count: 1000)],
+            forKey: RefreshLog.requestKey
+        )
+        guard case .refused(let text)? = log.lastRequest()?.outcome else { return XCTFail("expected a refusal") }
+        XCTAssertEqual(text.count, RefreshRequestStamp.maxErrorLength)
+    }
+
+    func testTheSchedulersOwnErrorsGetPlainSentencesWithoutAnEmDash() {
+        let cases: [(BGTaskScheduler.Error.Code, String)] = [
+            (.unavailable, "iOS says background refresh is not available for Birdi."),
+            (.tooManyPendingTaskRequests, "iOS says too many refresh requests are already waiting."),
+            (.notPermitted, "iOS did not permit this request. Birdi's refresh name may not be allowed."),
+        ]
+        for (code, words) in cases {
+            XCTAssertEqual(RefreshRequestOutcome.refused(by: BGTaskScheduler.Error(code)), .refused(words))
+            XCTAssertFalse(words.contains("\u{2014}"))
+        }
+    }
+
+    func testAnyOtherErrorUsesItsCleanedDescription() {
+        let error = NSError(
+            domain: "test", code: 9, userInfo: [NSLocalizedDescriptionKey: "line one\nline \u{2014} two"])
+
+        XCTAssertEqual(RefreshRequestOutcome.refused(by: error), .refused("line one line - two"))
+    }
+
+    // MARK: The lifecycle records what it asked iOS for
+
+    func testScheduleNextRefreshRecordsTheTimeTheEarliestStartAndAcceptance() {
+        let rig = makeRig()
+
+        rig.lifecycle.scheduleNextRefresh()
+
+        XCTAssertEqual(rig.submissions.requests.count, 1)
+        XCTAssertEqual(
+            rig.services.refreshLog.lastRequest(),
+            RefreshRequestStamp(
+                askedAt: rig.now,
+                earliestStart: rig.now.addingTimeInterval(AppLifecycle.refreshInterval),
+                outcome: .accepted
+            )
+        )
+    }
+
+    func testScheduleNextRefreshRecordsTheErrorWhenTheSystemRefuses() {
+        let rig = makeRig(failSubmit: true)
+
+        rig.lifecycle.scheduleNextRefresh()
+
+        XCTAssertTrue(rig.submissions.requests.isEmpty)
+        let stamp = rig.services.refreshLog.lastRequest()
+        XCTAssertEqual(stamp?.askedAt, rig.now)
+        XCTAssertEqual(stamp?.earliestStart, rig.now.addingTimeInterval(AppLifecycle.refreshInterval))
+        guard case .refused(let text)? = stamp?.outcome else { return XCTFail("expected a refusal") }
+        XCTAssertFalse(text.isEmpty)
+        XCTAssertFalse(text.contains("\u{2014}"))
+    }
+
+    func testTheSchedulersOwnRefusalIsRecordedInPlainWords() {
+        let rig = makeRig()
+        rig.submissions.failure = BGTaskScheduler.Error(.notPermitted)
+
+        rig.lifecycle.scheduleNextRefresh()
+
+        XCTAssertEqual(
+            rig.services.refreshLog.lastRequest()?.outcome,
+            .refused("iOS did not permit this request. Birdi's refresh name may not be allowed.")
+        )
+    }
+
+    func testTheBackgroundRefreshAlsoRecordsItsNextRequest() async {
+        let rig = makeRig()
+
+        await rig.lifecycle.runBackgroundRefresh()
+
+        XCTAssertEqual(rig.services.refreshLog.lastRequest()?.outcome, .accepted)
+        XCTAssertEqual(rig.services.refreshLog.lastRequest()?.askedAt, rig.now)
+    }
+
     // MARK: The lifecycle records its triggers
 
     private final class Submissions {
@@ -216,7 +378,7 @@ final class RefreshLogTests: XCTestCase {
         )
     }
 
-    func testTheReportSaysNeverThreeTimesWhenNothingWasRecorded() {
+    func testTheReportSaysNeverFiveTimesWhenNothingWasRecorded() {
         let defaults = makeDefaults()
         let reader = StatusReader()
         let lab = makeLab(log: RefreshLog(defaults: defaults), reader: reader, defaults: defaults)
@@ -224,7 +386,7 @@ final class RefreshLogTests: XCTestCase {
         let report = lab.backgroundRefreshReport()
 
         XCTAssertEqual(report.rows[0].value, "On for Birdi.")
-        XCTAssertEqual(report.rows[1...3].map(\.value), ["never", "never", "never"])
+        XCTAssertEqual(report.rows[1...5].map(\.value), ["never", "never", "never", "never", "never"])
     }
 
     func testTheReportShowsTheRecordedTimesAndTheTriggerWords() {
@@ -241,9 +403,28 @@ final class RefreshLogTests: XCTestCase {
 
         let report = lab.backgroundRefreshReport()
 
-        XCTAssertEqual(plain(report.rows[1].value), "Dec 20 at 3:12 AM")
-        XCTAssertEqual(plain(report.rows[2].value), "Dec 20 at 9:30 AM")
-        XCTAssertEqual(plain(report.rows[3].value), "Dec 21 at 8:05 AM, started by Birdi coming to the front")
+        XCTAssertEqual(plain(report.rows[3].value), "Dec 20 at 3:12 AM")
+        XCTAssertEqual(plain(report.rows[4].value), "Dec 20 at 9:30 AM")
+        XCTAssertEqual(plain(report.rows[5].value), "Dec 21 at 8:05 AM, started by Birdi coming to the front")
+    }
+
+    func testTheReportShowsWhenBirdiAskedIOSAndWhatIOSAnswered() {
+        let defaults = makeDefaults()
+        let log = RefreshLog(defaults: defaults)
+        let calendar = newYork()
+        let asked = calendar.date(from: DateComponents(year: 2026, month: 12, day: 21, hour: 7, minute: 15))!
+        let earliest = calendar.date(from: DateComponents(year: 2026, month: 12, day: 21, hour: 19, minute: 15))!
+        let lab = makeLab(log: log, reader: StatusReader(), defaults: defaults)
+
+        log.recordRequest(asked: asked, earliestStart: earliest, outcome: .accepted)
+        var report = lab.backgroundRefreshReport()
+        XCTAssertEqual(report.rows[1].label, "Last asked iOS to run a refresh")
+        XCTAssertEqual(plain(report.rows[1].value), "Dec 21 at 7:15 AM, earliest start Dec 21 at 7:15 PM")
+        XCTAssertEqual(report.rows[2].value, "accepted")
+
+        log.recordRequest(asked: asked, earliestStart: earliest, outcome: .refused("iOS did not permit this request."))
+        report = lab.backgroundRefreshReport()
+        XCTAssertEqual(report.rows[2].value, "refused: iOS did not permit this request.")
     }
 
     func testTheStatusIsReadEachTimeTheReportIsBuilt() {

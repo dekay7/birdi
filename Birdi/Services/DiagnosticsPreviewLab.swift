@@ -169,6 +169,7 @@ final class DiagnosticsPreviewLab {
         let latest = refreshLog.latest()
         return BackgroundRefreshReport.make(
             availability: backgroundRefreshStatus(),
+            lastRequest: refreshLog.lastRequest(),
             lastBackgroundRefresh: refreshLog.lastRun(of: .backgroundRefresh),
             lastTimeZoneEvent: refreshLog.lastRun(of: .timeZoneChange),
             lastResync: latest.map { ResyncStamp(words: $0.reason.plainWords, time: $0.at) },

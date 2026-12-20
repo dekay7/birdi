@@ -88,14 +88,19 @@ final class AppLifecycle {
         }
     }
 
-    /// Submits the next refresh request, about 12 hours out. A refused request is logged and ignored: the
+    /// Submits the next refresh request, about 12 hours out. The time, the earliest start and the answer are kept
+    /// in the refresh log for Previews and tests. A refused request is logged and ignored: the
     /// simulator always refuses, and the launch and foreground resyncs still keep the schedule current.
     func scheduleNextRefresh() {
         let request = BGAppRefreshTaskRequest(identifier: Self.refreshTaskIdentifier)
         request.earliestBeginDate = now().addingTimeInterval(Self.refreshInterval)
+        let asked = now()
         do {
             try submitRefresh(request)
+            services.refreshLog.recordRequest(asked: asked, earliestStart: request.earliestBeginDate, outcome: .accepted)
         } catch {
+            services.refreshLog.recordRequest(
+                asked: asked, earliestStart: request.earliestBeginDate, outcome: .refused(by: error))
             logger.error("Could not submit the background refresh: \(error.localizedDescription, privacy: .public)")
         }
     }
