@@ -157,4 +157,32 @@ final class SettingsFlowTests: XCTestCase {
 
         XCTAssertEqual(rig.services.scheduler.scheduledEntries().count, 10, "lab alarms never enter the store")
     }
+
+    // MARK: Bedside Mode copy (SET-02, D-20, D-22)
+
+    func testTheBedsideSettingsParagraphsAreTheThreeDocumentedWords() {
+        XCTAssertEqual(
+            BedsideSettingsCopy.unlocked,
+            "Your phone stays unlocked while Bedside Mode is on. Anyone who picks it up can use it."
+        )
+        XCTAssertEqual(
+            BedsideSettingsCopy.guidedAccess,
+            "Tip: turn on Guided Access in Settings under Accessibility. "
+                + "Then triple-click the side button in Birdi so it stays on screen."
+        )
+        XCTAssertEqual(
+            BedsideSettingsCopy.uncovered,
+            "Keep your phone uncovered on the nightstand so it does not get hot."
+        )
+    }
+
+    func testTheEditorSaysPlainlyThatSunriseAndPreAlarmSoundPlayOnlyInBedsideMode() {
+        XCTAssertEqual(
+            BedsideModeCopy.note,
+            "The pre-alarm sound plays only while Bedside Mode is on. Your alarm tone rings either way."
+        )
+        XCTAssertEqual(BedsideModeCopy.sunriseNote, "The screen sunrise plays only while Bedside Mode is on.")
+        XCTAssertFalse(BedsideModeCopy.note.contains("later update"))
+        XCTAssertFalse(BedsideModeCopy.sunriseNote.contains("later update"))
+    }
 }
