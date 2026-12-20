@@ -6,12 +6,21 @@ messages. Every violation is reported, sorted by (file, message), so the result
 does not depend on entry order. The check is read-only: it never writes, renames
 or deletes anything, so parallel CI jobs can run it.
 
+Per-kind rules (D-19): a tone must be a linear PCM .caf of at most 25 seconds (AlarmKit's
+limit is unconfirmed, the spike saw 20 s work), a loop must be an .m4a whose MP4 movie
+duration is 60 to 180 seconds, and spike files keep their old, looser rules. The durations
+are read from the file headers with the standard library only; a header that cannot be read
+is a violation (fail closed), never a crash.
+
 Exit codes: 0 all good, 1 violations found, 2 bad command line.
 """
 
 import argparse
 import json
+import math
+import os
 import re
+import struct
 import sys
 from pathlib import Path
 
@@ -26,6 +35,12 @@ LISTED_EXTENSIONS = (".caf", ".m4a")
 # The AlarmKit Lab ships one PCM WAV to test the format (FND-07); no real tone may use it.
 SPIKE_ONLY_EXTENSIONS = (".wav",)
 AUDIO_EXTENSIONS = (".caf", ".m4a", ".wav", ".mp3", ".aiff", ".aac")
+# Per-kind duration limits in seconds (D-19).
+TONE_MAX_SECONDS = 25
+LOOP_MIN_SECONDS = 60
+LOOP_MAX_SECONDS = 180
+# Header readers never load more than this much of a file or box into memory.
+MAX_MOOV_BYTES = 16 * 1024 * 1024
 ID_PATTERN = re.compile(r"[a-z0-9_]+")
 LICENSE_TOKEN_SPLIT = re.compile(r"[^A-Za-z0-9]+")
 
@@ -74,7 +89,160 @@ def license_violations(license_value):
     return messages
 
 
-def check_entry(entry, violations):
+def read_exactly(handle, count, what):
+    """Read `count` bytes or raise ValueError when the file ends first."""
+    data = handle.read(count)
+    if len(data) != count:
+        raise ValueError(f"{what} is cut off")
+    return data
+
+
+def caf_duration_seconds(path):
+    """Duration of a linear PCM CAF file in seconds. Raises ValueError on anything else.
+
+    Walks the chunks after the 8-byte file header: `desc` gives the sample rate and the
+    bytes per frame (format must be `lpcm`), `data` gives the byte length after its 4-byte
+    edit count. A data size of -1 means the chunk runs to the end of the file.
+    """
+    rate = None
+    bytes_per_frame = None
+    with open(path, "rb") as handle:
+        file_size = os.fstat(handle.fileno()).st_size
+        magic, version, _flags = struct.unpack(">4sHH", read_exactly(handle, 8, "CAF header"))
+        if magic != b"caff" or version != 1:
+            raise ValueError("not a CAF version 1 file")
+        while True:
+            head = handle.read(12)
+            if len(head) == 0:
+                raise ValueError("CAF file has no data chunk")
+            if len(head) != 12:
+                raise ValueError("CAF chunk header is cut off")
+            chunk_type, size = struct.unpack(">4sq", head)
+            body_start = handle.tell()
+            if chunk_type == b"desc":
+                if size < 32:
+                    raise ValueError("CAF desc chunk is too short")
+                desc = read_exactly(handle, 32, "CAF desc chunk")
+                rate, fmt, _fflags, bytes_per_packet, frames_per_packet, channels, _bits = struct.unpack(
+                    ">d4sIIIII", desc
+                )
+                if fmt != b"lpcm":
+                    raise ValueError(f"CAF format is '{fmt.decode('ascii', 'replace')}', not linear PCM")
+                if frames_per_packet != 1 or bytes_per_packet == 0 or channels == 0:
+                    raise ValueError("CAF desc chunk does not describe plain PCM frames")
+                if not math.isfinite(rate) or rate <= 0:
+                    raise ValueError("CAF sample rate is not a positive number")
+                bytes_per_frame = bytes_per_packet
+            elif chunk_type == b"data":
+                if rate is None:
+                    raise ValueError("CAF data chunk comes before the desc chunk")
+                length = file_size - body_start if size == -1 else size
+                if length < 4 or body_start + length > file_size:
+                    raise ValueError("CAF data chunk is cut off")
+                return ((length - 4) // bytes_per_frame) / rate
+            if size < 0 or body_start + size > file_size:
+                raise ValueError("CAF chunk extends past the end of the file")
+            handle.seek(body_start + size)
+
+
+def mp4_duration_seconds(path):
+    """Movie duration of an MP4/M4A file in seconds, from the moov/mvhd box. Raises ValueError.
+
+    Walks the top-level boxes (32-bit size, 64-bit size when the size field is 1, to the end
+    of the file when it is 0), reads `moov`, then reads timescale and duration from `mvhd`
+    (version 0 uses 32-bit fields, version 1 uses 64-bit ones).
+    """
+    with open(path, "rb") as handle:
+        file_size = os.fstat(handle.fileno()).st_size
+        position = 0
+        while position < file_size:
+            handle.seek(position)
+            head = handle.read(8)
+            if len(head) != 8:
+                raise ValueError("MP4 box header is cut off")
+            size, box_type = struct.unpack(">I4s", head)
+            header_length = 8
+            if size == 1:
+                wide = handle.read(8)
+                if len(wide) != 8:
+                    raise ValueError("MP4 box header is cut off")
+                size = struct.unpack(">Q", wide)[0]
+                header_length = 16
+            elif size == 0:
+                size = file_size - position
+            if size < header_length or position + size > file_size:
+                raise ValueError("MP4 box size is invalid or extends past the end of the file")
+            if box_type == b"moov":
+                body_length = size - header_length
+                if body_length > MAX_MOOV_BYTES:
+                    raise ValueError("MP4 moov box is unreasonably large")
+                return _mvhd_duration(handle.read(body_length))
+            position += size
+    raise ValueError("MP4 file has no moov box")
+
+
+def _mvhd_duration(moov_body):
+    """Seconds from the first mvhd box inside the bytes of a moov box."""
+    position = 0
+    while position + 8 <= len(moov_body):
+        size, box_type = struct.unpack(">I4s", moov_body[position : position + 8])
+        if size < 8 or position + size > len(moov_body):
+            raise ValueError("MP4 moov box holds a cut-off child box")
+        if box_type == b"mvhd":
+            body = moov_body[position + 8 : position + size]
+            if len(body) < 1:
+                raise ValueError("MP4 mvhd box is empty")
+            version = body[0]
+            try:
+                if version == 0:
+                    timescale, duration = struct.unpack(">II", body[12:20])
+                elif version == 1:
+                    timescale, duration = struct.unpack(">IQ", body[20:32])
+                else:
+                    raise ValueError(f"MP4 mvhd version {version} is not supported")
+            except struct.error:
+                raise ValueError("MP4 mvhd box is cut off") from None
+            if timescale == 0:
+                raise ValueError("MP4 mvhd timescale is zero")
+            return duration / timescale
+        position += size
+    raise ValueError("MP4 moov box has no mvhd box")
+
+
+def check_kind_rules(label, kind, file_name, sounds_dir, violations):
+    """Per-kind extension and duration rules (D-19). Fails closed on unreadable headers."""
+    if kind == "tone":
+        wanted, reader = ".caf", caf_duration_seconds
+        if not file_name.endswith(wanted):
+            violations.append((label, f"kind tone needs a {wanted} file (linear PCM), got '{file_name}'"))
+            return
+    elif kind == "loop":
+        wanted, reader = ".m4a", mp4_duration_seconds
+        if not file_name.endswith(wanted):
+            violations.append((label, f"kind loop needs an {wanted} file, got '{file_name}'"))
+            return
+    else:
+        return
+
+    path = sounds_dir / file_name if sounds_dir is not None else None
+    if path is None or not path.is_file():
+        return  # a missing file is reported once, by collect_violations
+    try:
+        seconds = reader(path)
+    except (ValueError, OSError) as error:
+        violations.append((label, f"cannot read '{file_name}' as a {kind} file: {error}"))
+        return
+    if kind == "tone" and seconds > TONE_MAX_SECONDS:
+        violations.append(
+            (label, f"tone is {seconds:.1f} seconds long, the limit is {TONE_MAX_SECONDS} seconds")
+        )
+    if kind == "loop" and not LOOP_MIN_SECONDS <= seconds <= LOOP_MAX_SECONDS:
+        violations.append(
+            (label, f"loop is {seconds:.1f} seconds long, it must be {LOOP_MIN_SECONDS} to {LOOP_MAX_SECONDS} seconds")
+        )
+
+
+def check_entry(entry, violations, sounds_dir=None):
     """Validate the fields of one entry. Appends (file, message) tuples."""
     label = entry_label(entry)
 
@@ -112,6 +280,9 @@ def check_entry(entry, violations):
             violations.append(
                 (label, f"file '{file_name}' must end in .caf or .m4a{hint}")
             )
+
+    if is_non_empty_string(file_name) and is_bare_file_name(file_name):
+        check_kind_rules(label, kind, file_name, sounds_dir, violations)
 
     source_url = entry.get("sourceURL")
     if is_non_empty_string(source_url) and not source_url.startswith(
@@ -194,7 +365,7 @@ def collect_violations(sounds_dir):
 
     listed_files = set()
     for entry in entries:
-        check_entry(entry, violations)
+        check_entry(entry, violations, sounds_dir)
         file_name = entry.get("file")
         if is_non_empty_string(file_name):
             listed_files.add(file_name)
