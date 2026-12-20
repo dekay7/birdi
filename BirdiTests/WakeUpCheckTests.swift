@@ -692,15 +692,21 @@ final class WakeUpCheckTests: XCTestCase {
     func testTheNotificationIdentifiersAreWhatTheDelegateExpects() {
         XCTAssertEqual(UserNotificationsCheckNotifier.categoryIdentifier, "WAKE_UP_CHECK")
         XCTAssertEqual(UserNotificationsCheckNotifier.imUpActionIdentifier, "IM_UP")
+        XCTAssertEqual(UserNotificationsCheckNotifier.notYetActionIdentifier, "NOT_YET")
 
         let category = UserNotificationsCheckNotifier.category
         XCTAssertEqual(category.identifier, "WAKE_UP_CHECK")
-        XCTAssertEqual(category.actions.map(\.identifier), ["IM_UP"])
-        XCTAssertEqual(category.actions.first?.title, "I'm up")
-        XCTAssertFalse(
-            category.actions.first?.options.contains(.foreground) ?? true,
-            "tapping I'm up must not open the app"
-        )
+        XCTAssertEqual(category.actions.map(\.identifier), ["IM_UP", "NOT_YET"])
+        XCTAssertEqual(category.actions.map(\.title), [WakeUpPromptText.confirmTitle, WakeUpPromptText.declineTitle])
+        XCTAssertEqual(category.actions.map(\.title), ["I'm up", "Not yet"])
+        for action in category.actions {
+            XCTAssertFalse(action.options.contains(.foreground), "\(action.identifier) must not open the app")
+            XCTAssertFalse(action.options.contains(.destructive), "\(action.identifier) is not destructive")
+            XCTAssertFalse(
+                action.options.contains(.authenticationRequired),
+                "\(action.identifier) works on a locked phone"
+            )
+        }
     }
 
     func testThePayloadRoundTripsThroughUserInfo() throws {

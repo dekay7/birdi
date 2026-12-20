@@ -323,6 +323,176 @@ final class NotificationDelegateTests: XCTestCase {
         XCTAssertEqual(answers.first?.onMain, true)
     }
 
+    // MARK: Not yet (CHK-02, T-01-51)
+
+    /// Everything a real answer would change, so a test can show a response changed none of it.
+    private struct RealState: Equatable {
+        var cancelled: [UUID]
+        var scheduleCalls: Int
+        var scheduledIDs: Set<UUID>
+        var entries: [ScheduledOccurrence]
+        var passes: Int
+        var recordCount: Int
+        var promptShowing: Bool
+    }
+
+    private func realState(_ rig: Rig) throws -> RealState {
+        RealState(
+            cancelled: rig.engine.cancelledIDs,
+            scheduleCalls: rig.engine.scheduleCallCount,
+            scheduledIDs: Set(rig.engine.scheduled.keys),
+            entries: rig.services.scheduler.scheduledEntries(),
+            passes: rig.services.scheduler.passCount,
+            recordCount: try rig.records().count,
+            promptShowing: rig.services.wakeUpPrompts.current != nil
+        )
+    }
+
+    private func previewPayload(_ rig: Rig) -> WakeUpCheckPayload {
+        WakeUpCheckPayload(alarmID: DiagnosticsPreview.alarmID, originalFireDate: rig.ring)
+    }
+
+    func testNotYetOnTheRealCheckChangesNothingAndCompletesOnceOnTheMainThread() async throws {
+        let rig = try await makeRig()
+        let before = try realState(rig)
+        let input = NotificationResponseInput(
+            actionIdentifier: UserNotificationsCheckNotifier.notYetActionIdentifier,
+            payload: rig.payload
+        )
+
+        let calls = await deliver(input, to: rig, probe: .promptShown)
+
+        XCTAssertEqual(calls, [Observed.Call(onMain: true, probe: false)], "once, on the main thread, no prompt")
+        XCTAssertEqual(try realState(rig), before, "nothing cancelled, scheduled, written or shown")
+        XCTAssertTrue(
+            rig.services.scheduler.scheduledEntries().contains { $0.occurrence.kind == .wakeUpCheck },
+            "the follow-up alarm stays scheduled"
+        )
+        XCTAssertFalse(rig.engine.cancelledIDs.contains(rig.checkID))
+        XCTAssertNil(rig.services.wakeUpPrompts.current)
+    }
+
+    /// Negative control for the test above: the same payload with the default tap does show the prompt, and
+    /// "I'm up" still cancels the check and writes the record, so "Not yet" differs from both.
+    func testNotYetDiffersFromTheDefaultTapAndFromImUp() async throws {
+        let rig = try await makeRig()
+        let notYet = NotificationResponseInput(
+            actionIdentifier: UserNotificationsCheckNotifier.notYetActionIdentifier,
+            payload: rig.payload
+        )
+        _ = await deliver(notYet, to: rig)
+        XCTAssertNil(rig.services.wakeUpPrompts.current)
+
+        let tap = NotificationResponseInput(actionIdentifier: UNNotificationDefaultActionIdentifier, payload: rig.payload)
+        _ = await deliver(tap, to: rig, probe: .promptShown)
+        XCTAssertNotNil(rig.services.wakeUpPrompts.current, "the default tap still opens the prompt")
+
+        let imUp = NotificationResponseInput(
+            actionIdentifier: UserNotificationsCheckNotifier.imUpActionIdentifier,
+            payload: rig.payload
+        )
+        _ = await deliver(imUp, to: rig)
+        XCTAssertTrue(rig.confirmed(), "I'm up still cancels the check and writes the record")
+    }
+
+    func testNotYetWithANilOrForgedPayloadChangesNothingAndStillCompletes() async throws {
+        let rig = try await makeRig()
+        let before = try realState(rig)
+        let nilPayload = NotificationResponseInput(
+            actionIdentifier: UserNotificationsCheckNotifier.notYetActionIdentifier,
+            payload: nil
+        )
+        let forged: [[AnyHashable: Any]] = [
+            [:],
+            [WakeUpCheckPayload.alarmIDKey: "not a uuid", WakeUpCheckPayload.originalFireDateKey: 1.0],
+            [WakeUpCheckPayload.alarmIDKey: rig.alarm.id.uuidString],
+        ]
+        var inputs = [nilPayload]
+        for userInfo in forged {
+            inputs.append(
+                NotificationResponseInput(
+                    actionIdentifier: UserNotificationsCheckNotifier.notYetActionIdentifier,
+                    userInfo: userInfo
+                )
+            )
+        }
+
+        for input in inputs {
+            let calls = await deliver(input, to: rig)
+            XCTAssertEqual(calls, [Observed.Call(onMain: true, probe: false)])
+        }
+
+        XCTAssertEqual(try realState(rig), before)
+    }
+
+    func testLookalikeActionIdentifiersChangeNothingAndStillComplete() async throws {
+        let rig = try await makeRig()
+        let before = try realState(rig)
+
+        for action in ["not_yet", "NOT_YET ", "NOTYET", "IM_UP2"] {
+            let input = NotificationResponseInput(actionIdentifier: action, payload: rig.payload)
+
+            let calls = await deliver(input, to: rig)
+
+            XCTAssertEqual(calls, [Observed.Call(onMain: true, probe: false)], action)
+        }
+
+        XCTAssertEqual(try realState(rig), before)
+    }
+
+    // MARK: Preview responses (T-01-49)
+
+    func testAPreviewResponseReachesOnlyThePreviewLabAndCompletesOnceOnTheMainThread() async throws {
+        let rig = try await makeRig()
+        let before = try realState(rig)
+        let expected: [(String, PreviewResult)] = [
+            (UserNotificationsCheckNotifier.imUpActionIdentifier, .notificationImUp),
+            (UserNotificationsCheckNotifier.notYetActionIdentifier, .notificationNotYet),
+            (UNNotificationDefaultActionIdentifier, .notificationOpened),
+        ]
+
+        for (action, result) in expected {
+            let input = NotificationResponseInput(actionIdentifier: action, payload: previewPayload(rig))
+            XCTAssertTrue(input.isPreview)
+
+            let calls = await deliver(input, to: rig, probe: .promptShown)
+
+            XCTAssertEqual(calls, [Observed.Call(onMain: true, probe: false)], action)
+            XCTAssertTrue(
+                rig.services.previewLab.lastResponse?.hasSuffix(result.line) ?? false,
+                "the lab holds \(result) after \(action)"
+            )
+            XCTAssertEqual(try realState(rig), before, "a preview response changed real state: \(action)")
+        }
+    }
+
+    func testARealResponseNeverReachesThePreviewLab() async throws {
+        let rig = try await makeRig()
+        XCTAssertNil(rig.services.previewLab.lastResponse)
+        for action in [
+            UserNotificationsCheckNotifier.notYetActionIdentifier,
+            UNNotificationDefaultActionIdentifier,
+            UserNotificationsCheckNotifier.imUpActionIdentifier,
+        ] {
+            let input = NotificationResponseInput(actionIdentifier: action, payload: rig.payload)
+            XCTAssertFalse(input.isPreview)
+
+            _ = await deliver(input, to: rig)
+
+            XCTAssertNil(rig.services.previewLab.lastResponse, action)
+        }
+    }
+
+    func testTheRealConfirmIgnoresThePreviewPayload() async throws {
+        let rig = try await makeRig()
+        let before = try realState(rig)
+
+        await rig.services.wakeUpChecks.confirm(previewPayload(rig))
+
+        XCTAssertEqual(try realState(rig), before, "the sentinel is not a stored alarm, so nothing is confirmed")
+        XCTAssertFalse(rig.confirmed())
+    }
+
     // MARK: Negative control
 
     /// The shape of the build 3 code (a non-isolated task that awaits main-actor work and then calls the
