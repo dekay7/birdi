@@ -2,18 +2,18 @@
 gsd_state_version: "1.0"
 current_phase: 01
 current_phase_name: Core Alarm Engine & Local Data
-status: executing
-stopped_at: Completed 01-20-PLAN.md
+status: phase_complete
+stopped_at: Phase 1 closed by the user with the multi-day device check skipped; next is Phase 2 (not yet discussed or planned)
 last_updated: "2026-12-20T01:41:28.220Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 01 execution started
 state_head: c379fea37eb2a9925f0bdd3fa47ed0eb1195e4fb
 progress:
   total_phases: 6
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 20
   completed_plans: 20
-  percent: 0
+  percent: 17
 ---
 
 # Project State
@@ -23,16 +23,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-17)
 
 **Core value:** The alarm rings at the right wall-clock time, every time. Sunrise, soundscapes, Watch taps and challenges layer on top of reliable AlarmKit alarms and must never block or delay them.
-**Current focus:** Phase 01 — Core Alarm Engine & Local Data
+**Current focus:** Phase 02 — Sunrise Engine & Audio (not yet discussed or planned)
 
 ## Current Position
 
-Phase: 01 (Core Alarm Engine & Local Data) — EXECUTING
-Plan: 19 of 19 (all plans executed; the orchestrator closes the phase)
-Status: Plan 01-19 complete (review gap closure: CR-01, WR-02, WR-06, WR-07); phase not yet verified or closed
+Phase: 01 (Core Alarm Engine & Local Data) — COMPLETE, closed by hand on 2026-12-20
+Plan: 20 of 20 executed
+Status: Closed by the user's decision with 01-VERIFICATION.md still at human_needed: the multi-day unopened-app check was skipped (01-UAT.md: 5 passed, 2 skipped), and review findings WR-01, WR-03, WR-04, WR-05, WR-08 and IN-01 to IN-07 are deferred (01-REVIEW.md). The phase tool would not close it because of that status, so ROADMAP.md and STATE.md were edited by hand.
 Last activity: 2026-12-18 — Phase 01 execution started
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [██░░░░░░░░] 17%
 
 ## Performance Metrics
 
