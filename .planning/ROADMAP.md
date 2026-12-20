@@ -94,7 +94,27 @@ Plans:
   2. In Bedside Mode during the sunrise window (10, 15, 20 or 30 minutes) the screen ramps from 1800K to 5500K and from 0% to 100% brightness with an I'm Up button, the chosen pre-alarm loop fades in up to the alarm's max volume through the speaker, a phone call pauses it and it resumes if the call ends before the alarm time, and outside Bedside Mode nothing plays or ramps while the Alarm Editor says so plainly
   3. When an alarm fires while Birdi is open, the user sees a full-screen Active Alarm view with Slide to Wake, and dismissing it restores the pre-Bedside brightness
   4. The 6 pre-alarm loops and 4 alarm tones are real CC0 or CC BY recordings, the CI license check passes with them, Settings, About, Acknowledgements credits each one, and Settings explains the Guided Access tip and keeping the phone uncovered
-**Plans**: TBD
+**Plans:** 10 plans (5 waves)
+Plans:
+**Wave 1**
+- [ ] 02-01-PLAN.md: Bedside Mode tracer: card button, black cover with dim clock, swipe-up exit, brightness and auto-lock saved and restored, background exit, crash recovery, guard 13
+- [ ] 02-02-PLAN.md: Settings Bedside Mode section, About and Acknowledgements generated from sounds.json, Bedside-only editor copy
+- [ ] 02-03-PLAN.md: Sound pipeline (loop maker, per-kind checker), CC0/CC BY shortlist, user listening and download checkpoint
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 02-04-PLAN.md: Tap to peek, minute clock drift, I'm Up reveal in the window, card availability
+- [ ] 02-05-PLAN.md: Ring detection from alarmUpdates (RingTracker), Bedside exits when the alarm stops
+- [ ] 02-06-PLAN.md: Final 6 loops and 4 tones processed, credited and enforced by the checker
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 02-07-PLAN.md: Sunrise wash on the eased curve, brightness re-apply, throttled light updates
+- [ ] 02-08-PLAN.md: Active Alarm view with Slide to Wake, AlarmKit stop, prompt waits for the cover
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 02-09-PLAN.md: Pre-alarm loop fade-in, speaker routing, call pause and resume, guard 14
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 02-10-PLAN.md: Unplugged, low battery and low volume entry gates, low battery and alarm-changed exits with Home notices
 **UI hint**: yes
 
 ### Phase 3: Heavy Sleeper Challenges
@@ -155,7 +175,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Core Alarm Engine & Local Data | 20/20 | Complete (human checks skipped, see 01-UAT.md) | 2026-12-20 |
-| 2. Sunrise Engine & Audio | 0/TBD | Not started | - |
+| 2. Sunrise Engine & Audio | 0/10 | Planned | - |
 | 3. Heavy Sleeper Challenges | 0/TBD | Not started | - |
 | 4. Briefing, Watch & Portability | 0/TBD | Not started | - |
 | 5. Paid Entitlements & Ecosystem | 0/TBD | Not started | - |
