@@ -94,11 +94,11 @@ Plans:
   2. In Bedside Mode during the sunrise window (10, 15, 20 or 30 minutes) the screen ramps from 1800K to 5500K and from 0% to 100% brightness with an I'm Up button, the chosen pre-alarm loop fades in up to the alarm's max volume through the speaker, a phone call pauses it and it resumes if the call ends before the alarm time, and outside Bedside Mode nothing plays or ramps while the Alarm Editor says so plainly
   3. When an alarm fires while Birdi is open, the user sees a full-screen Active Alarm view with Slide to Wake, and dismissing it restores the pre-Bedside brightness
   4. The 6 pre-alarm loops and 4 alarm tones are real CC0 or CC BY recordings, the CI license check passes with them, Settings, About, Acknowledgements credits each one, and Settings explains the Guided Access tip and keeping the phone uncovered
-**Plans:** 1/10 plans executed (5 waves)
+**Plans:** 2/10 plans executed (5 waves)
 Plans:
 **Wave 1**
 - [x] 02-01-PLAN.md: Bedside Mode tracer: card button, black cover with dim clock, swipe-up exit, brightness and auto-lock saved and restored, background exit, crash recovery, guard 13
-- [ ] 02-02-PLAN.md: Settings Bedside Mode section, About and Acknowledgements generated from sounds.json, Bedside-only editor copy
+- [x] 02-02-PLAN.md: Settings Bedside Mode section, About and Acknowledgements generated from sounds.json, Bedside-only editor copy
 - [ ] 02-03-PLAN.md: Sound pipeline (loop maker, per-kind checker), CC0/CC BY shortlist, user listening and download checkpoint
 
 **Wave 2** *(blocked on Wave 1 completion)*
@@ -175,7 +175,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Core Alarm Engine & Local Data | 20/20 | Complete (human checks skipped, see 01-UAT.md) | 2026-12-20 |
-| 2. Sunrise Engine & Audio | 1/10 | In Progress | - |
+| 2. Sunrise Engine & Audio | 2/10 | In Progress | - |
 | 3. Heavy Sleeper Challenges | 0/TBD | Not started | - |
 | 4. Briefing, Watch & Portability | 0/TBD | Not started | - |
 | 5. Paid Entitlements & Ecosystem | 0/TBD | Not started | - |

@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 02
 current_phase_name: Sunrise Engine & Audio
 status: executing
-stopped_at: Completed 02-01-PLAN.md
-last_updated: "2026-12-20T09:54:25.486Z"
+stopped_at: Completed 02-02-PLAN.md
+last_updated: "2026-12-20T11:25:33.761Z"
 last_activity: 2026-12-20
 last_activity_desc: Phase 02 execution started
-state_head: 770df6ee3195f909117908d11d5402ea7a869a1e
+state_head: 0781a881aa782d3a6ec4757bd567ec414c31e0af
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 30
-  completed_plans: 21
+  completed_plans: 22
   percent: 17
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-17)
 ## Current Position
 
 Phase: 02 (Sunrise Engine & Audio) — EXECUTING
-Plan: 2 of 10
+Plan: 3 of 10
 Status: Ready to execute
 Last activity: 2026-12-20 — Phase 02 execution started
 
@@ -77,6 +77,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 01 P19 | 100 min | 3 tasks | 11 files |
 | Phase 01 P20 | 95min | 3 tasks | 20 files |
 | Phase 02 P01 | 22 min | 3 tasks | 14 files |
+| Phase 02 P02 | 23 min | 2 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -133,6 +134,8 @@ Recent decisions affecting current work:
 - [Phase 01]: 01-20: Not yet only dismisses the notification (not a snooze); previews live in Settings, Diagnostics, Previews and tests and are marked by a fixed sentinel alarm ID routed before every real branch; platform limit on time zone wake-ups recorded, not fixed
 - [Phase 02]: Bedside recovery keeps the saved brightness when no foreground screen exists, and start() restores a leftover value before saving a new one
 - [Phase 02]: Next Alarm card Bedside button uses .bordered with moon.stars (UI-SPEC) over the plan's bordered-prominent
+- [Phase 02]: Credits are generated from sounds.json at run time and only an https source with a host becomes a link
+- [Phase 02]: Settings order is This Device, Bedside Mode, About, Diagnostics; SUN-03 met by keeping HomeKit rows out of the editor
 
 ### Pending Todos
 
@@ -154,6 +157,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-12-20T09:54:25.412Z
-Stopped at: Completed 02-01-PLAN.md
+Last session: 2026-12-20T11:25:33.678Z
+Stopped at: Completed 02-02-PLAN.md
 Resume file: None

@@ -67,8 +67,8 @@ Requirements for the initial release. Each maps to exactly one roadmap phase.
 ### Settings
 
 - [x] **SET-01**: A Settings screen has a per-device "Ring Alarms on This Device" toggle (default on for iPhone, off for iPad) that AlarmScheduler respects
-- [ ] **SET-02**: A Settings Bedside Mode section explains that the phone stays unlocked in Bedside Mode, includes a brief Guided Access setup tip, and advises keeping the phone uncovered on the nightstand
-- [ ] **SET-03**: Settings, then About, then Acknowledgements lists every sound's title, author, source URL and license, generated from `sounds.json`
+- [x] **SET-02**: A Settings Bedside Mode section explains that the phone stays unlocked in Bedside Mode, includes a brief Guided Access setup tip, and advises keeping the phone uncovered on the nightstand
+- [x] **SET-03**: Settings, then About, then Acknowledgements lists every sound's title, author, source URL and license, generated from `sounds.json`
 - [ ] **SET-04**: Settings has a Watch Haptics toggle that turns the T-5 minute wrist taps on or off
 - [ ] **SET-05**: Settings has a Permissions status list showing the state of each permission Birdi uses (alarms, notifications, camera, microphone and speech, calendar) with a link to iOS Settings
 
@@ -225,8 +225,8 @@ Which phases cover which requirements. Each requirement maps to exactly one phas
 | EDIT-02 | Phase 1 | Complete |
 | WGT-01 | Phase 1 | Complete |
 | SET-01 | Phase 1 | Complete |
-| SET-02 | Phase 2 | Pending |
-| SET-03 | Phase 2 | Pending |
+| SET-02 | Phase 2 | Complete |
+| SET-03 | Phase 2 | Complete |
 | SET-04 | Phase 4 | Pending |
 | SET-05 | Phase 4 | Pending |
 | BED-01 | Phase 2 | Pending |
