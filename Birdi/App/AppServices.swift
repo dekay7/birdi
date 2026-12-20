@@ -37,6 +37,9 @@ final class AppServices {
     @ObservationIgnored private(set) var wakeUpPrompts: WakeUpPromptCoordinator!
     /// Set when Birdi could not open its saved alarms and is running from memory instead. Home shows it.
     let storageProblem: String?
+    /// The state behind Settings, Diagnostics, Previews and tests. It needs nothing from the services above and
+    /// touches none of them (T-01-50).
+    let previewLab: DiagnosticsPreviewLab
 
     private init(
         container: ModelContainer,
@@ -47,7 +50,8 @@ final class AppServices {
         recorder: AlarmEventRecorder,
         labRegistry: LabRegistry,
         engine: any AlarmEngine,
-        storageProblem: String?
+        storageProblem: String?,
+        previewLab: DiagnosticsPreviewLab
     ) {
         self.container = container
         self.settings = settings
@@ -58,6 +62,7 @@ final class AppServices {
         self.labRegistry = labRegistry
         self.engine = engine
         self.storageProblem = storageProblem
+        self.previewLab = previewLab
     }
 
     /// The real app: on-disk SwiftData, AlarmKit, and this device's own settings.
@@ -68,7 +73,8 @@ final class AppServices {
             defaults: .standard,
             isPad: UIDevice.current.userInterfaceIdiom == .pad,
             wakeUpNotifier: UserNotificationsCheckNotifier(),
-            timeZoneNotifier: UserNotificationsTimeZoneNotifier()
+            timeZoneNotifier: UserNotificationsTimeZoneNotifier(),
+            previewNotifier: UserNotificationsPreviewNotifier()
         )
     }
 
@@ -85,7 +91,8 @@ final class AppServices {
     }
 
     /// Builds the whole graph from injected parts. `catalog` defaults to the bundled `sounds.json`, and
-    /// `wakeUpNotifier` and `timeZoneNotifier` to fakes, so a test never asks the system for anything.
+    /// `wakeUpNotifier`, `timeZoneNotifier` and `previewNotifier` to fakes, so a test never asks the system for
+    /// anything.
     /// `makeContainer` builds the SwiftData container from the in-memory flag; nil means the real
     /// `BirdiModelContainer.make`. A test passes one that throws to play a store that will not open.
     static func make(
@@ -96,6 +103,7 @@ final class AppServices {
         catalog: SoundCatalog? = nil,
         wakeUpNotifier: (any WakeUpCheckNotifier)? = nil,
         timeZoneNotifier: (any TimeZoneNoticeNotifier)? = nil,
+        previewNotifier: (any PreviewNotifier)? = nil,
         makeContainer: ((Bool) throws -> ModelContainer)? = nil,
         now: @escaping () -> Date = { Date() },
         calendar: @escaping () -> Calendar = { Calendar.autoupdatingCurrent }
@@ -148,7 +156,13 @@ final class AppServices {
             recorder: recorder,
             labRegistry: labRegistry,
             engine: engine,
-            storageProblem: storageProblem
+            storageProblem: storageProblem,
+            previewLab: DiagnosticsPreviewLab(
+                notifier: previewNotifier ?? FakePreviewNotifier(),
+                defaults: defaults,
+                now: now,
+                calendar: calendar
+            )
         )
 
         // The coordinator needs the services it follows, so it is created after them. After every pass the

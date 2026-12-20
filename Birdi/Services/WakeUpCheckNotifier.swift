@@ -1,3 +1,4 @@
+import BirdiCore
 import Foundation
 import UserNotifications
 
@@ -99,14 +100,23 @@ final class UserNotificationsCheckNotifier: WakeUpCheckNotifier {
     // `nonisolated`: the notification delegate reads these off the main actor.
     nonisolated static let categoryIdentifier = "WAKE_UP_CHECK"
     nonisolated static let imUpActionIdentifier = "IM_UP"
+    nonisolated static let notYetActionIdentifier = "NOT_YET"
 
-    /// The category that gives the notification its "I'm up" button. The action carries no `.foreground`
-    /// option, so tapping it does not open the app (RESEARCH A9; the AlarmKit device session confirms it).
+    /// The category that gives the notification its two answers, "I'm up" then "Not yet", the same two the
+    /// full-screen prompt offers (CHK-02). Neither action carries `.foreground`, `.destructive` or
+    /// `.authenticationRequired`, so tapping one does not open the app, does not look dangerous and works on
+    /// a locked phone (RESEARCH A9; the AlarmKit device session confirms it for "I'm up"). iOS shows the list
+    /// only when the person presses and holds the notification or pulls it down; a plain tap is the body tap.
     static var category: UNNotificationCategory {
-        let action = UNNotificationAction(identifier: imUpActionIdentifier, title: "I'm up", options: [])
+        let imUp = UNNotificationAction(
+            identifier: imUpActionIdentifier, title: WakeUpPromptText.confirmTitle, options: []
+        )
+        let notYet = UNNotificationAction(
+            identifier: notYetActionIdentifier, title: WakeUpPromptText.declineTitle, options: []
+        )
         return UNNotificationCategory(
             identifier: categoryIdentifier,
-            actions: [action],
+            actions: [imUp, notYet],
             intentIdentifiers: [],
             options: []
         )

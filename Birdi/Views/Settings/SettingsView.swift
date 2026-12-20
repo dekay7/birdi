@@ -12,7 +12,7 @@ func applyRingSetting(_ on: Bool, services: AppServices) async {
 }
 
 /// Settings (SET-01), opened from the gear on Alarms Home: the per-device ring switch, and a Diagnostics
-/// section with the AlarmKit Lab (FND-07).
+/// section with the AlarmKit Lab (FND-07) and the Previews and tests screen.
 struct SettingsView: View {
     @Environment(AppServices.self) private var services
     @Environment(\.dismiss) private var dismiss
@@ -32,10 +32,13 @@ struct SettingsView: View {
                     NavigationLink("AlarmKit Lab") {
                         AlarmKitLabScreen(services: services)
                     }
+                    NavigationLink("Previews and tests") {
+                        PreviewsAndTestsView()
+                    }
                 } header: {
                     Text("Diagnostics")
                 } footer: {
-                    Text("Test alarms for checking how this phone plays Birdi's sounds. Not needed day to day.")
+                    Text("Test alarms for checking how this phone plays Birdi's sounds, and previews of the prompts and notifications Birdi shows. Not needed day to day.")
                 }
             }
             .navigationTitle("Settings")
