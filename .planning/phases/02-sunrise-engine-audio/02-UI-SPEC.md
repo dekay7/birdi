@@ -100,7 +100,7 @@ Sunrise wash (the full-screen flat color during the ramp) [D-01, D-02, R:Pattern
 Accent reserved for (never "all interactive elements"):
 1. Bedside: the revealed "I'm Up (Turn Off Alarm)" button label and the cream text of the ramp-phase peek scrim (`#FFD1A8`), and nothing else on that screen.
 2. Active Alarm: the Slide to Wake knob (`#D9560B`) and nothing else.
-3. Standard screens: the Start Bedside Mode button tint, the "View source" links in Acknowledgements, and the Continue button in the unplugged alert (system default action styling).
+3. Standard screens: the Start Bedside Mode button tint, the "View source" links in Acknowledgements, and the "Start Bedside Mode" button in the unplugged alert (system default action styling).
 
 Warning icon in the Home notice uses system orange, the same as the existing schedule banner.
 
@@ -127,16 +127,18 @@ Rules: short plain English, no em dashes, no exclamation marks [POL-03 and guard
 | Slide to Wake | Slide to Wake |
 | Unplugged warning, title | Your phone is not charging [Discretion] |
 | Unplugged warning, message | Bedside Mode keeps the screen on and uses battery. Plug in your phone if you can. Below 15%, Bedside Mode stops. Your alarm is still set. [Discretion] |
-| Unplugged warning, buttons | Continue (default) and Cancel (cancel role) [D-07] |
+| Unplugged warning, buttons | "Start Bedside Mode" (default action, continues entry) and "Don't Start" (cancel role, returns to Home) [D-07 structure kept: one warning, one continue action, one cancel action; wording is [Discretion]] |
 | Low battery, entry refused and auto-exit message | Bedside Mode paused to save battery. Your alarm is still set. (exact, BED-03; alert title on refusal: "Battery is low") |
+| Low battery refusal alert, button | Close Alert (one button, cancel role; Bedside Mode does not open) |
 | Low volume warning, title | Volume is very low [Discretion] |
 | Low volume warning, message | The morning sound will be very quiet or silent. You can turn it up now. Birdi never changes your volume. [Discretion] |
-| Low volume warning, button | OK (one button; entry continues) [D-15] |
+| Low volume warning, button | Start Bedside Mode (one button; entry continues) [D-15] |
 | Alarm changed during Bedside Mode | Bedside Mode stopped because your alarm changed. Check your next alarm. [Discretion] |
+| Home notice banner button (low battery and alarm changed) | Dismiss Notice |
 | Empty state heading (Acknowledgements, manifest unreadable) | No credits to show |
 | Empty state body | Birdi could not read its sound list. Close and reopen Birdi. |
 | Error state | The three notices above (low battery, alarm changed) plus the empty state; each says what happened and what is still true ("Your alarm is still set.") |
-| Destructive confirmation | none in Phase 2. Swipe up to exit is instant and reversible. Slide to Wake is itself the deliberate confirmation to stop the alarm. Cancel in the unplugged alert changes nothing |
+| Destructive confirmation | none in Phase 2. Swipe up to exit is instant and reversible. Slide to Wake is itself the deliberate confirmation to stop the alarm. "Don't Start" in the unplugged alert changes nothing |
 | Settings section header | Bedside Mode |
 | Settings paragraph 1 | Your phone stays unlocked while Bedside Mode is on. Anyone who picks it up can use it. [D-20] |
 | Settings paragraph 2 | Tip: turn on Guided Access in Settings under Accessibility. Then triple-click the side button in Birdi so it stays on screen. [D-20] (menu path unverified, see A9: check on the device before shipping) |
@@ -160,9 +162,9 @@ Rules: short plain English, no em dashes, no exclamation marks [POL-03 and guard
 
 ### 2. Entry gates (before the cover opens) [D-07, D-15, R:Decisions]
 Run in this order, using the system `.alert`:
-1. Battery below 15% and unplugged: show the low battery alert (OK only). Do not enter.
-2. Unplugged (battery 15% or above): show the unplugged warning. Cancel returns to Home. Continue goes to step 3.
-3. Device volume at or near zero (below 5%) and the alarm has a pre-alarm sound: show the low volume alert once. OK enters. Skipped when the pre-alarm sound is None.
+1. Battery below 15% and unplugged: show the low battery alert (one button, "Close Alert"). Do not enter.
+2. Unplugged (battery 15% or above): show the unplugged warning. "Don't Start" returns to Home. "Start Bedside Mode" goes to step 3.
+3. Device volume at or near zero (below 5%) and the alarm has a pre-alarm sound: show the low volume alert once. "Start Bedside Mode" enters. Skipped when the pre-alarm sound is None.
 Unknown battery (simulator, level -1) counts as plugged in.
 
 ### 3. Bedside screen: layers and phases [D-01 to D-06, D-08, D-09]
@@ -200,8 +202,8 @@ Unknown battery (simulator, level -1) counts as plugged in.
 - If the alarm is stopped elsewhere (AlarmKit banner, Lock Screen), the view closes the same way without waiting for the slide [D-12].
 
 ### 6. Low battery and alarm changed notice on Alarms Home
-- A banner at the top of Alarms Home beside the schedule banner and time zone notice. Same layout as `TimeZoneNoticeBanner`: orange `battery.25percent` (or `exclamationmark.triangle.fill` for the alarm-changed case), Label text, a `.bordered` Dismiss button, `.thinMaterial` background, `accessibilityElement(children: .contain)`.
-- It stays until the user taps Dismiss or the user starts Bedside Mode again. It survives a relaunch like the time zone notice so a user who finds the phone locked in the morning still sees why.
+- A banner at the top of Alarms Home beside the schedule banner and time zone notice. Same layout as `TimeZoneNoticeBanner`: orange `battery.25percent` (or `exclamationmark.triangle.fill` for the alarm-changed case), Label text, a `.bordered` "Dismiss Notice" button, `.thinMaterial` background, `accessibilityElement(children: .contain)`.
+- It stays until the user taps "Dismiss Notice" or the user starts Bedside Mode again. It survives a relaunch like the time zone notice so a user who finds the phone locked in the morning still sees why.
 
 ### 7. Settings additions [D-20, D-21, SET-02, SET-03]
 - New Form section "Bedside Mode" between "This Device" and "Diagnostics": three `Text` rows, Body regular, `.lineSpacing(4)`, no footer.
