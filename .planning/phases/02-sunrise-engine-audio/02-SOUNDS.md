@@ -1,0 +1,130 @@
+# Phase 2 Sound Shortlist (SND-01, D-17, D-18)
+
+This file is the working sheet for choosing Birdi's real sounds. Claude shortlisted candidates and read each license from the source page. You listen and choose. Nothing here is final until the "User choices" table at the bottom is filled in.
+
+What I could and could not check:
+
+- Checked on 2026-12-20 by opening each Freesound page: title, author, license line (the license link on the page), duration and sample rate. Only Creative Commons 0 (CC0-1.0), Attribution 4.0 (CC-BY-4.0) and Attribution 3.0 (CC-BY-3.0) are listed. Every other license, and anything unclear, was dropped (D-17: no NC, no ND, no share-alike).
+- Not checked: how any of it sounds. I cannot listen. The "why it fits" lines come from the page description and tags, so treat them as a guess and trust your ears.
+- Durations are the full recording. Each loop needs at least 70 seconds of steady audio, no sudden sounds, no voices, no music.
+
+## Loops
+
+Six pre-alarm loops. Pick one candidate per id. The loop tool turns the chosen part into a seamless 60 to 180 second `.m4a`.
+
+### gentle_birds
+
+| Title | Author | Source URL | License | Duration | Why it fits |
+|-------|--------|------------|---------|----------|-------------|
+| Dawn Chorus Birdsong | squashy555 | https://freesound.org/people/squashy555/sounds/573080/ | CC0-1.0 | 8:51 | Robin, goldfinch and song thrush at 4 am; long steady chorus; the page lists no human noise. |
+| Dawn chorus - Hampshire countryside Springtime | richwise | https://freesound.org/people/richwise/sounds/466242/ | CC0-1.0 | 9:53 | Dawn chorus before sunrise far from roads; the page mentions a couple of distant aircraft, so listen for those. |
+| Bird ambience. Coniferous forest dawn chorus. | SamsterBirdies | https://freesound.org/people/SamsterBirdies/sounds/745273/ | CC0-1.0 | 9:49 | Dawn chorus beside a lake in a conifer forest, recorded with Primo EM272 microphones. |
+
+### soft_rain
+
+| Title | Author | Source URL | License | Duration | Why it fits |
+|-------|--------|------------|---------|----------|-------------|
+| Gentle Rain on Leaves with Soft Wind and Suburban Ambience | Garuda1982 | https://freesound.org/people/Garuda1982/sounds/757276/ | CC0-1.0 | 19:01 | Very long, soft rain on leaves with light wind; pick a stretch without suburban noise. |
+| gentle steady spring rain city | Garuda1982 | https://freesound.org/people/Garuda1982/sounds/852917/ | CC0-1.0 | 7:56 | Steady, even rain recorded at night in a city; should be easy to find a clean 70 seconds. |
+| Gentle Rain from Window.wav | YostPeter | https://freesound.org/people/YostPeter/sounds/523405/ | CC0-1.0 | 2:14 | Soft rain patter from a window; the page says distant highway noise is occasionally audible. |
+
+### ocean_waves
+
+| Title | Author | Source URL | License | Duration | Why it fits |
+|-------|--------|------------|---------|----------|-------------|
+| Ocean_coast_04_092025_0659AM | YevgVerh | https://freesound.org/people/YevgVerh/sounds/827530/ | CC0-1.0 | 3:01 | Light waves on a sand beach in the early morning. |
+| Gentle waves at Priory Bay, Isle of Wight | richwise | https://freesound.org/people/richwise/sounds/848039/ | CC0-1.0 | 3:19 | Gentle waves with faint early birdsong; the page notes constant distant marine traffic, so check for hum. |
+| Calm ocean waves | SamsterBirdies | https://freesound.org/people/SamsterBirdies/sounds/578524/ | CC0-1.0 | 3:00 | Calm waves with fizzing water; the author tags it as a loop. |
+
+### forest_stream
+
+| Title | Author | Source URL | License | Duration | Why it fits |
+|-------|--------|------------|---------|----------|-------------|
+| stream2.wav | gluckose | https://freesound.org/people/gluckose/sounds/333987/ | CC0-1.0 | 2:36 | Small meandering woodland stream, stereo pair; tagged with early-spring birdsong. |
+| Calm Stream In Forest.wav | BurghRecords | https://freesound.org/people/BurghRecords/sounds/578068/ | CC0-1.0 | 7:47 | Babbling stream in the Scottish Borders, tagged relaxing. |
+| Stream Wyre forest 8.1.14.flac | turbostream | https://freesound.org/people/turbostream/sounds/220528/ | CC0-1.0 | 6:30 | Small woodland brook in the English Midlands; lossless FLAC. |
+
+### morning_forest
+
+| Title | Author | Source URL | License | Duration | Why it fits |
+|-------|--------|------------|---------|----------|-------------|
+| Forest Ambience 1.wav | Fester993 | https://freesound.org/people/Fester993/sounds/564436/ | CC0-1.0 | 3:01 | Plain summer forest ambience in Italy, nothing else described. |
+| AMBForst Small forest ambience with birds on a headland, Karlskrona, Sweden | vhio | https://freesound.org/people/vhio/sounds/789074/ | CC0-1.0 | 6:44 | Cold-morning forest with great tits, leaves and trees; crows and gulls are mixed in, and swans bark and flap near the end, so use an earlier start time. |
+| Morning in swiss mountain | xkeril | https://freesound.org/people/xkeril/sounds/757868/ | CC0-1.0 | 1:58 | Quiet pre-sunrise mountain forest with wind, waking birds and a distant river; short, so the usable window is tight. |
+
+### light_wind
+
+| Title | Author | Source URL | License | Duration | Why it fits |
+|-------|--------|------------|---------|----------|-------------|
+| forest_ambience_steady_breeze_summer_sweden_leaves_light_wind_distant_highway_loop_m10.wav | johanwestling | https://freesound.org/people/johanwestling/sounds/460178/ | CC0-1.0 | 1:43 | Steady breeze in leaves, already cut as a loop; the name says distant highway, so listen for a hum. |
+| air tone cold constant light wind +distant winter village sounds Quaqtaq, Nunavik1.flac | kyles | https://freesound.org/people/kyles/sounds/450141/ | CC0-1.0 | 1:37 | Constant light wind tone; the title mentions faint distant village sounds. Short, so the start time must stay under about 20 seconds. |
+| Ext, distance village, light wind in tree-01.wav | YevgVerh | https://freesound.org/people/YevgVerh/sounds/151151/ | CC-BY-4.0 | 1:58 | Light wind in a tree with a bird in the background and a far village; CC BY needs credit, which the Acknowledgements screen gives. |
+
+## Tones
+
+The four alarm tones are the sounds AlarmKit rings. Each must end up as a linear PCM `.caf` of at most 25 seconds (D-19), and every tone you replace needs a TestFlight ring test afterwards. Keeping a generated tone is fine (D-18); they stay CC0 and need no download.
+
+First listen to the four generated tones from the repo root (`q` or Escape closes ffplay):
+
+| Tone id | Current file | Listen with |
+|---------|--------------|-------------|
+| crisp_chime | Birdi/Resources/Sounds/crisp_chime.caf | `ffplay -nodisp -autoexit Birdi/Resources/Sounds/crisp_chime.caf` |
+| bright_birdsong | Birdi/Resources/Sounds/bright_birdsong.caf | `ffplay -nodisp -autoexit Birdi/Resources/Sounds/bright_birdsong.caf` |
+| soft_bell | Birdi/Resources/Sounds/soft_bell.caf | `ffplay -nodisp -autoexit Birdi/Resources/Sounds/soft_bell.caf` |
+| rising_tone | Birdi/Resources/Sounds/rising_tone.caf | `ffplay -nodisp -autoexit Birdi/Resources/Sounds/rising_tone.caf` |
+
+Then decide "keep" or pick a real recording for each id. Replacement candidates (each can be trimmed to 25 seconds or less):
+
+### crisp_chime
+
+| Title | Author | Source URL | License | Duration | Why it fits |
+|-------|--------|------------|---------|----------|-------------|
+| ambientBell.wav | Divinux | https://freesound.org/people/Divinux/sounds/198416/ | CC0-1.0 | 0:20 | Very soft bell chime that fades out; calm, a little softer than "crisp". |
+| Single Chime | steffcaffrey | https://freesound.org/people/steffcaffrey/sounds/449946/ | CC0-1.0 | 0:09 | One strike from metal garden chimes with a hard mallet; short, so it would be repeated to fill the ring. |
+
+### bright_birdsong
+
+| Title | Author | Source URL | License | Duration | Why it fits |
+|-------|--------|------------|---------|----------|-------------|
+| Robin's spring song | itinerantmonk108 | https://freesound.org/people/itinerantmonk108/sounds/733104/ | CC0-1.0 | 0:25 | Robins singing in spring, phone recording; already under the 25 second limit, check background noise. |
+| E.spring, country lane, robin song.wav | AnemoneBlondie | https://freesound.org/people/AnemoneBlondie/sounds/179505/ | CC0-1.0 | 0:36 | Robin song on an English lane with other birds; needs trimming to 25 seconds or less. |
+
+### soft_bell
+
+| Title | Author | Source URL | License | Duration | Why it fits |
+|-------|--------|------------|---------|----------|-------------|
+| Bell rings timidly.wav | Fenodyrie | https://freesound.org/people/Fenodyrie/sounds/583947/ | CC0-1.0 | 0:11 | Small bronze bell rung softly three times. |
+| Soft simple bell loop.mp3 | ZHRØ | https://freesound.org/people/ZHR%C3%98/sounds/620003/ | CC0-1.0 | 0:10 | Synthesized soft bell loop; MP3 source, so slightly lossy before it becomes PCM. |
+
+### rising_tone
+
+| Title | Author | Source URL | License | Duration | Why it fits |
+|-------|--------|------------|---------|----------|-------------|
+| Hand Bells, Chromatic, Ascending.wav | InspectorJ | https://freesound.org/people/InspectorJ/sounds/339823/ | CC-BY-4.0 | 0:16 | Thirteen hand-bell notes climbing from low C to high C; a literal rising tone. CC BY needs credit. |
+| Synth Rise.wav | Creeper_Ciller78 | https://freesound.org/people/Creeper_Ciller78/sounds/346264/ | CC0-1.0 | 0:17 | A soft synth swell that grows over about 17 seconds. |
+
+## How to choose
+
+1. Open a candidate's page and press play on the page preview. The preview is only for listening; do not use it as the source file.
+2. Loops: write one pick per loop id. Prefer a recording with no sudden sounds, voices, traffic or music for at least 70 seconds.
+3. Tones: write "keep" or a candidate for each id.
+4. Download each chosen original from its page while logged in to Freesound, into a folder outside this repo, for example `~/Downloads/birdi-sounds/`. Name each file `<id>.<original extension>`, for example `gentle_birds.wav` or `bright_birdsong.flac`.
+5. Optional: note a start time in seconds for the best steady part (the loop tool starts at 0 by default).
+6. Reply with your picks, the folder path and any start times. I fill in the table below, re-open each chosen page to confirm the license has not changed, and run `ffprobe` on every download. Originals are never copied into the repo.
+
+## User choices
+
+Filled in at the Task 3 checkpoint. "license re-checked" gets the license id read again from the page after your choice.
+
+| id | choice | file path | start | license re-checked |
+|----|--------|-----------|-------|--------------------|
+| gentle_birds | | | | |
+| soft_rain | | | | |
+| ocean_waves | | | | |
+| forest_stream | | | | |
+| morning_forest | | | | |
+| light_wind | | | | |
+| crisp_chime | | | | |
+| bright_birdsong | | | | |
+| soft_bell | | | | |
+| rising_tone | | | | |
