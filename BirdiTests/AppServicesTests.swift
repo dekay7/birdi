@@ -92,6 +92,21 @@ final class AppServicesTests: XCTestCase {
         XCTAssertEqual(try rows(rig.services).first?.id, alarm.id)
     }
 
+    func testTheBedsideCoordinatorIsInstalledAndKeptAlive() {
+        let rig = makeRig()
+
+        // Nothing else holds the coordinator, so it lives exactly as long as the services graph does. The
+        // root cover and the Next Alarm card both reach it through `services.bedside`.
+        weak var coordinator = rig.services.bedside
+        XCTAssertNotNil(coordinator)
+        XCTAssertTrue(rig.services.bedside === coordinator)
+
+        // The default environment is a fake screen, so starting Bedside Mode in a test never dims a real one.
+        XCTAssertTrue(rig.services.bedside.start(alarmID: UUID(), fireDate: Date(timeIntervalSince1970: 1_800_000_000)))
+        rig.services.bedside.exitBedside(.swipeUp)
+        XCTAssertNil(rig.services.bedside.session)
+    }
+
     func testNewAlarmsStartFromTheDefaults() {
         let draft = AlarmDraft.newAlarm()
         XCTAssertEqual(draft.hour, 7)
