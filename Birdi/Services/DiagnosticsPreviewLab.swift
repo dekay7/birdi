@@ -81,7 +81,7 @@ final class DiagnosticsPreviewLab {
             delay: TimeInterval(DiagnosticsPreview.notificationDelaySeconds)
         )
         let outcome = await send(success: .sentAfter(seconds: DiagnosticsPreview.notificationDelaySeconds)) {
-            try await $0.sendWakeUpCheckPreview(preview)
+            try await self.notifier.sendWakeUpCheckPreview(preview)
         }
         notificationStatus = outcome.text
     }
@@ -91,7 +91,7 @@ final class DiagnosticsPreviewLab {
         timeZoneStatus = nil
         let text = DiagnosticsPreview.timeZoneNotificationText(now: now(), calendar: calendar(), locale: locale)
         let outcome = await send(success: .sentNow) {
-            try await $0.sendTimeZonePreview(
+            try await self.notifier.sendTimeZonePreview(
                 id: DiagnosticsPreview.timeZoneNotificationID,
                 title: text.title,
                 body: text.body
@@ -103,12 +103,12 @@ final class DiagnosticsPreviewLab {
     /// Reads the notification permission, which never prompts, and either sends or says why nothing was sent.
     private func send(
         success: PreviewSendOutcome,
-        _ deliver: (any PreviewNotifier) async throws -> Void
+        _ deliver: () async throws -> Void
     ) async -> PreviewSendOutcome {
         switch await notifier.authorization() {
         case .authorized:
             do {
-                try await deliver(notifier)
+                try await deliver()
                 return success
             } catch {
                 return .failed(error.localizedDescription)
