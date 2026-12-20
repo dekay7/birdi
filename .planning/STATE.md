@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 current_phase: 02
 current_phase_name: Sunrise Engine & Audio
-status: phase_complete
-stopped_at: Phase 2 UI-SPEC approved
-last_updated: "2026-12-20T09:27:40.984Z"
-last_activity: 2026-12-18
-last_activity_desc: Phase 01 execution started
-state_head: 5e37b4845afb6fd1d7fce0f024d553a785dd7793
+status: executing
+stopped_at: Completed 02-01-PLAN.md
+last_updated: "2026-12-20T09:54:25.486Z"
+last_activity: 2026-12-20
+last_activity_desc: Phase 02 execution started
+state_head: 770df6ee3195f909117908d11d5402ea7a869a1e
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 30
-  completed_plans: 20
+  completed_plans: 21
   percent: 17
 ---
 
@@ -23,14 +23,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-17)
 
 **Core value:** The alarm rings at the right wall-clock time, every time. Sunrise, soundscapes, Watch taps and challenges layer on top of reliable AlarmKit alarms and must never block or delay them.
-**Current focus:** Phase 02 — Sunrise Engine & Audio (not yet discussed or planned)
+**Current focus:** Phase 02 — Sunrise Engine & Audio
 
 ## Current Position
 
-Phase: 02 (Sunrise Engine & Audio) — READY TO EXECUTE
-Plan: 20 of 20 executed
-Status: Closed by the user's decision with 01-VERIFICATION.md still at human_needed: the multi-day unopened-app check was skipped (01-UAT.md: 5 passed, 2 skipped), and review findings WR-01, WR-03, WR-04, WR-05, WR-08 and IN-01 to IN-07 are deferred (01-REVIEW.md). The phase tool would not close it because of that status, so ROADMAP.md and STATE.md were edited by hand.
-Last activity: 2026-12-18 — Phase 01 execution started
+Phase: 02 (Sunrise Engine & Audio) — EXECUTING
+Plan: 2 of 10
+Status: Ready to execute
+Last activity: 2026-12-20 — Phase 02 execution started
 
 Progress: [██░░░░░░░░] 17%
 
@@ -76,6 +76,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 01 P16 | n/a | 3 tasks | 1 files |
 | Phase 01 P19 | 100 min | 3 tasks | 11 files |
 | Phase 01 P20 | 95min | 3 tasks | 20 files |
+| Phase 02 P01 | 22 min | 3 tasks | 14 files |
 
 ## Accumulated Context
 
@@ -130,6 +131,8 @@ Recent decisions affecting current work:
 - [Phase 01]: Resync passes gate on every input they cannot trust: a failed store open, saved-alarm read or AlarmKit read ends the pass untouched and shows a paused banner at top priority (CR-01, WR-02)
 - [Phase 01]: Deploy runs only from main and only after the guards and BirdiCore tests; the real dispatch boundary is a GitHub Environment limited to main, a repository setting the owner has not made (WR-06)
 - [Phase 01]: 01-20: Not yet only dismisses the notification (not a snooze); previews live in Settings, Diagnostics, Previews and tests and are marked by a fixed sentinel alarm ID routed before every real branch; platform limit on time zone wake-ups recorded, not fixed
+- [Phase 02]: Bedside recovery keeps the saved brightness when no foreground screen exists, and start() restores a leftover value before saving a new one
+- [Phase 02]: Next Alarm card Bedside button uses .bordered with moon.stars (UI-SPEC) over the plan's bordered-prominent
 
 ### Pending Todos
 
@@ -151,6 +154,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-12-20T08:36:36.716Z
-Stopped at: Phase 2 UI-SPEC approved
-Resume file: .planning/phases/02-sunrise-engine-audio/02-UI-SPEC.md
+Last session: 2026-12-20T09:54:25.412Z
+Stopped at: Completed 02-01-PLAN.md
+Resume file: None
