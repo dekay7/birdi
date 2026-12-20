@@ -35,7 +35,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. `swift test` on Linux passes for BirdiCore covering DST spring-forward and fall-back, the 14-day rolling window, skip and Wake-Up Check timing, and GitHub Actions on every push generates the project, builds all targets for the simulator, runs tests, and fails when `sounds.json` lists an NC/ND license, a missing file or an unlisted sound
   4. A signed TestFlight build produced by the CI deploy workflow installs on the user's iPhone, and an alarm set in it rings at the chosen time with the chosen bundled tone while the app is closed and the phone is locked, showing the BirdiWidgets Lock Screen alert
   5. After a time zone change, and after several days without opening the app, alarms still ring at the correct local time, and the device spike has recorded AlarmKit's custom tone format, length and location limits and the foreground banner behavior
-**Plans:** 19/19 plans executed (12 waves)
+**Plans:** 19/20 plans executed (13 waves)
 Plans:
 **Wave 1**
 - [x] 01-01-PLAN.md: BirdiCore package, DST-correct occurrences, 14-day window, Wake-Up Check timing, resync diff (Linux tests)
@@ -79,6 +79,9 @@ Plans:
 
 **Wave 12** *(blocked on Wave 11 completion)*
 - [x] 01-19-PLAN.md: gap closure from the Phase 1 code review: a failed store open, saved-alarm read or AlarmKit read pauses the resync instead of cancelling alarms (CR-01, WR-02), deploy gated on checks and on main only (WR-06), private folders in .gitignore (WR-07)
+
+**Wave 13** *(blocked on Wave 12 completion)*
+- [ ] 01-20-PLAN.md: gap closure from the build 7 device session: a Not yet button on the Are you up notification that changes nothing else, a Previews and tests screen under Settings, Diagnostics that shows the prompt, notifications and banners with sample data (no preview touches real state), and a Background refresh status block (CHK-02, SCHED-03, SCHED-04, SCHED-07)
 **Sequencing (build order)**: Apple Developer enrollment is active as of 2026-12-17, so A, B, C is the build order, not a gate. (A) Linux first, no Apple account needed: BirdiCore with `swift test`, `project.yml`, sound manifest and license check, simulator build and test CI. (B) Simulator-verifiable app work: BirdiShared models and protocols, `BirdiAlarmMetadata`, AlarmScheduler, Alarms Home, Alarm Editor, Settings toggle, Skip Next, I'm Up, Wake-Up Check, BirdiWidgets. (C) Apple account work: bundle ID registration, App Store Connect app record and API key, signing and the TestFlight deploy workflow (plan 01-08, moved up by user decision 2026-12-18 to run in wave 4, as soon as the Xcode project builds in CI, so signing and upload problems show up early; its first build is the early app), then the on-device AlarmKit spike last (plan 01-16) (FND-05, FND-06, FND-07; success criteria 4 and 5). Phase 1 cannot close until (C) is done.
 **UI hint**: yes
 
@@ -151,7 +154,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Core Alarm Engine & Local Data | 19/19 | In Progress | - |
+| 1. Core Alarm Engine & Local Data | 19/20 | In Progress | - |
 | 2. Sunrise Engine & Audio | 0/TBD | Not started | - |
 | 3. Heavy Sleeper Challenges | 0/TBD | Not started | - |
 | 4. Briefing, Watch & Portability | 0/TBD | Not started | - |
