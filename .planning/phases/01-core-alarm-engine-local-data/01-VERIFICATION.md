@@ -1,6 +1,6 @@
 ---
 phase: 01-core-alarm-engine-local-data
-verified: 2026-12-19T10:00:00Z
+verified: 2026-12-19T12:00:00Z
 status: human_needed
 score: 4/5 must-haves verified
 covered_files:
@@ -78,6 +78,7 @@ covered_files:
   - "scripts/check_sounds.py"
 covered_digest: "v4:sha256:af16f4b5925521ccc6dc38eccba90daeae816ef63ed5e7c45a33b0702fda7491"
 behavior_unverified: 1
+human_verification_resolution: "All 7 human items are result: skipped in 01-UAT.md (reason: deferred by the user when closing Phase 1; re-check on a later build). Skipped is not passed: 0 of 7 verified, 7 of 7 skipped by user decision, none failed."
 overrides_applied: 0
 behavior_unverified_items:
   - truth: "Success criterion 5: after a time zone change and after several days without opening the app, alarms still ring at the correct local time"
@@ -88,7 +89,7 @@ known_gaps:
   - id: WR-01
     summary: "A time zone change silently drops a pending Skip Next and an I'm Up, because their identity is an absolute instant"
     severity: warning
-    status: deferred by user decision (01-19)
+    status: deferred by user decision (01-19), still open
   - id: WR-03
     summary: "AlarmScheduler holds WakeAlarm model objects across await points; an alarm deleted mid-pass can be read after deletion"
     severity: warning
@@ -112,25 +113,32 @@ known_gaps:
 human_verification:
   - test: "Success criterion 5 unopened-app check: weekday alarm, Birdi not opened for 3 or more days"
     expected: "Alarm rings every morning at the chosen time"
-    why_human: "Skipped by the user's choice. Needs days of real time on a device."
+    why_human: "Needs days of real time on a device."
+    resolution: "skipped by user decision (01-UAT.md test 1); not verified"
   - test: "Success criterion 5 ring in the new zone: change the zone to one whose clock has not passed the alarm time, open Birdi, wait"
     expected: "Alarm rings at the same wall-clock time in the new zone"
     why_human: "Device spike showed only that the Next Alarm card keeps the wall-clock time; a ring in the new zone was never observed."
+    resolution: "skipped by user decision (01-UAT.md test 2); not verified"
   - test: "Reboot with a pending alarm"
     expected: "Alarm still rings"
     why_human: "Reboot was not tested on the device."
+    resolution: "skipped by user decision (01-UAT.md test 3); not verified"
   - test: "Tap 'I'm up' on the Wake-Up Check notification itself (app closed, backgrounded, open)"
     expected: "Follow-up alarm stays quiet and the check is recorded as passed"
     why_human: "The on-device spike confirmed the in-app prompt button and the notification tap, but never the notification's own 'I'm up' action. The path is covered by app tests in CI only."
+    resolution: "skipped by user decision (01-UAT.md test 4); not verified"
   - test: "Wake-Up Check prompt: largest text size, VoiceOver, and the follow-up alarm's own alert appearing over an open prompt"
     expected: "Prompt is readable and operable; the alarm alert is not hidden by the prompt"
     why_human: "Visual and accessibility behavior; not reported in the spike."
+    resolution: "skipped by user decision (01-UAT.md test 5); not verified"
   - test: "Time zone notice: banner dismiss, no duplicate notice when Birdi is reopened, and the notice staying in Notification Center after its banner goes (build 7 fix, commit 3476d4b)"
     expected: "Dismissed notice stays dismissed; reopening does not repeat it; the notice is still listed in Notification Center"
     why_human: "Not reported in the spike. The Notification Center behavior is covered by an app test of the delegate options in CI, but build 7 has not been reported back from the device."
+    resolution: "skipped by user decision (01-UAT.md test 6). Note: the UAT row covers only banner dismiss and no duplicate on reopen; the Notification Center part of this item has no UAT row and is also not verified"
   - test: "Deploy gate, manual dispatch from a non-main branch (optional, one run)"
     expected: "All three jobs skipped, no secret read"
     why_human: "The gate has now been seen working on a real push to main (deploy run 50466470514: guards and core finished before testflight started). A dispatch from a non-main branch is still not run, and must not be run by the verifier."
+    resolution: "skipped by user decision (01-UAT.md test 7); not verified"
 
 ---
 
@@ -138,10 +146,10 @@ human_verification:
 
 **Phase Goal:** The user can set one-time and repeating alarms that ring at the correct wall-clock time, skip a single day, wake up early, and optionally confirm they are awake, all backed by a Linux-tested scheduling core and a CI pipeline that ships signed builds to TestFlight.
 **Verified:** 2026-12-19
-**Status:** human_needed
-**Re-verification:** Yes, refresh after commit a3a2106 (the first report fingerprint went stale). Findings that still hold were kept; only the items below changed.
+**Status:** human_needed (all 7 human items skipped by user decision, none verified)
+**Re-verification:** Yes, second refresh after commit bd8066c (the user resolved every human item in `01-UAT.md` as skipped). Findings that still hold were kept; only the items below changed.
 
-Branch `gsd/phase-01`, HEAD `f33fec6`. Since the first report, source changed in one line only: `Birdi/Views/Editor/WakeUpCheckSection.swift` (commit `a3a2106`, the Wake-Up Check footer). `git diff --stat 136d2d3 HEAD` over `Packages Birdi BirdiWidgets BirdiTests project.yml scripts .github` shows just that file. The Linux core, scripts, guards and workflows are unchanged since the first report.
+Branch `gsd/phase-01`, HEAD `bd8066c`. `git diff --name-only a3a2106 HEAD` lists only two files, both under `.planning/`: `01-UAT.md` and `01-VERIFICATION.md`. No source, script, workflow or test file changed, so every code, test and CI finding below carries over unchanged. The fingerprint was recomputed over the same covered files and the digest is identical; `01-UAT.md` is not part of the covered set (the fingerprint verb adds only the phase's PLAN and SUMMARY files, and adding the UAT file by hand changes the digest, so I left it out to match the previous report). Since the first report, source changed in one line only: `Birdi/Views/Editor/WakeUpCheckSection.swift` (commit `a3a2106`, the Wake-Up Check footer). `git diff --stat 136d2d3 HEAD` over `Packages Birdi BirdiWidgets BirdiTests project.yml scripts .github` shows just that file. The Linux core, scripts, guards and workflows are unchanged since the first report.
 
 **What changed since the first report:**
 
@@ -149,7 +157,7 @@ Branch `gsd/phase-01`, HEAD `f33fec6`. Since the first report, source changed in
 - macOS CI run 50465550533 passed (`ci-macos`, job `ios`) on snapshot `d0f3bfe`. `git diff --stat d0f3bfe a3a2106` is empty, so that tree is byte-identical to `a3a2106`. The run before it, 50464474443 (242 app tests), was on `4592b40`, which differs only by that one footer line and planning docs. The `ci-macos` run on `main` at `a3a2106` (50466470541) was still in progress when I checked; I did not rely on it.
 - The gated deploy ran for real. Deploy run 50466470514, push to `main`, head `a3a2106`, conclusion success. From `gh run view --json jobs`: `guards` finished 08:40:36, `core` finished 08:41:41, `testflight` started 08:41:44 and finished 08:44:54, with Archive, "Check build and version numbers" and "Export and upload to TestFlight" all successful. TestFlight build 7 was uploaded (the upload step succeeded; I did not look at App Store Connect).
 - Notification fix `3476d4b`: `AppDelegate.swift:103` now answers `willPresent` with `[.banner, .list, .sound]`, and `NotificationDelegateTests.swift:322` asserts exactly that. It is in build 7 and in the CI trees above. It was already in the first report's tree; the first report did not call it out.
-- `01-UAT.md` now lists the human items as pending. The user decided on 2026-12-19 to close Phase 1 with those device items tracked.
+- `01-UAT.md` now records all 7 human items as `result: skipped` with `reason: deferred by the user when closing Phase 1; re-check on a later build` (commit `bd8066c`; summary: passed 0, issues 0, pending 0, skipped 7, blocked 0). This is the user's decision to close Phase 1 with the device checks deferred. It is not a pass: nothing was observed, so no human item moved to verified and the score is unchanged. `node gsd-tools.cjs phase uat-passed 01 --uat-only` returns `passed: false`, with all 7 rows listed as blockers (`passing: false`), because that predicate requires at least one passed check and treats a skipped row as not passing.
 
 ## Goal Achievement
 
@@ -161,7 +169,7 @@ Branch `gsd/phase-01`, HEAD `f33fec6`. Since the first report, source changed in
 | 2 | Skip Next skips one day (one-time alarm is disabled instead); I'm Up in the sunrise window cancels that day's ring; Wake-Up Check "Are you up?" with "I'm up" on notification or on the full-screen prompt stops the follow-up, ignoring it lets the alarm ring 60 s later | VERIFIED (with human items) | BirdiCore `skipNext`, `canSkipNext`, `isImUpAvailable`, `wakeUpCheckTimes` (offset 60 s), `activeWakeUpChecks` (window from ring to follow-up). `AlarmLibrary+Actions`, `WakeUpCheckCoordinator.confirm`, `WakeUpPromptCoordinator`, `AppDelegate.handle`. Device (build 3-6, user notes): Skip and Undo pass, I'm Up pass, prompt "I'm up" pass, prompt survives cleared notification and Focus, prompt gone after follow-up rings. Not seen on device: the notification's own "I'm up" button (see human items). |
 | 3 | `swift test` on Linux passes for BirdiCore (DST, 14-day window, skip, Wake-Up Check timing); GitHub Actions on every push generates the project, builds all targets, runs tests, fails on NC/ND license, missing file or unlisted sound | VERIFIED | Ran `bash scripts/swift-test-core.sh`: **215 tests in 16 suites passed** (matches the reported 215). DST tests present (`springForwardNewYork`, `fallBackNewYorkFiresOnce`, Sydney); window tests in `ResyncTests`. Ran `python3 -m unittest discover -s scripts -p 'test_*.py'`: 56 tests OK. `python3 scripts/check_sounds.py`: `sounds.json OK: 8 sounds` (all CC0-1.0). `ci-macos.yml` runs xcodegen, sound check, guards, target/scheme check, BirdiCore and BirdiShared tests, app build and test with zero-test guards, Info.plist checks, on every push and PR. macOS CI run 50465550533 (tree identical to `a3a2106`) and the earlier run 50464474443 (242 app tests, 0 failures), plus Linux run 50464415513, are green; I did not re-run them (I re-counted 242 `func test` in `BirdiTests`, equal to the reported count). |
 | 4 | A signed TestFlight build from the CI deploy workflow installs on the iPhone; an alarm set in it rings at the chosen time with the chosen bundled tone while closed and locked, showing the BirdiWidgets Lock Screen alert | VERIFIED | `deploy.yml` archives signed with the API key, number = run number (checked in-file), uploads via `exportArchive`. Device: builds 3 to 6 installed (deploy run 50368732608 for build 3); SC4 test "SC4" alarm rang at the chosen minute, played Soft Bell, Lock Screen showed "SC4" (01-SPIKE.md, user note). `AlarmLiveActivity` renders the metadata. |
-| 5 | After a time zone change, and after several days without opening the app, alarms still ring at the correct local time; the spike recorded AlarmKit's tone format, length and location limits and the foreground banner behavior | PARTIAL, PRESENT_BEHAVIOR_UNVERIFIED | Recorded and confirmed: tone format (big/little-endian CAF, PCM WAV, AAC m4a ring; extension required in `named()`), length (20 s file looped past 30 s, no cut-off seen), location (bundle root works), foreground banner (small banner, not full-screen), alarm limit (none up to 200), force-quit alarm still rings. Time zone: Next Alarm card kept the wall-clock time and the notice (banner and notification) worked. NOT confirmed: a ring at the new wall-clock time; 3+ days unopened (skipped by user); reboot. Code is present and wired (`AppLifecycle` zone/day/foreground triggers, BGAppRefresh every ~12 h, 14-day `.fixed` window), so this is not FAILED, but no test or device run exercises it. |
+| 5 | After a time zone change, and after several days without opening the app, alarms still ring at the correct local time; the spike recorded AlarmKit's tone format, length and location limits and the foreground banner behavior | PARTIAL, PRESENT_BEHAVIOR_UNVERIFIED (device checks skipped by user decision, still unverified) | Recorded and confirmed: tone format (big/little-endian CAF, PCM WAV, AAC m4a ring; extension required in `named()`), length (20 s file looped past 30 s, no cut-off seen), location (bundle root works), foreground banner (small banner, not full-screen), alarm limit (none up to 200), force-quit alarm still rings. Time zone: Next Alarm card kept the wall-clock time and the notice (banner and notification) worked. NOT confirmed: a ring at the new wall-clock time; 3+ days unopened; reboot. All three are UAT tests 1 to 3, skipped by the user's decision when closing the phase. Code is present and wired (`AppLifecycle` zone/day/foreground triggers, BGAppRefresh every ~12 h, 14-day `.fixed` window), so this is not FAILED, but no test or device run exercises it. |
 
 **Score:** 4/5 truths verified (1 present, behavior-unverified).
 
@@ -272,21 +280,27 @@ Debt-marker scan (`TBD|FIXME|XXX`) was not run per file beyond the covered set; 
 
 ### Human Verification Required
 
-1. **Unopened-app check (SC5)**: weekday alarm, Birdi not opened for 3 or more days. Expect it to ring each morning. Skipped by the user's choice.
-2. **Ring in the new zone (SC5)**: change the zone to one whose clock has not yet passed the alarm time, open Birdi, wait. Expect a ring at the same wall-clock time.
-3. **Reboot**: restart with an alarm pending. Expect it to ring.
-4. **Notification "I'm up" button**: tap it on the "Are you up?" notification with Birdi closed, backgrounded and open. Expect the follow-up to stay quiet.
-5. **Prompt presentation**: largest text size, VoiceOver, and the follow-up alarm's alert appearing over an open prompt.
-6. **Time zone notice**: banner dismiss, no duplicate on reopen, and the notice staying in Notification Center after its banner goes (build 7 fix).
-7. **Deploy gate**: the real-push check is done (run 50466470514). Only the optional one-run check that a dispatch from a non-main branch skips all jobs remains.
+All 7 items were resolved in `01-UAT.md` as `result: skipped`, reason "deferred by the user when closing Phase 1; re-check on a later build". Skipped means not verified. None passed, none failed.
+
+| # | Item | UAT row | Resolution |
+| - | ---- | ------- | ---------- |
+| 1 | **Unopened-app check (SC5)**: weekday alarm, Birdi not opened for 3 or more days. Expect it to ring each morning. | 1 | SKIPPED by user decision, not verified |
+| 2 | **Ring in the new zone (SC5)**: change the zone to one whose clock has not yet passed the alarm time, open Birdi, wait. Expect a ring at the same wall-clock time. | 2 | SKIPPED by user decision, not verified |
+| 3 | **Reboot**: restart with an alarm pending. Expect it to ring. | 3 | SKIPPED by user decision, not verified |
+| 4 | **Notification "I'm up" button**: tap it on the "Are you up?" notification with Birdi closed, backgrounded and open. Expect the follow-up to stay quiet. | 4 | SKIPPED by user decision, not verified |
+| 5 | **Prompt presentation**: largest text size, VoiceOver, and the follow-up alarm's alert appearing over an open prompt. | 5 | SKIPPED by user decision, not verified |
+| 6 | **Time zone notice**: banner dismiss, no duplicate on reopen, and the notice staying in Notification Center after its banner goes (build 7 fix). | 6 | SKIPPED by user decision, not verified. The UAT row lists only banner dismiss and no duplicate on reopen; the Notification Center part has no UAT row and is equally unverified. |
+| 7 | **Deploy gate**: the real-push check is done (run 50466470514). Only the optional one-run check that a dispatch from a non-main branch skips all jobs remains. | 7 | SKIPPED by user decision, not verified |
+
+Why the status is not `passed`: the decision tree in the verifier instructions makes any human-verification item drive `human_needed`, and Success criterion 5 is a PRESENT_BEHAVIOR_UNVERIFIED truth, which "is never VERIFIED". A user decision to skip is a decision to accept the risk and close the phase; it adds no evidence. The GSD UAT predicate agrees (`phase uat-passed 01 --uat-only` returns `passed: false`, 7 blockers, skipped rows count as not passing). Closing the phase therefore needs the user's explicit acceptance of the unverified items, not a `passed` report.
 
 ### Gaps Summary
 
 No must-have is FAILED. The phase goal is implemented and wired: the Linux core (215 tests) passes in my run, the guards and sound checks pass, and the app tests (242) are green in CI on a tree identical to `a3a2106`, and the gated TestFlight pipeline has now run for real on `main` and uploaded build 7. On a real iPhone the user confirmed the TestFlight install, an alarm ringing locked with the chosen tone and Lock Screen label, force-quit survival, Skip/Undo, I'm Up, and the Wake-Up Check prompt in its final form.
 
-The status stays `human_needed`. The user decided on 2026-12-19 to close Phase 1 with the device items tracked in `01-UAT.md` instead of blocking on them; that does not make them verified. The phase cannot be called `passed` because Success criterion 5 is only partly evidenced. The multi-day unopened-app run was skipped by the user, a ring at the wall-clock time in a new zone was never observed, and reboot was not tested. These are marked `human_needed`, not failed: the code supports them but nothing has exercised them.
+The status stays `human_needed`. On 2026-12-19 the user resolved all 7 human items in `01-UAT.md` as skipped ("deferred by the user when closing Phase 1; re-check on a later build") and chose to close Phase 1 anyway. That is a recorded decision to accept the risk, not verification: 0 of 7 items passed, 7 of 7 skipped, none failed. Success criterion 5 stays only partly evidenced: a ring at the wall-clock time in a new zone was never observed, the multi-day unopened-app run was not done, and reboot was not tested. These are `human_needed`, not failed: the code supports them but nothing has exercised them. The remaining skipped items (notification "I'm up" button, prompt text size and VoiceOver, time zone notice behavior, non-main deploy dispatch) are likewise unobserved.
 
-Known gaps, deferred on purpose and listed in the frontmatter: WR-01 (time zone change drops a pending Skip Next or I'm Up), WR-03, WR-04, WR-05, WR-08 and IN-01 to IN-07. WR-01 and WR-08 touch the phase goal ("ring at the correct wall-clock time") most directly and should be scheduled early in a later phase or a gap-closure plan. One residual not in the review's list: the deploy does not wait for the macOS app tests. The footer copy finding from the first report is closed.
+Review findings deferred by the user and still open (listed in the frontmatter `known_gaps`): WR-01 (time zone change drops a pending Skip Next or I'm Up), WR-03, WR-04, WR-05, WR-08 and IN-01 to IN-07. WR-01 and WR-08 touch the phase goal ("ring at the correct wall-clock time") most directly and should be scheduled early in a later phase or a gap-closure plan. One residual not in the review's list: the deploy does not wait for the macOS app tests. The footer copy finding from the first report is closed.
 
 Method limits: I ran only BirdiCore tests, the script tests, the sound check and the guards. App tests, CI and deploy runs (checked with `gh run view`) and device results are taken from those runs and from `01-SPIKE.md` and `01-16-SUMMARY.md`, which record the user's own notes. The device runs used iOS 27.2.1, not iOS 26.
 
