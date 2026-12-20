@@ -1,7 +1,8 @@
 ---
 phase: "2"
 slug: "sunrise-engine-audio"
-status: draft
+status: approved
+reviewed_at: "2026-12-20"
 shadcn_initialized: false
 preset: none
 created: "2026-12-20"
@@ -238,7 +239,7 @@ Unknown battery (simulator, level -1) counts as plugged in.
 
 ## UI Considerations
 
-Applicable state considerations resolved: 8 covered, 2 backstop, 1 unresolved
+Applicable state considerations resolved: 8 covered, 3 backstop, 1 unresolved. All other probe categories (loading, error, partial, empty, populated on the Next Alarm button, entry alerts, I'm Up capsule, Active Alarm, Home banner, Settings paragraphs, Alarm Editor footer) are dismissed as not applicable: every screen reads local data only and has no network or load state.
 
 | Category | Element(s) | Status | Resolution / Reason |
 |----------|------------|--------|---------------------|
@@ -252,6 +253,7 @@ Applicable state considerations resolved: 8 covered, 2 backstop, 1 unresolved
 | long-text | Next Alarm card Bedside button (interactive-control) | ✅ covered | Label may wrap to 2 lines at large Dynamic Type; button keeps full width |
 | long-text | Bedside peek lines and I'm Up capsule (static-content) | 🧪 backstop | Clock plus peek lines plus capsule must fit the smallest supported iPhone in portrait and iPad in all four orientations without clipping; held-out visual check on the TestFlight build |
 | overflow | Active Alarm on iPad landscape and at accessibility text sizes (nav) | 🧪 backstop | Content must scroll rather than clip and Slide to Wake must stay reachable; visual check on CI screenshot or device |
+| long-text | Bedside screen (unclassified by the probe) | 🧪 backstop | Black cover, drifting clock, peek and swipe gestures are checked visually on a TestFlight build at idle, peek and ramp phases |
 | loading | Volume warning (interactive-control) | ⚠ unresolved | `AVAudioSession.outputVolume` may not be valid before the session is activated [R:A7]; the planner assumes read-after-activate and confirms on the device |
 
 ---
@@ -267,12 +269,12 @@ Applicable state considerations resolved: 8 covered, 2 backstop, 1 unresolved
 
 ## Checker Sign-Off
 
-- [ ] Dimension 1 Copywriting: PASS
-- [ ] Dimension 2 Visuals: PASS
-- [ ] Dimension 3 Color: PASS
-- [ ] Dimension 4 Typography: PASS
-- [ ] Dimension 5 Spacing: PASS
-- [ ] Dimension 6 Registry Safety: PASS
-- [ ] Dimension 7 Inventory Provenance: PASS
+- [x] Dimension 1 Copywriting: PASS
+- [x] Dimension 2 Visuals: PASS
+- [x] Dimension 3 Color: PASS
+- [x] Dimension 4 Typography: PASS
+- [x] Dimension 5 Spacing: PASS
+- [x] Dimension 6 Registry Safety: PASS
+- [x] Dimension 7 Inventory Provenance: PASS
 
-**Approval:** pending
+**Approval:** approved 2026-12-20
