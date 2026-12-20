@@ -217,6 +217,12 @@ fi
 matches="${matches%$'\n'}"
 report "previews-touch-no-real-state" "$matches"
 
+# 13. no-uiscreen-main: iOS 26 deprecates the main-screen accessor, and Bedside Mode must read the screen of the
+#     foreground window scene instead (02-RESEARCH Pitfalls). A non-comment line in the app that names the
+#     accessor is a failure. BSD grep and bash 3.2 safe.
+matches="$(swift_grep 'UIScreen[.]main' Birdi | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//' || true)"
+report "no-uiscreen-main" "$matches"
+
 if [ "$FAILED" -ne 0 ]; then
   exit 1
 fi
