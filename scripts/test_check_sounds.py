@@ -4,6 +4,7 @@ import hashlib
 import itertools
 import json
 import os
+import struct
 import subprocess
 import sys
 import tempfile
@@ -12,6 +13,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CHECKER = "scripts/check_sounds.py"
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import check_sounds  # noqa: E402
+import generate_tones  # noqa: E402
+
+FIXTURE_RATE = 1000  # a low sample rate keeps a 26 second CAF fixture at 52 KB
+DEFAULT_CAF_SECONDS = 1
+DEFAULT_LOOP_SECONDS = 90
 
 
 def entry(sound_id="crisp_chime", **overrides):
@@ -29,12 +38,44 @@ def entry(sound_id="crisp_chime", **overrides):
     return value
 
 
-def build_dir(directory, entries, files=None, schema_version=1):
-    """Write sounds.json and placeholder audio files into `directory`.
+def caf_fixture(seconds, rate=FIXTURE_RATE):
+    """A real LPCM CAF of `seconds` of silence, written with the repo's own CAF writer."""
+    return generate_tones.caf_bytes([0] * int(seconds * rate), rate)
+
+
+def mp4_box(box_type, body):
+    return struct.pack(">I4s", 8 + len(body), box_type) + body
+
+
+def mp4_bytes(seconds, version=0, timescale=1000):
+    """A hand-built MP4: an ftyp box plus a moov box holding one mvhd of the wanted duration."""
+    ticks = int(seconds * timescale)
+    tail = struct.pack(">IHH", 0x00010000, 0x0100, 0) + b"\x00" * 8  # rate, volume, reserved
+    tail += b"\x00" * 36 + b"\x00" * 24 + struct.pack(">I", 1)  # matrix, predefined, next track
+    if version == 1:
+        head = struct.pack(">B3xQQIQ", 1, 0, 0, timescale, ticks)
+    else:
+        head = struct.pack(">B3xIIII", 0, 0, 0, timescale, ticks)
+    ftyp = mp4_box(b"ftyp", b"M4A \x00\x00\x00\x00M4A isom")
+    return ftyp + mp4_box(b"moov", mp4_box(b"mvhd", head + tail))
+
+
+def audio_fixture(name, durations):
+    """Real audio bytes for a file name: an MP4 for .m4a, otherwise an LPCM CAF."""
+    if name.endswith(".m4a"):
+        return mp4_bytes(durations.get(name, DEFAULT_LOOP_SECONDS))
+    return caf_fixture(durations.get(name, DEFAULT_CAF_SECONDS))
+
+
+def build_dir(directory, entries, files=None, schema_version=1, durations=None):
+    """Write sounds.json and small real audio files into `directory`.
 
     `files` defaults to the file name of every entry whose file is a plain string.
+    `durations` maps a file name to the seconds its fixture should report (defaults: 1 s
+    for a CAF, 90 s for an .m4a).
     """
     directory = Path(directory)
+    durations = durations or {}
     manifest = {"schemaVersion": schema_version, "sounds": entries}
     (directory / "sounds.json").write_text(json.dumps(manifest, indent=2) + "\n")
     if files is None:
@@ -43,7 +84,7 @@ def build_dir(directory, entries, files=None, schema_version=1):
         target = directory / name
         if "/" in name or ".." in name:
             continue
-        target.write_bytes(b"caff")
+        target.write_bytes(audio_fixture(name, durations))
 
 
 def run_checker(directory):
@@ -64,6 +105,12 @@ class CheckSoundsTests(unittest.TestCase):
 
     def check(self, entries, files=None, **kwargs):
         build_dir(self.dir, entries, files, **kwargs)
+        return run_checker(self.dir)
+
+    def check_raw(self, entries, file_name, payload):
+        """Run the checker on a directory whose listed file holds exactly `payload`."""
+        build_dir(self.dir, entries)
+        (self.dir / file_name).write_bytes(payload)
         return run_checker(self.dir)
 
     def test_valid_manifest_passes(self):
@@ -258,6 +305,127 @@ class CheckSoundsTests(unittest.TestCase):
     def test_missing_directory_fails(self):
         code, out = run_checker(self.dir / "does_not_exist")
         self.assertEqual(code, 1, out)
+
+    # ---- per-kind rules (D-19): fail closed on duration, extension and unreadable headers ----
+
+    def test_tone_longer_than_25_seconds_fails_naming_the_limit(self):
+        code, out = self.check([entry()], durations={"crisp_chime.caf": 26})
+        self.assertEqual(code, 1, out)
+        self.assertIn("crisp_chime.caf", out)
+        self.assertIn("25 second", out)
+
+    def test_tone_of_20_seconds_passes(self):
+        code, out = self.check([entry()], durations={"crisp_chime.caf": 20})
+        self.assertEqual(code, 0, out)
+
+    def test_tone_listed_as_m4a_fails(self):
+        code, out = self.check([entry(file="crisp_chime.m4a")])
+        self.assertEqual(code, 1, out)
+        self.assertIn("tone", out)
+        self.assertIn(".caf", out)
+
+    def test_tone_with_a_cut_off_caf_header_is_a_violation_not_a_crash(self):
+        for payload in (b"caff", b"caff\x00\x01\x00\x00", b"", b"not a caf file at all"):
+            with self.subTest(payload=payload):
+                code, out = self.check_raw([entry()], "crisp_chime.caf", payload)
+                self.assertEqual(code, 1, out)
+                self.assertIn("crisp_chime.caf", out)
+                self.assertNotIn("Traceback", out)
+
+    def test_loop_of_59_or_181_seconds_fails_naming_the_range(self):
+        for seconds in (59, 181):
+            with self.subTest(seconds=seconds):
+                loop = entry("gentle_birds", file="gentle_birds.m4a", kind="loop")
+                code, out = self.check([loop], durations={"gentle_birds.m4a": seconds})
+                self.assertEqual(code, 1, out)
+                self.assertIn("gentle_birds.m4a", out)
+                self.assertIn("60 to 180", out)
+
+    def test_loop_of_60_90_and_180_seconds_passes(self):
+        for seconds in (60, 90, 180):
+            with self.subTest(seconds=seconds):
+                loop = entry("gentle_birds", file="gentle_birds.m4a", kind="loop")
+                code, out = self.check([loop], durations={"gentle_birds.m4a": seconds})
+                self.assertEqual(code, 0, out)
+
+    def test_loop_listed_as_caf_fails(self):
+        loop = entry("gentle_birds", file="gentle_birds.caf", kind="loop")
+        code, out = self.check([loop])
+        self.assertEqual(code, 1, out)
+        self.assertIn("loop", out)
+        self.assertIn(".m4a", out)
+
+    def test_loop_with_an_unreadable_mp4_is_a_violation_not_a_crash(self):
+        loop = entry("gentle_birds", file="gentle_birds.m4a", kind="loop")
+        for payload in (b"", b"\x00\x00\x00", mp4_bytes(90)[:20], b"ftyp" * 8):
+            with self.subTest(payload=payload):
+                code, out = self.check_raw([loop], "gentle_birds.m4a", payload)
+                self.assertEqual(code, 1, out)
+                self.assertIn("gentle_birds.m4a", out)
+                self.assertNotIn("Traceback", out)
+
+    def test_spike_caf_of_45_seconds_still_passes(self):
+        spike = entry("spike_be_45s", file="spike_be_45s.caf", kind="spike")
+        code, out = self.check([spike], durations={"spike_be_45s.caf": 45})
+        self.assertEqual(code, 0, out)
+
+    def test_missing_file_still_reports_the_missing_message_only(self):
+        code, out = self.check([entry()], files=[])
+        self.assertEqual(code, 1, out)
+        self.assertIn("listed file is missing", out)
+        self.assertNotIn("Traceback", out)
+
+    # ---- the header readers ----
+
+    def test_caf_duration_reads_frames_over_rate(self):
+        path = self.dir / "a.caf"
+        path.write_bytes(caf_fixture(7, rate=2000))
+        self.assertAlmostEqual(check_sounds.caf_duration_seconds(path), 7.0, places=3)
+
+    def test_caf_duration_treats_a_data_size_of_minus_one_as_to_end_of_file(self):
+        body = generate_tones.caf_bytes([0] * 3000, FIXTURE_RATE)
+        marker = body.index(b"data")
+        patched = body[: marker + 4] + struct.pack(">q", -1) + body[marker + 12 :]
+        path = self.dir / "a.caf"
+        path.write_bytes(patched)
+        self.assertAlmostEqual(check_sounds.caf_duration_seconds(path), 3.0, places=3)
+
+    def test_caf_duration_rejects_a_non_lpcm_format(self):
+        data = bytearray(caf_fixture(1))
+        data[data.index(b"lpcm") : data.index(b"lpcm") + 4] = b"aac "
+        path = self.dir / "a.caf"
+        path.write_bytes(bytes(data))
+        with self.assertRaises(ValueError):
+            check_sounds.caf_duration_seconds(path)
+
+    def test_mp4_duration_reads_version_0_and_version_1_mvhd(self):
+        for version in (0, 1):
+            with self.subTest(version=version):
+                path = self.dir / f"v{version}.m4a"
+                path.write_bytes(mp4_bytes(75.5, version=version, timescale=44100))
+                self.assertAlmostEqual(check_sounds.mp4_duration_seconds(path), 75.5, places=2)
+
+    def test_mp4_duration_follows_a_64_bit_box_size(self):
+        plain = mp4_bytes(80)
+        ftyp_size = struct.unpack(">I", plain[:4])[0]
+        moov_body = plain[ftyp_size + 8 :]
+        wide_moov = struct.pack(">I4sQ", 1, b"moov", 16 + len(moov_body)) + moov_body
+        path = self.dir / "wide.m4a"
+        path.write_bytes(plain[:ftyp_size] + wide_moov)
+        self.assertAlmostEqual(check_sounds.mp4_duration_seconds(path), 80.0, places=2)
+
+    def test_mp4_duration_raises_when_there_is_no_moov(self):
+        path = self.dir / "a.m4a"
+        path.write_bytes(mp4_box(b"ftyp", b"M4A \x00\x00\x00\x00"))
+        with self.assertRaises(ValueError):
+            check_sounds.mp4_duration_seconds(path)
+
+    def test_limits_are_the_documented_numbers(self):
+        self.assertEqual(
+            (check_sounds.TONE_MAX_SECONDS, check_sounds.LOOP_MIN_SECONDS, check_sounds.LOOP_MAX_SECONDS),
+            (25, 60, 180),
+        )
+
 
     def test_all_violations_are_reported_sorted(self):
         entries = [
