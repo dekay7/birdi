@@ -7,6 +7,7 @@ import XCTest
 /// or leave it running, and the brightness a killed run left behind (BED-01, BED-02, D-08).
 @MainActor
 final class BedsideCoordinatorTests: XCTestCase {
+    @MainActor
     private struct Rig {
         let services: AppServices
         let screen: FakeScreen

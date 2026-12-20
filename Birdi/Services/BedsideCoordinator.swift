@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 
 /// What the root Bedside cover shows. Plan 02-08 adds `.activeAlarm`.
 enum BedsideRoute: Identifiable, Equatable {
@@ -42,7 +43,7 @@ final class BedsideCoordinator {
         guard session == nil else { return false }
         // A value left behind by a killed run is the real brightness. Give it back before saving a new one,
         // or this run would save the dark screen as the brightness to restore.
-        BedsideSession.recoverSavedBrightness(screen: environment.screen, defaults: defaults)
+        recoverIfNeeded()
         let next = BedsideSession(
             alarmID: alarmID,
             fireDate: fireDate,
@@ -64,6 +65,33 @@ final class BedsideCoordinator {
         } else {
             route = nil
         }
+    }
+
+    // MARK: Scene phase and recovery
+
+    /// What the scene does to Bedside Mode. Going to the background ends it, so a phone left in another app
+    /// never keeps a black, wake-locked screen (user decision D4). A scene that only turns inactive keeps it
+    /// running: an incoming call banner, Control Center and Notification Center all make the scene inactive,
+    /// and Bedside Mode must survive them (plan 02-09 needs it alive for AUD-03). A scene becoming active
+    /// with no session gives back a brightness a killed run left behind.
+    func handleScenePhase(_ phase: ScenePhase) {
+        switch phase {
+        case .background:
+            exitBedside(.background)
+        case .active:
+            if session == nil {
+                recoverIfNeeded()
+            }
+        default:
+            break
+        }
+    }
+
+    /// Restores and clears the brightness a Bedside Mode that never exited saved (Birdi was killed, D-08). It
+    /// does nothing while a session is running, because that session owns the saved value.
+    func recoverIfNeeded() {
+        guard session == nil else { return }
+        BedsideSession.recoverSavedBrightness(screen: environment.screen, defaults: defaults)
     }
 
     private func sessionEnded() {

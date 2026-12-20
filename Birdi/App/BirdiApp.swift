@@ -25,6 +25,9 @@ struct BirdiApp: App {
                 // SCHED-03: listen for time zone and day changes, follow AlarmKit, then bring the schedule
                 // in line with the data.
                 lifecycle.start()
+                // D-08: a Bedside Mode that was killed left the screen dark. Give the brightness back before
+                // anything else, so the first screen the user sees is readable.
+                services.bedside.recoverIfNeeded()
                 // D-08: whether Wake-Up Checks are planned depends on the notification permission, so read
                 // it before the first pass.
                 await services.wakeUpChecks.refreshAuthorization()
@@ -34,6 +37,9 @@ struct BirdiApp: App {
         }
         .onChange(of: scenePhase) { _, phase in
             lifecycle.handleScenePhase(phase)
+            // The background ends Bedside Mode and gives the screen back. An inactive scene (a call banner,
+            // Control Center) leaves it running.
+            services.bedside.handleScenePhase(phase)
         }
         // SCHED-04: iOS runs this about once a day when it chooses to. The handler tops the window up and
         // asks for the next run.
