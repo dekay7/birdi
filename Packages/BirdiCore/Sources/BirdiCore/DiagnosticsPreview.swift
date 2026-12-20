@@ -30,6 +30,102 @@ public enum DiagnosticsPreview {
 
     /// The test notification's body says it is a test.
     public static let notificationBody = "This is a test from Previews and tests in Settings. Nothing will change."
+
+    /// Shown above every sample banner, so a sample is never taken for a real message.
+    public static let sampleCaption = "Sample only. This is not a real message."
+
+    /// Shown above the full-screen prompt preview.
+    public static let promptPreviewBanner = "Preview only. Nothing you press here changes anything."
+
+    // MARK: Sample data
+
+    /// The words of the full-screen "Are you up?" prompt for a sample alarm that rang at 7:00 and has its
+    /// follow-up at 7:06 on the calendar's day of `now`. It uses the real prompt's own code, so the preview
+    /// words cannot drift from the real ones.
+    public static func samplePrompt(now: Date, calendar: Calendar, locale: Locale) -> WakeUpPromptText {
+        let day = calendar.dateComponents([.year, .month, .day], from: now)
+        func at(minute: Int) -> Date {
+            var parts = day
+            parts.hour = 7
+            parts.minute = minute
+            return calendar.date(from: parts) ?? now
+        }
+        return WakeUpPromptText.make(
+            label: "Sample alarm",
+            ring: at(minute: 0),
+            followUp: at(minute: 6),
+            calendar: calendar,
+            locale: locale
+        )
+    }
+
+    /// A time zone notice from New York to Berlin with one sample alarm that moved to another day, built from
+    /// `now` so its new ring is still ahead. It is only ever shown, never stored.
+    public static func sampleTimeZoneNotice(now: Date, calendar: Calendar) -> TimeZoneChangeNotice {
+        let day = calendar.dateComponents([.year, .month, .day], from: now)
+        var newYork = Calendar(identifier: .gregorian)
+        newYork.timeZone = TimeZone(identifier: "America/New_York") ?? .gmt
+        var berlin = Calendar(identifier: .gregorian)
+        berlin.timeZone = TimeZone(identifier: "Europe/Berlin") ?? .gmt
+
+        func ring(in zoneCalendar: Calendar, daysAhead: Int) -> Date {
+            var parts = day
+            parts.hour = 7
+            parts.minute = 0
+            let base = zoneCalendar.date(from: parts) ?? now
+            return zoneCalendar.date(byAdding: .day, value: daysAhead, to: base) ?? base
+        }
+
+        let change = TimeZoneRingChange(
+            alarmID: alarmID,
+            label: "Sample alarm",
+            oldRing: ring(in: newYork, daysAhead: 1),
+            newRing: ring(in: berlin, daysAhead: 2)
+        )
+        return TimeZoneChangeNotice(
+            detectedAt: now,
+            oldZoneIdentifier: "America/New_York",
+            newZoneIdentifier: "Europe/Berlin",
+            changes: [change]
+        )
+    }
+
+    /// The title and body of the test "Time zone changed" notification: the real words, with "This is a test."
+    /// in front of the body.
+    public static func timeZoneNotificationText(
+        now: Date,
+        calendar: Calendar,
+        locale: Locale
+    ) -> PreviewNotificationText {
+        let notice = sampleTimeZoneNotice(now: now, calendar: calendar)
+        return PreviewNotificationText(
+            title: notice.notificationTitle,
+            body: "This is a test. " + notice.notificationBody(locale: locale)
+        )
+    }
+
+    /// Every message Home can show about the schedule, most serious first, so one control can step through
+    /// them all.
+    public static let sampleScheduleStatuses: [ScheduleStatus] = [
+        .paused(.storageUnavailable),
+        .paused(.fetchFailed),
+        .paused(.alarmKitReadFailed),
+        .denied,
+        .ringOff,
+        .limitReached,
+        .schedulingError,
+    ]
+}
+
+/// The title and body of a notification Birdi sends as a test.
+public struct PreviewNotificationText: Sendable, Equatable {
+    public var title: String
+    public var body: String
+
+    public init(title: String, body: String) {
+        self.title = title
+        self.body = body
+    }
 }
 
 /// What the person last did with a preview, in words. Stored by name, so it is a String raw-value enum.

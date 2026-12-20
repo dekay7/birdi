@@ -18,6 +18,12 @@ final class DiagnosticsPreviewLab {
     /// What the last send of the test "Are you up?" notification did, in words.
     private(set) var notificationStatus: String?
 
+    /// What the last press in the prompt preview was.
+    private(set) var promptResult: String?
+
+    /// What the last send of the test "Time zone changed" notification did, in words.
+    private(set) var timeZoneStatus: String?
+
     /// The last button tapped on a preview notification, with its time. Nil until one is tapped.
     var lastResponse: String? {
         guard let response else { return nil }
@@ -58,28 +64,73 @@ final class DiagnosticsPreviewLab {
     func sendWakeUpCheckPreview() async {
         clearResponse()
         notificationStatus = nil
-        let outcome: PreviewSendOutcome
-        switch await notifier.authorization() {
-        case .authorized:
-            let preview = WakeUpCheckPreview(
-                id: DiagnosticsPreview.wakeUpCheckNotificationID,
-                title: DiagnosticsPreview.notificationTitle,
-                body: DiagnosticsPreview.notificationBody,
-                payload: WakeUpCheckPayload(alarmID: DiagnosticsPreview.alarmID, originalFireDate: now()),
-                delay: TimeInterval(DiagnosticsPreview.notificationDelaySeconds)
-            )
-            do {
-                try await notifier.sendWakeUpCheckPreview(preview)
-                outcome = .sentAfter(seconds: DiagnosticsPreview.notificationDelaySeconds)
-            } catch {
-                outcome = .failed(error.localizedDescription)
-            }
-        case .denied:
-            outcome = .notificationsOff
-        case .notDetermined:
-            outcome = .notificationsNotAllowedYet
+        let preview = WakeUpCheckPreview(
+            id: DiagnosticsPreview.wakeUpCheckNotificationID,
+            title: DiagnosticsPreview.notificationTitle,
+            body: DiagnosticsPreview.notificationBody,
+            payload: WakeUpCheckPayload(alarmID: DiagnosticsPreview.alarmID, originalFireDate: now()),
+            delay: TimeInterval(DiagnosticsPreview.notificationDelaySeconds)
+        )
+        let outcome = await send(success: .sentAfter(seconds: DiagnosticsPreview.notificationDelaySeconds)) {
+            try await $0.sendWakeUpCheckPreview(preview)
         }
         notificationStatus = outcome.text
+    }
+
+    /// Sends the test "Time zone changed" notification now, when notifications are already allowed.
+    func sendTimeZonePreview() async {
+        timeZoneStatus = nil
+        let text = DiagnosticsPreview.timeZoneNotificationText(now: now(), calendar: calendar(), locale: locale)
+        let outcome = await send(success: .sentNow) {
+            try await $0.sendTimeZonePreview(
+                id: DiagnosticsPreview.timeZoneNotificationID,
+                title: text.title,
+                body: text.body
+            )
+        }
+        timeZoneStatus = outcome.text
+    }
+
+    /// Reads the notification permission, which never prompts, and either sends or says why nothing was sent.
+    private func send(
+        success: PreviewSendOutcome,
+        _ deliver: (any PreviewNotifier) async throws -> Void
+    ) async -> PreviewSendOutcome {
+        switch await notifier.authorization() {
+        case .authorized:
+            do {
+                try await deliver(notifier)
+                return success
+            } catch {
+                return .failed(error.localizedDescription)
+            }
+        case .denied:
+            return .notificationsOff
+        case .notDetermined:
+            return .notificationsNotAllowedYet
+        }
+    }
+
+    // MARK: The full-screen prompt and the sample banners
+
+    /// The words of the prompt preview: sample alarm, rang at 7:00, follow-up at 7:06.
+    func promptText() -> WakeUpPromptText {
+        DiagnosticsPreview.samplePrompt(now: now(), calendar: calendar(), locale: locale)
+    }
+
+    /// The preview's "I'm up" button. It records what was pressed and nothing else.
+    func promptImUpPressed() {
+        promptResult = PreviewResult.promptImUp.line
+    }
+
+    /// The preview's "Not yet" button. It records what was pressed and nothing else.
+    func promptNotYetPressed() {
+        promptResult = PreviewResult.promptNotYet.line
+    }
+
+    /// The sample notice behind the sample Home banner. It is built fresh and never stored.
+    func sampleTimeZoneNotice() -> TimeZoneChangeNotice {
+        DiagnosticsPreview.sampleTimeZoneNotice(now: now(), calendar: calendar())
     }
 
     /// Records the button tapped on a preview notification. The delegate calls this for a response that

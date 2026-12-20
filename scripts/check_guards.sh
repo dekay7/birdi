@@ -191,6 +191,32 @@ fi
 matches="${matches%$'\n'}"
 report "scheduler-no-empty-on-read-failure" "$matches"
 
+# 12. previews-touch-no-real-state: Settings, Diagnostics, Previews and tests never reaches real state (T-01-50).
+#     A preview that reached the scheduler, the engine, the store, the wake records or the real notifiers and
+#     coordinators could cancel a real follow-up alarm or write a real record. The preview seam, the lab and the
+#     screen must not name any of them, and must not ask for a permission (D-08). A non-comment line that names
+#     one is a failure. The BirdiCore preview file must not hold the quoted real Wake-Up Check prefix: a preview
+#     id with that prefix is deleted by the next resync as stale (T-01-53). BSD grep and bash 3.2 safe.
+matches=""
+for f in Birdi/Services/PreviewNotifier.swift Birdi/Services/DiagnosticsPreviewLab.swift Birdi/Views/Diagnostics/PreviewsAndTestsView.swift; do
+  if [ -f "$f" ]; then
+    found="$(grep -nE 'requestAuthorization|resyncAll|\.scheduler|\.engine|\.library|\.container|mainContext|ModelContext|WakeRecord|WakeAlarm|ScheduledOccurrenceStore|wakeUpChecks|wakeUpPrompts|timeZoneChanges|labRegistry|\.recorder' "$f" \
+      | grep -vE '^[0-9]+:[[:space:]]*//' | sed "s|^|${f}:|" || true)"
+    if [ -n "$found" ]; then
+      matches="${matches}${found}"$'\n'
+    fi
+  fi
+done
+PREVIEW_CORE="Packages/BirdiCore/Sources/BirdiCore/DiagnosticsPreview.swift"
+if [ -f "$PREVIEW_CORE" ]; then
+  found="$(grep -nF '"wakeupcheck.' "$PREVIEW_CORE" | sed "s|^|${PREVIEW_CORE}:|" || true)"
+  if [ -n "$found" ]; then
+    matches="${matches}${found}"$'\n'
+  fi
+fi
+matches="${matches%$'\n'}"
+report "previews-touch-no-real-state" "$matches"
+
 if [ "$FAILED" -ne 0 ]; then
   exit 1
 fi

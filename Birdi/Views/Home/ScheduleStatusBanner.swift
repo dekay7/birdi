@@ -21,23 +21,7 @@ struct ScheduleStatusBanner: View {
 
     var body: some View {
         if let status = Self.status(services: services) {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(status.message)
-                        .font(.subheadline)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    if status == .denied {
-                        Button("Open Settings") { openSettings() }
-                            .buttonStyle(.bordered)
-                    }
-                }
-            }
-            .padding()
-            .background(.thinMaterial)
-            .accessibilityElement(children: .contain)
+            ScheduleStatusBannerContent(status: status, onOpenSettings: { openSettings() })
         }
     }
 
@@ -63,5 +47,33 @@ struct ScheduleStatusBanner: View {
         if let url = URL(string: UIApplication.openSettingsURLString) {
             openURL(url)
         }
+    }
+}
+
+/// The banner's layout for one status. Alarms Home shows it with a real Open Settings closure, and Settings,
+/// Diagnostics, Previews and tests shows the same view for each sample status with no closure, so the preview
+/// has no Open Settings button. The button shows only for `.denied`, and only when the closure exists.
+struct ScheduleStatusBannerContent: View {
+    let status: ScheduleStatus
+    let onOpenSettings: (() -> Void)?
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(status.message)
+                    .font(.subheadline)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if status == .denied, let onOpenSettings {
+                    Button("Open Settings") { onOpenSettings() }
+                        .buttonStyle(.bordered)
+                }
+            }
+        }
+        .padding()
+        .background(.thinMaterial)
+        .accessibilityElement(children: .contain)
     }
 }

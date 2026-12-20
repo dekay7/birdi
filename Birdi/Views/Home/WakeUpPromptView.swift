@@ -1,13 +1,16 @@
 import BirdiCore
 import SwiftUI
 
-/// The full-screen "Are you up?" prompt (CHK-02). It only shows what the coordinator holds and calls the
-/// coordinator's two answers; the rule that decides whether it exists lives in BirdiCore.
+/// The full-screen "Are you up?" prompt (CHK-02). It only shows the words it is given and calls the two
+/// closures it is given; the rule that decides whether it exists lives in BirdiCore. Alarms Home passes the
+/// coordinator's two answers, and Settings, Diagnostics, Previews and tests passes closures that only record a
+/// preview result, so the preview is this exact layout.
 ///
 /// There is no mascot art here: the mascot belongs to the empty state and the briefing only.
 struct WakeUpPromptView: View {
-    let prompt: WakeUpPrompt
-    let prompts: WakeUpPromptCoordinator
+    let text: WakeUpPromptText
+    let onImUp: () -> Void
+    let onNotYet: () -> Void
 
     var body: some View {
         ScrollView {
@@ -18,15 +21,15 @@ struct WakeUpPromptView: View {
                     .accessibilityHidden(true)
                     .padding(.top, 32)
 
-                Text(prompt.text.title)
+                Text(text.title)
                     .font(.largeTitle.bold())
                     .multilineTextAlignment(.center)
                     .accessibilityAddTraits(.isHeader)
 
                 VStack(spacing: 8) {
-                    Text(prompt.text.detail)
+                    Text(text.detail)
                         .font(.title3)
-                    Text(prompt.text.followUpLine)
+                    Text(text.followUpLine)
                         .font(.body)
                         .foregroundStyle(.secondary)
                 }
@@ -34,7 +37,7 @@ struct WakeUpPromptView: View {
 
                 VStack(spacing: 12) {
                     Button {
-                        Task { await prompts.confirmCurrent() }
+                        onImUp()
                     } label: {
                         Text(WakeUpPromptText.confirmTitle)
                             .font(.title3.weight(.semibold))
@@ -45,7 +48,7 @@ struct WakeUpPromptView: View {
                     .accessibilityLabel("I'm up. Cancels the follow-up alarm.")
 
                     Button {
-                        prompts.notYet()
+                        onNotYet()
                     } label: {
                         Text(WakeUpPromptText.declineTitle)
                             .frame(maxWidth: .infinity)
@@ -93,7 +96,11 @@ private struct WakeUpPromptCover: ViewModifier {
             }
             .fullScreenCover(isPresented: $isShowing) {
                 if let prompt = lastPrompt ?? currentPrompt {
-                    WakeUpPromptView(prompt: prompt, prompts: prompts)
+                    WakeUpPromptView(
+                        text: prompt.text,
+                        onImUp: { Task { await prompts.confirmCurrent() } },
+                        onNotYet: { prompts.notYet() }
+                    )
                 }
             }
     }
