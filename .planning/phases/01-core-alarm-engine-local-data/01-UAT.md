@@ -19,17 +19,17 @@ awaiting: none (all items skipped by the user, see Deferred Follow-Ups)
 ### 1. Success criterion 5 unopened-app check: weekday alarm, Birdi not opened for 3 or more days
 expected: Alarm rings every morning at the chosen time
 result: skipped
-reason: deferred by the user when closing Phase 1; re-check on a later build
+reason: skipped by the user (multi-day check) or optional (non-main deploy dispatch); not verified
 
 ### 2. Success criterion 5 ring in the new zone: change the zone to one whose clock has not passed the alarm time, open Birdi, wait
 expected: Alarm rings at the same wall-clock time in the new zone
-result: skipped
-reason: deferred by the user when closing Phase 1; re-check on a later build
+result: passed
+note: reported by the user: it rings at the new zone's wall-clock time, but only after Birdi was opened to register the zone change (iOS gives Birdi no wake-up on a zone change; review finding WR-08, a platform limit)
 
 ### 3. Reboot with a pending alarm
 expected: Alarm still rings
-result: skipped
-reason: deferred by the user when closing Phase 1; re-check on a later build
+result: passed
+note: reported by the user: the alarm survived the reboot and rang
 
 ### 4. Tap 'I'm up' on the Wake-Up Check notification itself (app closed, backgrounded, open)
 expected: Follow-up alarm stays quiet and the check is recorded as passed
@@ -43,21 +43,21 @@ note: reported by the user on build 7 as working at the largest text size; Voice
 
 ### 6. Time zone notice: banner dismiss, and no duplicate notice when Birdi is reopened
 expected: Dismissed notice stays dismissed; reopening does not repeat it
-result: skipped
-reason: deferred by the user when closing Phase 1; re-check on a later build
+result: passed
+note: reported by the user: the banner does not come back and does not notify twice
 
 ### 7. Deploy gate: confirm the TestFlight job is skipped on a manual dispatch from a non-main branch (optional, one run)
 expected: All three jobs skipped, no secret read
 result: skipped
-reason: deferred by the user when closing Phase 1; re-check on a later build
+reason: skipped by the user (multi-day check) or optional (non-main deploy dispatch); not verified
 
 ## Summary
 
 total: 7
-passed: 2
+passed: 5
 issues: 0
 pending: 0
-skipped: 5
+skipped: 2
 blocked: 0
 
 ## Gaps
