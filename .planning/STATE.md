@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 01
 current_phase_name: Core Alarm Engine & Local Data
 status: executing
-stopped_at: Completed 01-19-PLAN.md
-last_updated: "2026-12-19T08:26:35.130Z"
+stopped_at: Completed 01-20-PLAN.md
+last_updated: "2026-12-20T01:41:28.220Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 01 execution started
-state_head: 136d2d30f927d25f7d172744f620a397b1cd0260
+state_head: c379fea37eb2a9925f0bdd3fa47ed0eb1195e4fb
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 20
-  completed_plans: 19
+  completed_plans: 20
   percent: 0
 ---
 
@@ -75,6 +75,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 01 P18 | 60 min | 3 tasks | 14 files |
 | Phase 01 P16 | n/a | 3 tasks | 1 files |
 | Phase 01 P19 | 100 min | 3 tasks | 11 files |
+| Phase 01 P20 | 95min | 3 tasks | 20 files |
 
 ## Accumulated Context
 
@@ -128,6 +129,7 @@ Recent decisions affecting current work:
 - [Phase 01]: 01-18: start and end timers through an injected sleeper keep the prompt in step with the clock while Birdi is open (orchestrator and user direction)
 - [Phase 01]: Resync passes gate on every input they cannot trust: a failed store open, saved-alarm read or AlarmKit read ends the pass untouched and shows a paused banner at top priority (CR-01, WR-02)
 - [Phase 01]: Deploy runs only from main and only after the guards and BirdiCore tests; the real dispatch boundary is a GitHub Environment limited to main, a repository setting the owner has not made (WR-06)
+- [Phase 01]: 01-20: Not yet only dismisses the notification (not a snooze); previews live in Settings, Diagnostics, Previews and tests and are marked by a fixed sentinel alarm ID routed before every real branch; platform limit on time zone wake-ups recorded, not fixed
 
 ### Pending Todos
 
@@ -149,6 +151,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-12-19T08:26:35.090Z
-Stopped at: Completed 01-19-PLAN.md
+Last session: 2026-12-20T01:41:28.143Z
+Stopped at: Completed 01-20-PLAN.md
 Resume file: None
