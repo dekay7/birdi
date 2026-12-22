@@ -1,3 +1,4 @@
+import BirdiCore
 import SwiftUI
 import XCTest
 
@@ -12,6 +13,14 @@ final class BedsideCoordinatorTests: XCTestCase {
         let services: AppServices
         let screen: FakeScreen
         let defaults: UserDefaults
+        let engine: FakeAlarmEngine
+        let clock: TestClock
+        let calendar: Calendar
+
+        /// 07:00 on Tuesday 2026-12-22, the first time the default alarm rings after the rig's clock.
+        var tuesday7: Date {
+            calendar.date(from: DateComponents(year: 2026, month: 12, day: 22, hour: 7))!
+        }
 
         var coordinator: BedsideCoordinator { services.bedside }
         var savedBrightness: Double? {
@@ -22,14 +31,36 @@ final class BedsideCoordinatorTests: XCTestCase {
     private func makeRig(brightness: Double? = 0.6) -> Rig {
         let screen = FakeScreen(brightness: brightness)
         let defaults = UserDefaults(suiteName: "birdi.tests.\(UUID().uuidString)")!
+        // Monday 2026-12-21 12:00 in New York, like the scheduler harness, so the default alarm's next
+        // occurrence is Tuesday 07:00.
+        let calendar = SchedulerHarness.newCalendar()
+        let clock = TestClock(calendar.date(from: DateComponents(year: 2026, month: 12, day: 21, hour: 12))!)
+        let engine = FakeAlarmEngine()
         let services = AppServices.make(
-            engine: FakeAlarmEngine(),
+            engine: engine,
             inMemory: true,
             defaults: defaults,
             isPad: false,
-            bedsideEnvironment: .fake(screen: screen)
+            bedsideEnvironment: .fake(screen: screen),
+            now: { clock.now },
+            calendar: { calendar }
         )
-        return Rig(services: services, screen: screen, defaults: defaults)
+        return Rig(services: services, screen: screen, defaults: defaults, engine: engine, clock: clock, calendar: calendar)
+    }
+
+    /// Saves the default alarm, schedules it, follows AlarmKit with a long debounce (so no resync re-creates
+    /// what a test removes), and returns the Tuesday 07:00 primary the Bedside session will watch.
+    private func scheduleAndObserve(_ rig: Rig) async throws -> ScheduledOccurrence {
+        await rig.services.library.create(AlarmDraft.newAlarm())
+        await rig.services.scheduler.resyncAll(reason: .launch)
+        rig.services.scheduler.liveAlarmDebounce = .seconds(60)
+        rig.services.scheduler.startObserving()
+        await Task.yield()
+        return try XCTUnwrap(
+            rig.services.scheduler.scheduledEntries().first {
+                $0.occurrence.kind == .primary && $0.occurrence.fireDate == rig.tuesday7
+            }
+        )
     }
 
     private func start(_ rig: Rig) -> Bool {
@@ -117,5 +148,36 @@ final class BedsideCoordinatorTests: XCTestCase {
 
         XCTAssertEqual(rig.screen.brightness, 0.4)
         XCTAssertTrue(rig.screen.setCalls.isEmpty)
+    }
+
+    // MARK: The alarm stops ringing (ACT-04, D-12)
+
+    func testStoppingTheBedsideAlarmClosesBedsideModeAndGivesTheScreenBack() async throws {
+        let rig = makeRig(brightness: 0.6)
+        let entry = try await scheduleAndObserve(rig)
+        defer { rig.services.scheduler.stopObserving() }
+        XCTAssertTrue(rig.coordinator.start(alarmID: entry.occurrence.alarmID, fireDate: entry.occurrence.fireDate))
+        XCTAssertEqual(rig.coordinator.bedsideTargetID, entry.alarmKitID)
+        XCTAssertEqual(rig.screen.brightness, 0)
+
+        // The alarm starts ringing: Birdi notices, and Bedside Mode stays on.
+        rig.clock.now = rig.tuesday7
+        rig.engine.setState(.alerting, for: entry.alarmKitID)
+        await rig.engine.emitLiveAlarms()
+        let began = await waitUntil { rig.coordinator.ringingAlarmID == entry.alarmKitID }
+        XCTAssertTrue(began, "the ring was not noticed")
+        XCTAssertNotNil(rig.coordinator.session)
+
+        // Someone stops it on AlarmKit's banner: the alarm leaves AlarmKit's live set.
+        await rig.engine.cancel(id: entry.alarmKitID)
+        await rig.engine.emitLiveAlarms()
+        let closed = await waitUntil { rig.coordinator.session == nil }
+        XCTAssertTrue(closed, "Bedside Mode stayed on after the alarm stopped")
+
+        XCTAssertNil(rig.coordinator.route)
+        XCTAssertNil(rig.coordinator.ringingAlarmID)
+        XCTAssertEqual(rig.screen.brightness, 0.6)
+        XCTAssertFalse(rig.screen.isIdleTimerDisabled)
+        XCTAssertNil(rig.savedBrightness)
     }
 }
