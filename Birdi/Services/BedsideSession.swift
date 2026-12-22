@@ -17,6 +17,8 @@ struct BedsideEnvironment {
     /// Where the sunrise's light updates go. The no-op until Phase 5 adds HomeKit, so no HomeKit code is on the
     /// alarm path (SUN-03).
     var light: any LightControlService = NoOpLightControlService()
+    /// Makes the player for one session's pre-alarm sound. The default is silent, so only the live app plays.
+    var makeAudioPlayer: @MainActor () -> any AudioPlaying = { FakeAudio() }
 
     /// A wait that is cancelled with the tick loop, never reached in a test.
     nonisolated static let hourSleep: WakeUpPromptCoordinator.Sleeper = { _ in
@@ -29,7 +31,8 @@ struct BedsideEnvironment {
             screen: UIKitScreen(),
             sleep: WakeUpPromptCoordinator.systemSleep,
             tickSleep: WakeUpPromptCoordinator.systemSleep,
-            light: NoOpLightControlService()
+            light: NoOpLightControlService(),
+            makeAudioPlayer: { SystemAudioPlayer() }
         )
     }
 
@@ -103,6 +106,8 @@ final class BedsideSession {
     /// The ramp's brightness from the last tick, 0 until the window opens.
     @ObservationIgnored private var rampBrightness = 0.0
     @ObservationIgnored private var sunriseEngine: SunriseEngine?
+    /// The pre-alarm sound, nil when the alarm has none (D-16).
+    @ObservationIgnored private var audio: PreAlarmAudioController?
     /// The loop that calls `tick()` once a second. Cancelled by `exit(_:)`.
     @ObservationIgnored private var tickTask: Task<Void, Never>?
 
@@ -139,26 +144,54 @@ final class BedsideSession {
 
     // MARK: Sunrise (SUN-01)
 
-    /// Builds the wake window and the engine from the stored alarm and starts the one second loop. A session with
-    /// no alarm behind it (no services, or the alarm is gone) has no sunrise and stays black.
+    /// Builds the wake window, the engine and the sound from the stored alarm and starts the one second loop. A
+    /// session with no alarm behind it (no services, or the alarm is gone) has no sunrise and stays black.
     private func startSunrise() {
         guard let alarm = alarm() else { return }
-        sunriseEngine = SunriseEngine(window: WakeWindow(fireDate: fireDate, spec: alarm.spec), sunrise: alarm.sunrise)
+        let window = WakeWindow(fireDate: fireDate, spec: alarm.spec)
+        sunriseEngine = SunriseEngine(window: window, sunrise: alarm.sunrise)
+        startAudio(alarm: alarm, window: window)
+        startTickLoop()
+    }
+
+    private func startTickLoop() {
         let sleep = environment.tickSleep
         tickTask = Task { [weak self] in
             while !Task.isCancelled {
                 // `self` is only held for the tick itself, not across the wait.
-                guard self?.runLoopTick() == true else { return }
-                await sleep(1)
+                guard let wait = self?.runLoopTick() else { return }
+                await sleep(wait)
             }
         }
     }
 
-    /// One pass of the loop. False once the session is over, which ends the loop.
-    private func runLoopTick() -> Bool {
-        guard isActive else { return false }
+    /// One pass of the loop. It returns how long to wait for the next one, or nil once the session is over,
+    /// which ends the loop. The wait is one second, cut short so a tick lands on the alarm time: the sound's
+    /// fade there is only one second long (D-14).
+    private func runLoopTick() -> TimeInterval? {
+        guard isActive else { return nil }
         tick()
-        return true
+        guard let services else { return 1 }
+        let remaining = fireDate.timeIntervalSince(services.scheduler.now())
+        return remaining > 0 ? min(1, max(remaining, 0.01)) : 1
+    }
+
+    // MARK: Pre-alarm sound (AUD-01)
+
+    /// Sets up the alarm's chosen loop. No sound chosen, or one that is not bundled, means silence and no player.
+    private func startAudio(alarm: WakeAlarm, window: WakeWindow) {
+        guard let services, let soundID = alarm.audio.preAlarmSoundID,
+            let fileName = services.catalog.loopFileName(for: soundID),
+            let url = Bundle.main.url(forResource: fileName, withExtension: nil)
+        else { return }
+        audio = PreAlarmAudioController(
+            player: environment.makeAudioPlayer(), fileURL: url, window: window,
+            maxVolume: alarm.audio.preAlarmMaxVolume)
+    }
+
+    /// An alarm is ringing: the sound stops at once, the session stays (D-14).
+    func stopAudio() {
+        audio?.alarmBegan()
     }
 
     /// Recomputes the sunrise from the scheduler's clock and applies it. Nothing is accumulated between ticks,
@@ -176,6 +209,7 @@ final class BedsideSession {
         rampBrightness = output.screenBrightness ?? 0
         applyBrightness(targetBrightness)
         if let command = output.light { send(command) }
+        audio?.update(now: now)
     }
 
     /// Hands one light update to the light service without waiting for it. Errors are ignored on purpose: lights
@@ -282,6 +316,8 @@ final class BedsideSession {
         isActive = false
         tickTask?.cancel()
         tickTask = nil
+        audio?.stop()
+        audio = nil
         isPeeking = false
         isImUpRevealed = false
         let screen = environment.screen

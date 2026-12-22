@@ -1,0 +1,234 @@
+import AVFoundation
+import BirdiCore
+import Foundation
+
+// The pre-alarm sound of Bedside Mode (AUD-01, AUD-02, AUD-03). This is the only file in the app that plays
+// audio or configures the audio session. Everything above it talks to `AudioPlaying`, so the whole behavior runs
+// in CI against `FakeAudio` without playing anything.
+
+/// What the system says about Birdi's audio being interrupted, by a phone call for example.
+enum AudioInterruption: Equatable {
+    case began
+    case ended
+}
+
+/// One looping sound.
+@MainActor
+protocol AudioPlaying: AnyObject {
+    /// Gets the looping sound ready. Throws when the audio session or the file will not open.
+    func prepare(fileURL: URL) throws
+    /// Starts or continues playback. False when the system refused.
+    func play() -> Bool
+    func pause()
+    /// Ends playback and gives the audio session back.
+    func stop()
+    /// Ramps the volume down to silence over `seconds`. Setting `volume` afterwards cancels the ramp.
+    func fadeOut(over seconds: TimeInterval)
+    /// The player's own volume, 0...1. The device volume scales it; Birdi never changes that one (D-15).
+    var volume: Float { get set }
+    var isPlaying: Bool { get }
+    /// The device volume, 0...1. Read only.
+    func outputVolume() -> Float
+    var onInterruption: ((AudioInterruption) -> Void)? { get set }
+}
+
+/// The real player.
+///
+/// The session is `.playAndRecord` with `.defaultToSpeaker` and no other option (user decision 2026-12-20,
+/// replacing `.playback`): `.playback` follows an idle Bluetooth route, so the sound could vanish into earbuds
+/// in their case, while this pair keeps the speaker. Birdi never records and never touches the audio input.
+@MainActor
+final class SystemAudioPlayer: AudioPlaying {
+    private var player: AVAudioPlayer?
+    var onInterruption: ((AudioInterruption) -> Void)?
+
+    var volume: Float = 0 {
+        didSet { player?.volume = volume }
+    }
+
+    var isPlaying: Bool { player?.isPlaying ?? false }
+
+    func prepare(fileURL: URL) throws {
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
+        try session.setActive(true)
+        let next = try AVAudioPlayer(contentsOf: fileURL)
+        next.numberOfLoops = -1
+        next.volume = volume
+        next.prepareToPlay()
+        player = next
+    }
+
+    func play() -> Bool {
+        player?.play() ?? false
+    }
+
+    func pause() {
+        player?.pause()
+    }
+
+    func stop() {
+        guard player != nil else { return }
+        player?.stop()
+        player = nil
+        try? AVAudioSession.sharedInstance().setActive(false)
+    }
+
+    func fadeOut(over seconds: TimeInterval) {
+        player?.setVolume(0, fadeDuration: seconds)
+    }
+
+    func outputVolume() -> Float {
+        AVAudioSession.sharedInstance().outputVolume
+    }
+}
+
+/// In-memory player used by tests and previews. It records what it was asked to do and plays nothing.
+@MainActor
+final class FakeAudio: AudioPlaying {
+    enum Call: Equatable {
+        case prepare(URL)
+        case play
+        case pause
+        case stop
+        case volume(Float)
+        case fadeOut(TimeInterval)
+    }
+
+    private(set) var calls: [Call] = []
+    private(set) var isPlaying = false
+    var onInterruption: ((AudioInterruption) -> Void)?
+
+    var volume: Float = 1 {
+        didSet { calls.append(.volume(volume)) }
+    }
+
+    func prepare(fileURL: URL) throws {
+        calls.append(.prepare(fileURL))
+    }
+
+    func play() -> Bool {
+        calls.append(.play)
+        isPlaying = playResult
+        return playResult
+    }
+
+    func pause() {
+        calls.append(.pause)
+        isPlaying = false
+    }
+
+    func stop() {
+        calls.append(.stop)
+        isPlaying = false
+    }
+
+    func fadeOut(over seconds: TimeInterval) {
+        calls.append(.fadeOut(seconds))
+    }
+
+    func outputVolume() -> Float {
+        outputVolumeValue
+    }
+
+    // MARK: Test controls
+
+    /// What `outputVolume()` reports.
+    var outputVolumeValue: Float = 0.5
+    /// False plays a system that refuses to start, as during a phone call.
+    var playResult = true
+
+    /// Plays the system reporting an interruption.
+    func emit(_ interruption: AudioInterruption) {
+        onInterruption?(interruption)
+    }
+
+    var playCount: Int { calls.filter { $0 == .play }.count }
+
+    var preparedURL: URL? {
+        calls.compactMap { call in
+            if case .prepare(let url) = call { return url }
+            return nil
+        }.last
+    }
+}
+
+/// Drives one player through one wake window: silent start at the window start, up the sunrise's curve, a short
+/// fade at the alarm time (D-13, D-14). It reads no clock; every call is told what time it is.
+@MainActor
+final class PreAlarmAudioController {
+    private let player: any AudioPlaying
+    private let fileURL: URL
+    private let window: WakeWindow
+    private let maxVolume: Float
+    private var isPrepared = false
+    /// When playback started, for the soft start. Nil until it has.
+    private var playbackStartedAt: Date?
+    private var isFadingOut = false
+    /// True once it is over for good.
+    private var isStopped = false
+
+    init(player: any AudioPlaying, fileURL: URL, window: WakeWindow, maxVolume: Float) {
+        self.player = player
+        self.fileURL = fileURL
+        self.window = window
+        self.maxVolume = maxVolume
+    }
+
+    /// Brings the player to where it should be at `now`. Call it once a second and once at the alarm time.
+    func update(now: Date) {
+        guard !isStopped else { return }
+        if now >= window.fireDate {
+            fadeOut(now: now)
+        } else if playbackStartedAt != nil {
+            setVolume(at: now)
+        } else if now >= window.start {
+            start(now: now)
+        }
+    }
+
+    /// An alarm is ringing: silence at once, so the sound never covers AlarmKit's tone (D-14).
+    func alarmBegan() {
+        stop()
+    }
+
+    /// Ends playback for good.
+    func stop() {
+        guard !isStopped else { return }
+        isStopped = true
+        player.onInterruption = nil
+        player.stop()
+    }
+
+    private func start(now: Date) {
+        if !isPrepared {
+            guard (try? player.prepare(fileURL: fileURL)) != nil else { return }
+            isPrepared = true
+        }
+        playbackStartedAt = now
+        // The volume is set first, so the sound never starts at full.
+        setVolume(at: now)
+        if !player.play() {
+            playbackStartedAt = nil
+        }
+    }
+
+    /// From the alarm time nothing starts. A playing sound fades over what is left of the second, then stops.
+    private func fadeOut(now: Date) {
+        let end = window.fireDate.addingTimeInterval(AudioLevel.fadeOutSeconds)
+        guard playbackStartedAt != nil, now < end else {
+            stop()
+            return
+        }
+        // Setting the volume would cancel a running fade, so it is set only as the fade starts.
+        guard !isFadingOut else { return }
+        isFadingOut = true
+        setVolume(at: now)
+        player.fadeOut(over: end.timeIntervalSince(now))
+    }
+
+    private func setVolume(at now: Date) {
+        player.volume = AudioLevel.volume(
+            at: now, window: window, maxVolume: maxVolume, playbackStartedAt: playbackStartedAt)
+    }
+}

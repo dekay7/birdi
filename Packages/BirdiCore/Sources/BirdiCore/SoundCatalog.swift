@@ -103,8 +103,13 @@ public struct SoundCatalog: Sendable, Equatable {
         return entry.file
     }
 
+    /// File name of the bundled pre-alarm loop for an id, or nil when the id is unknown or is not a loop.
+    /// Callers then play nothing (D-16).
     public func loopFileName(for loopID: String) -> String? {
-        nil
+        guard let entry = entry(id: loopID), entry.kind == .loop else { return nil }
+        // The manifest names a bundled file, never a path.
+        guard !entry.file.isEmpty, !entry.file.contains("/") else { return nil }
+        return entry.file
     }
 }
 

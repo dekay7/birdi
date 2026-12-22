@@ -211,7 +211,7 @@ final class AudioEngineTests: XCTestCase {
         tick(rig, secondsBefore: 600)
 
         let bundled = try XCTUnwrap(Bundle.main.url(forResource: "gentle_birds", withExtension: "m4a"))
-        XCTAssertEqual(player.preparedURL, bundled)
+        XCTAssertEqual(player.preparedURL?.path, bundled.path)
         XCTAssertTrue(player.isPlaying)
         XCTAssertEqual(Double(player.volume), 0.4 * SunriseCurve.eased(0.5), accuracy: 1e-6)
         XCTAssertEqual(rig.players.all.count, 1)
