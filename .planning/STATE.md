@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 current_phase: 02
 current_phase_name: Sunrise Engine & Audio
-status: executing
-stopped_at: Completed 02-11-PLAN.md
-last_updated: "2026-12-22T18:40:00.093Z"
+status: verifying
+stopped_at: Completed 02-12-PLAN.md
+last_updated: "2026-12-22T19:09:32.370Z"
 last_activity: 2026-12-22
 last_activity_desc: Phase 02 execution started
-state_head: 45e4d61b2acae18af2ed3191d04a45fbbc1ab055
+state_head: 2295b2bac71054262037317f2f49594dd8cbedbf
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 32
-  completed_plans: 31
+  completed_plans: 32
   percent: 17
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-17)
 
 Phase: 02 (Sunrise Engine & Audio) — EXECUTING
 Plan: 12 of 12
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-22 — Phase 02 execution started
 
 Progress: [██░░░░░░░░] 17%
@@ -87,6 +87,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 02 P09 | 30min | 3 tasks | 11 files |
 | Phase 02 P10 | 45min | 3 tasks | 11 files |
 | Phase 02 P11 | 45 min | 2 tasks | 5 files |
+| Phase 02 P12 | 29 min | 2 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -164,6 +165,8 @@ Recent decisions affecting current work:
 - [Phase 02]: 02-10: Bedside Mode ends with the alarm-changed notice only for an occurrence that had been scheduled, and the check is skipped while a resync is running
 - [Phase 02]: 02-11: the saved brightness is deleted only after a write made in the foreground; .active and launch finish the restore (D-23)
 - [Phase 02]: 02-11: a saved value that is not yet confirmed wins over the current reading on enter and resume, so the dimmed value is never saved as the person's
+- [Phase 02]: 02-12: an active call, or an interrupted sound, suspends Bedside Mode in the background; isAudioInterrupted stays for interruptions that are not calls (D-24)
+- [Phase 02]: 02-12: CallKit is imported only in CallObserver.swift and only one Bool leaves it; the mainland China App Store limit is in PROJECT.md
 
 ### Pending Todos
 
@@ -185,6 +188,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-12-22T18:39:59.967Z
-Stopped at: Completed 02-11-PLAN.md
+Last session: 2026-12-22T19:09:32.224Z
+Stopped at: Completed 02-12-PLAN.md
 Resume file: None

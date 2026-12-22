@@ -94,7 +94,7 @@ Plans:
   2. In Bedside Mode during the sunrise window (10, 15, 20 or 30 minutes) the screen ramps from 1800K to 5500K and from 0% to 100% brightness with an I'm Up button, the chosen pre-alarm loop fades in up to the alarm's max volume through the speaker, a phone call pauses it and it resumes if the call ends before the alarm time, and outside Bedside Mode nothing plays or ramps while the Alarm Editor says so plainly
   3. When an alarm fires while Birdi is open, the user sees a full-screen Active Alarm view with Slide to Wake, and dismissing it restores the pre-Bedside brightness
   4. The 5 pre-alarm loops and 2 alarm tones are real CC0 or CC BY recordings, the CI license check passes with them, Settings, About, Acknowledgements credits each one, and Settings explains the Guided Access tip and keeping the phone uncovered
-**Plans:** 11/12 plans executed (7 waves)
+**Plans:** 12/12 plans executed (7 waves)
 Plans:
 **Wave 1**
 - [x] 02-01-PLAN.md: Bedside Mode tracer: card button, black cover with dim clock, swipe-up exit, brightness and auto-lock saved and restored, background exit, crash recovery, guard 13
@@ -120,7 +120,7 @@ Plans:
 - [x] 02-11-PLAN.md: gap closure from the Phase 2 verification: the saved brightness is kept until a restore written in the foreground, also through a phone call and Slide to Wake (CR-01, D-23)
 
 **Wave 7** *(blocked on Wave 6 completion)*
-- [ ] 02-12-PLAN.md: gap closure from a user request: a phone call at any time of night suspends Bedside Mode instead of ending it, with or without a pre-alarm sound (D-24)
+- [x] 02-12-PLAN.md: gap closure from a user request: a phone call at any time of night suspends Bedside Mode instead of ending it, with or without a pre-alarm sound (D-24)
 **UI hint**: yes
 
 ### Phase 3: Heavy Sleeper Challenges
@@ -181,7 +181,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Core Alarm Engine & Local Data | 20/20 | Complete (human checks skipped, see 01-UAT.md) | 2026-12-20 |
-| 2. Sunrise Engine & Audio | 11/12 | In Progress | - |
+| 2. Sunrise Engine & Audio | 12/12 | In Progress | - |
 | 3. Heavy Sleeper Challenges | 0/TBD | Not started | - |
 | 4. Briefing, Watch & Portability | 0/TBD | Not started | - |
 | 5. Paid Entitlements & Ecosystem | 0/TBD | Not started | - |
