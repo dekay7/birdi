@@ -88,7 +88,7 @@ Requirements for the initial release. Each maps to exactly one roadmap phase.
 ### Audio
 
 - [ ] **AUD-01**: In Bedside Mode during the T-X window, the selected pre-alarm loop fades in up to the alarm's `preAlarmMaxVolume`, and no pre-alarm audio plays outside Bedside Mode
-- [ ] **AUD-02**: AudioEngine configures an `AVAudioSession` with `.playback` and overrides to the speaker when no wired headphones are connected, so sound does not route silently to idle Bluetooth earbuds
+- [ ] **AUD-02**: AudioEngine configures an `AVAudioSession` with `.playAndRecord` and `.defaultToSpeaker` and overrides to the speaker when no wired headphones are connected, so sound does not route silently to idle Bluetooth earbuds (user decision 2026-12-20)
 - [ ] **AUD-03**: Pre-alarm audio pauses on a phone call interruption and resumes if the call ends before T=0
 
 ### Sound Library
