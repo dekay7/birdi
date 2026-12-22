@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 02
 current_phase_name: Sunrise Engine & Audio
 status: executing
-stopped_at: Completed 02-10-PLAN.md
-last_updated: "2026-12-22T17:40:44.498Z"
-last_activity: 2026-12-20
+stopped_at: Completed 02-11-PLAN.md
+last_updated: "2026-12-22T18:40:00.093Z"
+last_activity: 2026-12-22
 last_activity_desc: Phase 02 execution started
-state_head: a7a2118a92644500c1070b7401d6efb2f6021ff6
+state_head: 45e4d61b2acae18af2ed3191d04a45fbbc1ab055
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 32
-  completed_plans: 30
+  completed_plans: 31
   percent: 17
 ---
 
@@ -27,10 +27,10 @@ See: .planning/PROJECT.md (updated 2026-12-17)
 
 ## Current Position
 
-Phase: 02 (Sunrise Engine & Audio) — READY TO EXECUTE
-Plan: 10 of 10
+Phase: 02 (Sunrise Engine & Audio) — EXECUTING
+Plan: 12 of 12
 Status: Ready to execute
-Last activity: 2026-12-20 — Phase 02 execution started
+Last activity: 2026-12-22 — Phase 02 execution started
 
 Progress: [██░░░░░░░░] 17%
 
@@ -86,6 +86,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 02 P08 | 52 min | 3 tasks | 12 files |
 | Phase 02 P09 | 30min | 3 tasks | 11 files |
 | Phase 02 P10 | 45min | 3 tasks | 11 files |
+| Phase 02 P11 | 45 min | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -161,6 +162,8 @@ Recent decisions affecting current work:
 - [Phase 02]: 02-09: known gap, a call outside the sound's window (or with no pre-alarm sound) that takes Birdi to the background still ends Bedside Mode
 - [Phase 02]: 02-10: the battery is monitored only during a Bedside session and for the one read before entry, because iOS reports level -1 with monitoring off
 - [Phase 02]: 02-10: Bedside Mode ends with the alarm-changed notice only for an occurrence that had been scheduled, and the check is skipped while a resync is running
+- [Phase 02]: 02-11: the saved brightness is deleted only after a write made in the foreground; .active and launch finish the restore (D-23)
+- [Phase 02]: 02-11: a saved value that is not yet confirmed wins over the current reading on enter and resume, so the dimmed value is never saved as the person's
 
 ### Pending Todos
 
@@ -182,6 +185,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-12-22T12:14:02.471Z
-Stopped at: Completed 02-10-PLAN.md
+Last session: 2026-12-22T18:39:59.967Z
+Stopped at: Completed 02-11-PLAN.md
 Resume file: None
