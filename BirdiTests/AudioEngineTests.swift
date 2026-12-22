@@ -362,31 +362,34 @@ final class AudioEngineTests: XCTestCase {
         player.emit(.began)
         XCTAssertTrue(rig.session.isAudioInterrupted)
 
+        rig.screen.isForeground = false
         rig.session.suspend()
 
         XCTAssertTrue(rig.session.isSuspended)
         XCTAssertTrue(rig.session.isActive)
-        XCTAssertEqual(rig.screen.brightness, 0.6)
+        XCTAssertEqual(rig.screen.setCalls.last, 0.6, "the restore is still tried")
         XCTAssertFalse(rig.screen.isIdleTimerDisabled)
-        XCTAssertNil(rig.savedBrightness)
+        XCTAssertEqual(rig.savedBrightness, 0.6)
         let calls = rig.screen.setCalls
         tick(rig, secondsBefore: 500)
         rig.session.peek()
         XCTAssertEqual(rig.screen.setCalls, calls, "a suspended session leaves the screen alone")
 
-        // The brightness the person has now is the one to give back later.
-        rig.screen.brightness = 0.8
+        // A brightness chosen during the call does not replace the one from before Bedside Mode (D-23).
+        rig.screen.deviceBrightness = 0.8
         rig.clock.now = rig.fireDate.addingTimeInterval(-400)
+        rig.screen.isForeground = true
         rig.session.resume()
 
         XCTAssertFalse(rig.session.isSuspended)
-        XCTAssertEqual(rig.savedBrightness, 0.8)
-        XCTAssertEqual(rig.screen.brightness ?? -1, SunriseCurve.eased(2.0 / 3), accuracy: 1e-9)
+        XCTAssertEqual(rig.savedBrightness, 0.6)
+        XCTAssertEqual(rig.screen.deviceBrightness, SunriseCurve.eased(2.0 / 3), accuracy: 1e-9)
         XCTAssertTrue(rig.screen.isIdleTimerDisabled)
         XCTAssertTrue(player.isPlaying, "the end notice never came, so the resumed tick tries again")
 
         rig.session.exit(.swipeUp)
-        XCTAssertEqual(rig.screen.brightness, 0.8)
+        XCTAssertEqual(rig.screen.deviceBrightness, 0.6)
+        XCTAssertNil(rig.savedBrightness)
     }
 
     func testACallEndingWhileSuspendedDoesNotPlayUntilResumed() async throws {
@@ -408,12 +411,14 @@ final class AudioEngineTests: XCTestCase {
         let player = try XCTUnwrap(rig.players.all.first)
         tick(rig, secondsBefore: 600)
         player.emit(.began)
+        rig.screen.isForeground = false
         rig.session.suspend()
-        rig.screen.brightness = 0.9
+        rig.screen.deviceBrightness = 0.9
 
         rig.session.exit(.background)
 
-        XCTAssertEqual(rig.screen.brightness, 0.9)
+        XCTAssertEqual(rig.screen.deviceBrightness, 0.9)
+        XCTAssertEqual(rig.savedBrightness, 0.6, "kept for the next open")
         XCTAssertEqual(player.calls.last, .stop)
     }
 
@@ -547,23 +552,46 @@ final class AudioEngineTests: XCTestCase {
         let player = try XCTUnwrap(rig.players.all.first)
         player.emit(.began)
 
-        rig.coordinator.handleScenePhase(.inactive)
-        rig.coordinator.handleScenePhase(.background)
+        rig.leave()
         rig.coordinator.handleScenePhase(.background)
 
         XCTAssertEqual(rig.coordinator.route, .bedside)
         XCTAssertEqual(rig.coordinator.session?.isSuspended, true)
-        XCTAssertEqual(rig.screen.brightness, 0.6)
+        XCTAssertEqual(rig.screen.setCalls.last, 0.6)
+        XCTAssertEqual(rig.savedBrightness, 0.6)
         XCTAssertFalse(rig.screen.isIdleTimerDisabled)
 
         rig.clock.now = rig.fireDate.addingTimeInterval(-300)
-        rig.coordinator.handleScenePhase(.active)
+        rig.comeBack()
 
         XCTAssertEqual(rig.coordinator.session?.isSuspended, false)
+        XCTAssertEqual(rig.savedBrightness, 0.6)
         XCTAssertTrue(rig.screen.isIdleTimerDisabled)
         XCTAssertTrue(player.isPlaying)
         rig.coordinator.exitBedside(.swipeUp)
-        XCTAssertEqual(rig.screen.brightness, 0.6)
+        XCTAssertEqual(rig.screen.deviceBrightness, 0.6)
+        XCTAssertNil(rig.savedBrightness)
+    }
+
+    func testACallThenSlideToWakeRestoresTheBrightnessFromBeforeBedsideMode() async throws {
+        let rig = try await makeCoordinatorRig()
+        let player = try XCTUnwrap(rig.players.all.first)
+        player.emit(.began)
+        rig.leave()
+
+        rig.clock.now = rig.fireDate.addingTimeInterval(-300)
+        rig.comeBack()
+        XCTAssertEqual(rig.coordinator.session?.isSuspended, false)
+        XCTAssertEqual(rig.screen.deviceBrightness, SunriseCurve.eased(0.75), accuracy: 1e-9)
+
+        rig.clock.now = rig.fireDate
+        ring(rig, rig.targetID)
+        await rig.coordinator.slideToWake()
+
+        XCTAssertNil(rig.coordinator.session)
+        XCTAssertNil(rig.coordinator.route)
+        XCTAssertEqual(rig.screen.deviceBrightness, 0.6)
+        XCTAssertNil(rig.savedBrightness)
     }
 
     func testReturningAtOrAfterTheAlarmTimeEndsBedsideMode() async throws {
