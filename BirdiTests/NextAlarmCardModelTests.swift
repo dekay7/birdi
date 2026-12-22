@@ -158,6 +158,43 @@ final class NextAlarmCardModelTests: XCTestCase {
         XCTAssertFalse(model.showsImUp)
     }
 
+    // MARK: Bedside Mode availability (BED-01)
+
+    private func makeForBedside(ringsOnThisDevice: Bool, alarmsAuthorized: Bool) throws -> NextAlarmCardModel {
+        try XCTUnwrap(
+            NextAlarmCardModel.make(
+                alarms: [weekdaySpec()],
+                labels: [alarmID: "Work"],
+                now: date(day: 21, hour: 12),
+                calendar: calendar,
+                locale: locale,
+                handled: .none,
+                ringsOnThisDevice: ringsOnThisDevice,
+                alarmsAuthorized: alarmsAuthorized
+            )
+        )
+    }
+
+    func testBedsideIsOnWithTheStartHintByDefault() throws {
+        let model = try XCTUnwrap(make([weekdaySpec()], now: date(day: 21, hour: 12)))
+
+        XCTAssertTrue(model.canStartBedside)
+        XCTAssertEqual(model.bedsideHint, "Dims the screen and keeps it on until your alarm.")
+    }
+
+    func testBedsideIsOffWithTheRingOffHintWhenThisDeviceDoesNotRingAlarms() throws {
+        let model = try makeForBedside(ringsOnThisDevice: false, alarmsAuthorized: true)
+
+        XCTAssertFalse(model.canStartBedside)
+        XCTAssertEqual(model.bedsideHint, "Turn on Ring Alarms on This Device to use Bedside Mode.")
+    }
+
+    func testBedsideIsOffWhenAlarmPermissionIsNotGranted() throws {
+        let model = try makeForBedside(ringsOnThisDevice: true, alarmsAuthorized: false)
+
+        XCTAssertFalse(model.canStartBedside)
+    }
+
     // MARK: Through the library (HOME-02, ACT-01, ACT-02)
 
     private func cardModel(_ r: RecorderHarness, alarm: WakeAlarm) -> NextAlarmCardModel? {
