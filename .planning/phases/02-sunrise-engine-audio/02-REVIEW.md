@@ -1,61 +1,19 @@
 ---
 phase: 02-sunrise-engine-audio
-reviewed: 2026-12-22T12:20:00Z
+reviewed: 2026-12-22T19:13:06Z
 depth: standard
-files_reviewed: 49
+files_reviewed: 7
 files_reviewed_list:
-  - Birdi/App/AppServices.swift
   - Birdi/App/BirdiApp.swift
-  - Birdi/Resources/Sounds/sounds.json
-  - Birdi/Services/AlarmEngine.swift
-  - Birdi/Services/AlarmKitEngine.swift
-  - Birdi/Services/AlarmScheduler.swift
-  - Birdi/Services/AudioEngine.swift
-  - Birdi/Services/BatteryMonitor.swift
   - Birdi/Services/BedsideCoordinator.swift
   - Birdi/Services/BedsideSession.swift
+  - Birdi/Services/CallObserver.swift
   - Birdi/Services/ScreenControlling.swift
-  - Birdi/Services/SunriseEngine.swift
-  - Birdi/Services/WakeUpPromptCoordinator.swift
-  - Birdi/Views/Bedside/ActiveAlarmView.swift
-  - Birdi/Views/Bedside/BedsideCover.swift
-  - Birdi/Views/Bedside/BedsideView.swift
-  - Birdi/Views/Bedside/SlideToWake.swift
-  - Birdi/Views/Diagnostics/PreviewsAndTestsView.swift
-  - Birdi/Views/Editor/SunriseAudioSections.swift
-  - Birdi/Views/Home/AlarmsHomeView.swift
-  - Birdi/Views/Home/BedsideNoticeView.swift
-  - Birdi/Views/Home/NextAlarmCard.swift
-  - Birdi/Views/Home/NextAlarmCardModel.swift
-  - Birdi/Views/Settings/AcknowledgementsView.swift
-  - Birdi/Views/Settings/BedsideSettingsSection.swift
-  - Birdi/Views/Settings/SettingsView.swift
-  - Packages/BirdiCore/Sources/BirdiCore/ActiveAlarm.swift
-  - Packages/BirdiCore/Sources/BirdiCore/AlarmDraft.swift
-  - Packages/BirdiCore/Sources/BirdiCore/AudioLevel.swift
-  - Packages/BirdiCore/Sources/BirdiCore/BedsideEntry.swift
-  - Packages/BirdiCore/Sources/BirdiCore/BedsideText.swift
-  - Packages/BirdiCore/Sources/BirdiCore/ClockDrift.swift
-  - Packages/BirdiCore/Sources/BirdiCore/RingTracker.swift
-  - Packages/BirdiCore/Sources/BirdiCore/SoundCatalog.swift
-  - Packages/BirdiCore/Sources/BirdiCore/SoundCredits.swift
-  - Packages/BirdiCore/Sources/BirdiCore/SunriseCurve.swift
-  - Packages/BirdiCore/Sources/BirdiCore/WakeWindow.swift
-  - Packages/BirdiShared/Sources/BirdiShared/Services/LightControlService.swift
-  - project.yml
-  - scripts/check_guards.sh
-  - scripts/check_sounds.py
-  - scripts/generate_tones.py
-  - scripts/make_sounds.py
-  - BirdiTests/AppBundleTests.swift
   - BirdiTests/AudioEngineTests.swift
   - BirdiTests/BedsideCoordinatorTests.swift
-  - scripts/test_generate_tones.py
-  - scripts/test_make_sounds.py
-  - Packages/BirdiShared/Tests/BirdiSharedTests/ServiceStubTests.swift
 findings:
-  critical: 1
-  warning: 7
+  critical: 0
+  warning: 8
   info: 4
   total: 12
   necessity: 0
@@ -64,81 +22,67 @@ status: issues_found
 
 # Phase 2: Code Review Report
 
-**Reviewed:** 2026-12-22T12:20:00Z
+**Reviewed:** 2026-12-22T19:13:06Z
 **Depth:** standard
-**Files Reviewed:** 49
+**Files Reviewed:** 7
 **Status:** issues_found
 
 ## Summary
 
-The pure logic in BirdiCore (curve, window, volume, ring tracking, battery rule) held up. Nothing found blocks or delays the AlarmKit ring. The defects are in the glue between Bedside Mode and iOS.
+This review covers the gap closure changes since `944fae53` (plans 02-11 and 02-12). CR-01 is fixed in the code. No new critical issue was found. There is one new warning (WR-08): the new call rule can suspend a session whose sound is still playing, and nothing then restarts that sound if iOS stops it silently.
 
-The main one (CR-01): the real screen drops brightness writes when no scene is foreground-active, but the session still deletes the saved brightness. The fake screen used by every test accepts those writes, so the tests pass.
+WR-01 to WR-07 and IN-01 to IN-04 are all still open.
 
-Verification limits:
+| Earlier finding | State after these commits |
+|---|---|
+| CR-01 brightness lost off the foreground | Fixed. Device check still needed |
+| WR-01 | Open. The `.background` branch changed, the no-session case did not |
+| WR-02, WR-03, WR-04 | Open. Line numbers moved |
+| WR-05, WR-06, WR-07 | Open. Cited code not changed |
+| IN-01 | Open. WR-08 adds a second way to reach it |
+| IN-02, IN-03, IN-04 | Open. Cited code not changed |
 
-- No Swift build or test was run (no Xcode here). `scripts/check_sounds.py` and `scripts/check_guards.sh` both pass.
-- Findings about iOS or SwiftUI runtime behavior say so and need a device check.
-- Tests were reviewed selectively. `AudioEngineTests` and `BedsideCoordinatorTests` were read in part. The other Phase 2 test files were only spot-checked or not read, and are not in the file list.
+**How CR-01 was fixed:**
 
-## Critical Issues
+- `UIKitScreen` keeps the screen it captured and writes to it off the foreground.
+- `restoreScreen()` and `recoverSavedBrightness` remove the saved value only after a foreground write.
+- `takeScreen()` prefers a saved value over the current reading, so resume no longer saves the dimmed level.
+- `FakeScreen` now drops off-foreground writes, and tests cover the background, inactive-stop and suspend/resume paths.
 
-### CR-01: Saved brightness is thrown away without being restored when Bedside Mode ends off the foreground
+If iOS drops the background write, the screen stays dim until Birdi is opened again. A stale saved value can also override a brightness chosen in between. Both are the accepted D-23 trade-off and are not listed as findings.
 
-**File:** `Birdi/Services/ScreenControlling.swift:22-35`, `Birdi/Services/BedsideSession.swift:155-177`, `Birdi/Services/BedsideCoordinator.swift:225-233`
+**Scope and limits:**
 
-**Issue:** `UIKitScreen.screen` is nil unless a window scene is `.foregroundActive`, so `setBrightness` then does nothing. `restoreScreen()` calls it anyway and unconditionally removes `savedBrightnessKey`. The user's brightness is lost and `recoverSavedBrightness` cannot repair it. This affects:
-
-- `handleScenePhase(.background)`: the scene is by definition not foreground-active, so every background exit (swipe home, app switch) skips the restore.
-- A ring stopped from AlarmKit's banner or Lock Screen while the scene is inactive or in the background (the D-12 case), a low-battery exit or `.alarmChanged` exit while Control Center or a call banner is up.
-- The phone-call path: `suspend()` skips the restore, then `resume()` calls `takeScreen()`, which saves the still-dimmed value (often 0) as "the brightness to give back". The final exit then restores darkness.
-
-This breaks BED-02 and D-08. The phone can be left at or near black after Bedside Mode has ended. `FakeScreen.setBrightness` writes even when `brightness` is nil, so `testTheBackgroundEndsBedsideModeAndRestoresTheScreen` cannot see it.
-
-**Fix:** Do three things.
-
-1. Keep a reference to the screen captured at entry and write to it regardless of activation state.
-2. Remove the saved key only when the restore is confirmed (a foreground screen exists). The existing `.active` recovery then finishes the job.
-3. On re-entry or resume, prefer a still-present saved value over the current reading.
-
-```swift
-// takeScreen()
-guard let current = screen.brightness else { return false }
-let original = defaults.object(forKey: Self.savedBrightnessKey) as? Double ?? current
-savedBrightness = original
-defaults.set(original, forKey: Self.savedBrightnessKey)
-
-// restoreScreen()
-if let saved { screen.setBrightness(saved) }
-screen.isIdleTimerDisabled = false
-savedBrightness = nil
-if screen.brightness != nil { defaults.removeObject(forKey: Self.savedBrightnessKey) }
-```
-
-iOS may ignore writes made from the background even with a captured reference. If a device check shows that, restore on `.inactive` (keeping the session) and dim again on `.active`, because `.inactive` always comes before `.background`. Make `FakeScreen` drop writes while it has no foreground screen, and add tests for the background, inactive-stop and suspend/resume paths.
+- The seven files above were reviewed. Carried findings in other files were checked at their cited lines only. The previous report covered 49 files.
+- No Swift build or test was run here (no Swift toolchain). `scripts/check_guards.sh` and `scripts/check_sounds.py` pass. The 02-12 summary reports 421 tests with 0 failures in CI; that run was not rechecked.
+- `UIKitScreen` and `SystemCallObserver` have no tests and run only on a phone. A device needs to show that iOS accepts a background brightness write, lists a call before Birdi reaches the background, and refuses to start the pre-alarm sound during a call (D-24 now lets Bedside Mode resume while a call is still active).
 
 ## Warnings
 
 ### WR-01: Backgrounding removes the Active Alarm for a ring that is still sounding, when no Bedside session exists
 
-**File:** `Birdi/Services/BedsideCoordinator.swift:188-194, 225-233`
+**File:** `Birdi/Services/BedsideCoordinator.swift:188-194, 228-235`
 
-**Issue:** On `.background` with `session == nil`, `handleScenePhase` calls `exitBedside(.background)`, whose else branch does `setRoute(nil)`. If an alarm is ringing with Birdi open, pressing the lock button or switching apps removes the Active Alarm. `RingTracker` has already reported `.began`, so it never comes back and Slide to Wake is gone for that ring. With a session, the same event keeps the Active Alarm (`sessionEnded` only clears `.bedside`), and the class comment says only a slide, the ring ending or the system removes it. AlarmKit's own stop control still works. In Phase 3 this would let the user skip a challenge.
+**Issue:** On `.background` with `session == nil`, `handleScenePhase` calls `exitBedside(.background)`, whose else branch does `setRoute(nil)`. If an alarm is ringing with Birdi open, pressing the lock button or switching apps removes the Active Alarm. `RingTracker` has already reported `.began`, so it does not come back and Slide to Wake is gone for that ring. With a session, the same event keeps the Active Alarm (`sessionEnded` only clears `.bedside`), and the class comment says only a slide, the ring ending or the system removes it. AlarmKit's own stop control still works. In Phase 3 this would let the user skip a challenge.
 
 **Fix:**
 ```swift
 case .background:
     guard let session else { return }  // an Active Alarm stays up while its alarm rings
-    if session.isSuspended || session.isAudioInterrupted { session.suspend() } else { exitBedside(.background) }
+    if session.isSuspended || session.isAudioInterrupted || environment.calls.hasActiveCall {
+        session.suspend()
+    } else {
+        exitBedside(.background)
+    }
 ```
 
 ### WR-02: Slide to Wake on a different alarm ends the Bedside session for the morning alarm
 
-**File:** `Birdi/Services/BedsideCoordinator.swift:343-350`
+**File:** `Birdi/Services/BedsideCoordinator.swift:347-354`
 
-**Issue:** `slideToWake()` always calls `exitBedside(.slideToWake)` and `setRoute(nil)`. If a 06:00 alarm or a Wake-Up Check follow-up rings while Bedside Mode waits for 07:00, sliding (the only control on screen) ends the session. The later sunrise and sound never happen, and no notice is left. `handleLive` deliberately keeps the session when the same other alarm is stopped from AlarmKit's banner, so the two stop paths disagree.
+**Issue:** `slideToWake()` always calls `exitBedside(.slideToWake)` and `setRoute(nil)`. If a 06:00 alarm or a Wake-Up Check follow-up rings while Bedside Mode waits for 07:00, sliding (the only control on screen) ends the session. The later sunrise and sound never happen, and no notice is left. `handleLive` keeps the session when the same other alarm is stopped from AlarmKit's banner, so the two stop paths disagree.
 
-Related: the method also clears the route if a second alarm began ringing during the `await`. `SlideToWake`'s `@State isComplete` would carry over if the route changed from one ringing alarm to another, leaving the second slider dead.
+The method also clears the route if a second alarm began ringing during the `await`. `SlideToWake`'s `@State isComplete` would carry over if the route changed from one ringing alarm to another, leaving the second slider dead.
 
 **Fix:**
 ```swift
@@ -152,9 +96,9 @@ Also add `.id(info.alarmKitID)` to `ActiveAlarmView` in `BedsideCover`, and rest
 
 ### WR-03: The Active Alarm can be shown at brightness 0
 
-**File:** `Birdi/Services/BedsideSession.swift:306, 346-348`
+**File:** `Birdi/Services/BedsideSession.swift:322-323, 363-373`
 
-**Issue:** The tick loop keeps running under the Active Alarm and writes `targetBrightness` every second. That is 0 when screen sunrise is off, when sunrise is off, or when another alarm rings before the window opens. The user then has to find Slide to Wake on a screen at minimum brightness. Taps cannot peek, because the Active Alarm covers the Bedside view.
+**Issue:** The tick loop keeps running under the Active Alarm and writes `targetBrightness` every second while Birdi is in the foreground. That is 0 when screen sunrise is off, when sunrise is off, or when another alarm rings before the window opens. The user then has to find Slide to Wake on a screen at minimum brightness. Taps cannot peek, because the Active Alarm covers the Bedside view.
 
 **Fix:** Give the session an `isRinging` flag, set from the `.began` handling and cleared on `.ended`. While set, `targetBrightness` should return at least the saved brightness:
 ```swift
@@ -163,7 +107,7 @@ if isRinging { return max(rampBrightness, savedBrightness ?? Self.peekBrightness
 
 ### WR-04: Bedside Mode runs for alarms that will not ring, and never ends on its own after the alarm time
 
-**File:** `Birdi/Services/BedsideCoordinator.swift:88-117`, `Birdi/Services/BedsideSession.swift:324-336`, `Birdi/Views/Home/NextAlarmCardModel.swift:80`
+**File:** `Birdi/Services/BedsideCoordinator.swift:88-114`, `Birdi/Services/BedsideSession.swift:149-157, 306-348`, `Birdi/Views/Home/NextAlarmCardModel.swift:80`
 
 **Issue:** `canStartBedside` checks only the ring toggle and a denied permission. `start()` checks neither that AlarmKit holds the occurrence nor that `fireDate` is still ahead.
 
@@ -175,7 +119,7 @@ if isRinging { return max(rampBrightness, savedBrightness ?? Self.peekBrightness
 
 ### WR-05: Removed sounds have no migration, and scheduled alarms still name the deleted tone files
 
-**File:** `Packages/BirdiCore/Sources/BirdiCore/AlarmDraft.swift:75-82`, `Packages/BirdiCore/Sources/BirdiCore/Resync.swift:128-139`
+**File:** `Packages/BirdiCore/Sources/BirdiCore/AlarmDraft.swift:78-82`, `Packages/BirdiCore/Sources/BirdiCore/Resync.swift:125-139`
 
 **Issue:** This phase deletes `bright_birdsong.caf`, `rising_tone.caf` and `light_wind`.
 
@@ -185,7 +129,7 @@ if isRinging { return max(rampBrightness, savedBrightness ?? Self.peekBrightness
 
 **Fix:** Add a one-time launch migration that rewrites removed IDs (`crisp_chime`, `gentle_birds`), then cancels and reschedules the affected AlarmKit entries. Storing the tone file name in `ScheduledOccurrence` and including it in the resync diff would cover this and future cases.
 
-Related, from Phase 1 and outside this diff: because the diff ignores the tone and label, editing an alarm's tone does not update occurrences already scheduled. Please track this separately; it affects which sound rings.
+Related, from Phase 1: because the diff ignores the tone and label, editing an alarm's tone does not update occurrences already scheduled. Please track this separately; it affects which sound rings.
 
 ### WR-06: VoiceOver probably loses Exit and I'm Up once the clock fades
 
@@ -199,9 +143,28 @@ Related, from Phase 1 and outside this diff: because the diff ignores the tone a
 
 **File:** `Birdi/Views/Bedside/BedsideCover.swift:20`, `Birdi/App/BirdiApp.swift:19-22`
 
-**Issue:** `handleLive` sets the route even when the alarm editor or Settings sheet is open. A root `fullScreenCover` generally cannot present over a sheet shown by a child view, so Slide to Wake is delayed or never appears. `setRoute` still blocks the Wake-Up prompt. The wake-up prompt has a `homeSheetIsOpen` rule for this reason; the new cover has none. A similar race is possible when a follow-up alarm rings while the "Are you up?" cover is being dismissed. AlarmKit's alert still rings and can be stopped. Needs a device check.
+**Issue:** `handleLive` sets the route even when the alarm editor or Settings sheet is open. A root `fullScreenCover` generally cannot present over a sheet shown by a child view, so Slide to Wake is delayed or never appears. `setRoute` still blocks the Wake-Up prompt. The wake-up prompt has a `homeSheetIsOpen` rule for this reason; the Bedside cover has none. A similar race is possible when a follow-up alarm rings while the "Are you up?" cover is being dismissed. AlarmKit's alert still rings and can be stopped. Needs a device check.
 
 **Fix:** Dismiss Home sheets when an Active Alarm route appears (keeping any editor draft), or present the Active Alarm from the topmost presented controller or a separate window.
+
+### WR-08: A suspend for a call leaves the sound controller in the playing state
+
+**File:** `Birdi/Services/BedsideSession.swift:272-285`, `Birdi/Services/BedsideCoordinator.swift:229-232`, `Birdi/Services/AudioEngine.swift:274-284`
+
+**Issue:** Before 02-12, a session was suspended only when its sound was already interrupted. `hasActiveCall` alone now suspends it, including while the loop is playing and no interruption notice has arrived (and may not, for example for a call that is already on hold after the sound resumed). `suspend()` does not touch `audio`. Birdi declares no audio background mode (`project.yml:43`), so iOS stops the sound of a backgrounded app. On return the controller still believes it is playing and `update` only sets the volume. Unless iOS sends an interruption notice, the loop stays silent for the rest of the window.
+
+No test covers this: the `hasActiveCall` tests use an alarm with no sound or a time before the window, and the sound tests emit `.began` first. The failure itself depends on how iOS reports it, so it needs a device check.
+
+**Fix:** Hold the sound in `suspend()` the same way an interruption does, so the resumed tick starts it again:
+```swift
+func suspend() {
+    guard isActive, !isSuspended else { return }
+    if let services { audio?.handle(.began, now: services.scheduler.now()) }
+    isSuspended = true
+    // ... unchanged
+}
+```
+Add a test with `calls.hasActiveCall = true`, a playing loop and no `.began`, asserting that the player is paused on leave and started again on return. The IN-01 fix would also cover the silent case.
 
 ## Info
 
@@ -231,6 +194,6 @@ Related, from Phase 1 and outside this diff: because the diff ignores the tone a
 
 ---
 
-_Reviewed: 2026-12-22T12:20:00Z_
+_Reviewed: 2026-12-22T19:13:06Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
