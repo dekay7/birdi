@@ -17,7 +17,7 @@ Granularity is not set in config; the 6-phase structure follows the blueprint as
 Decimal phases appear between their surrounding integers in numeric order.
 
 - [x] **Phase 1: Core Alarm Engine & Local Data** - Linux-tested scheduling core, XcodeGen project and CI, local models, rolling AlarmKit scheduler, Alarms Home and Editor, Skip Next, I'm Up, Wake-Up Check, the TestFlight deploy pipeline and the device spike (completed 2026-12-20, closed with the multi-day unopened-app check skipped by the user; see 01-VERIFICATION.md and 01-UAT.md)
-- [ ] **Phase 2: Sunrise Engine & Audio** - Bedside Mode, Kelvin sunrise ramp, pre-alarm soundscapes, foreground Active Alarm view and the final 6 loops + 4 tones
+- [ ] **Phase 2: Sunrise Engine & Audio** - Bedside Mode, Kelvin sunrise ramp, pre-alarm soundscapes, foreground Active Alarm view and the final 5 loops + 2 tones
 - [ ] **Phase 3: Heavy Sleeper Challenges** - Shake, Tap, Mantra and Photo Hunt challenges, 30-minute backup chain, escape hatch and permission fallbacks
 - [ ] **Phase 4: Briefing, Watch & Portability** - Morning Briefing with wake streak and calendar, Apple Watch haptic taps, `.birdi` export/import and reset flows
 - [ ] **Phase 5: Paid Entitlements & Ecosystem** - App Groups, CloudKit sync, real HomeKit sunrise lights and WeatherKit weather
