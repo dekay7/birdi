@@ -55,6 +55,13 @@ struct SlideToWake: View {
         }
         .frame(height: Self.trackHeight)
         .sensoryFeedback(.success, trigger: completions)
+        // One button for VoiceOver and Switch Control: the drag cannot be done with those, so a double tap
+        // completes it (UI-SPEC accessibility). It is the same completion the drag reaches.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(ActiveAlarmText.slideTitle)
+        .accessibilityHint("Stops the alarm.")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { complete() }
     }
 
     private func drag(trackWidth: CGFloat) -> some Gesture {

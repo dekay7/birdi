@@ -34,26 +34,30 @@ struct ActiveAlarmView: View {
             GeometryReader { proxy in
                 ScrollView {
                     VStack(spacing: 0) {
-                        Text(ActiveAlarmText.label(label))
-                            .font(.title2.weight(.semibold))
-                            .foregroundStyle(Self.ink)
-                            .multilineTextAlignment(.center)
-                            .lineLimit(3)
-                            .truncationMode(.tail)
-                            .padding(.top, 64)
+                        // The label and the time read as one heading, so VoiceOver says them together.
+                        VStack(spacing: 8) {
+                            Text(ActiveAlarmText.label(label))
+                                .font(.title2.weight(.semibold))
+                                .foregroundStyle(Self.ink)
+                                .multilineTextAlignment(.center)
+                                .lineLimit(3)
+                                .truncationMode(.tail)
 
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(parts.time)
-                                .font(.system(size: 96, weight: .semibold, design: .rounded))
-                                .minimumScaleFactor(0.5)
-                                .lineLimit(1)
-                            if let dayPeriod = parts.dayPeriod {
-                                Text(dayPeriod)
-                                    .font(.title2.weight(.semibold))
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text(parts.time)
+                                    .font(.system(size: 96, weight: .semibold, design: .rounded))
+                                    .minimumScaleFactor(0.5)
+                                    .lineLimit(1)
+                                if let dayPeriod = parts.dayPeriod {
+                                    Text(dayPeriod)
+                                        .font(.title2.weight(.semibold))
+                                }
                             }
+                            .foregroundStyle(Self.ink)
                         }
-                        .foregroundStyle(Self.ink)
-                        .padding(.top, 8)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(.isHeader)
+                        .padding(.top, 64)
 
                         Color.clear.frame(height: 32)
 

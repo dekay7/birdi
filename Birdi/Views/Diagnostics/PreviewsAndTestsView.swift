@@ -9,6 +9,7 @@ import SwiftUI
 struct PreviewsAndTestsView: View {
     @Environment(AppServices.self) private var services
     @State private var showingPrompt = false
+    @State private var showingActiveAlarm = false
     @State private var showingSampleNotice = false
     /// Which of the sample scheduling messages shows now, or nil when none does.
     @State private var statusIndex: Int?
@@ -52,6 +53,33 @@ struct PreviewsAndTestsView: View {
                 Text("Are you up? prompt")
             } footer: {
                 Text("This is the screen Birdi shows after an alarm with a Wake-Up Check rings. The buttons only close the preview.")
+            }
+
+            Section {
+                Button("Show the Active Alarm screen") {
+                    showingActiveAlarm = true
+                }
+                // Plain words and one closure: no alarm, screen brightness or sound is touched.
+                .fullScreenCover(isPresented: $showingActiveAlarm) {
+                    ActiveAlarmView(
+                        label: "Alarm",
+                        fireDate: Date(),
+                        onSlideToWake: { showingActiveAlarm = false }
+                    )
+                    .overlay(alignment: .top) {
+                        Text("Preview only. Slide to Wake just closes this screen.")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(ActiveAlarmView.ink)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
+                            .padding()
+                            .background(.thinMaterial)
+                    }
+                }
+            } header: {
+                Text("Active Alarm")
+            } footer: {
+                Text("This is the screen Birdi shows when an alarm rings while Birdi is open. Nothing rings and your alarms stay as they are.")
             }
 
             Section {
