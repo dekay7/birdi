@@ -35,7 +35,13 @@ public struct WakeWindow: Equatable, Sendable {
     /// How long the clock takes to fade out at the start of the ramp, in seconds (D-04).
     public static let clockFadeSeconds = 30
 
-    public func clockOpacity(at now: Date) -> Double { 1 }
+    /// How visible the dim clock is: 1 until the window starts, then a linear fade to 0 over the first
+    /// `clockFadeSeconds` of the ramp, and 0 from then on, so the screen becomes one flat wash (D-04).
+    public func clockOpacity(at now: Date) -> Double {
+        let elapsed = now.timeIntervalSince(start)
+        guard elapsed > 0 else { return 1 }
+        return min(max(1 - elapsed / Double(Self.clockFadeSeconds), 0), 1)
+    }
 
     /// Waiting before the start, ramping from the start until the alarm, finished from the alarm on.
     public func phase(at now: Date) -> WakePhase {

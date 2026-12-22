@@ -82,6 +82,9 @@ final class BedsideSession {
     /// The sunrise wash for this moment, set by `tick()`. Nil while waiting for the window, and when the screen
     /// sunrise is off, so the screen stays black.
     private(set) var frame: SunriseFrame?
+    /// How visible the dim clock is, 1 before the window and fading to 0 over the first 30 seconds of the screen
+    /// sunrise (D-04). It stays 1 whenever there is no wash, so the clock never disappears into nothing.
+    private(set) var clockOpacity = 1.0
 
     @ObservationIgnored private(set) weak var services: AppServices?
     @ObservationIgnored private let environment: BedsideEnvironment
@@ -156,10 +159,16 @@ final class BedsideSession {
 
     /// Recomputes the sunrise from the scheduler's clock and applies it. Nothing is accumulated between ticks,
     /// so a late or repeated tick lands on the right value.
+    ///
+    /// The brightness is set on every tick even when it did not change. iOS Auto-Brightness moves the hardware
+    /// value on its own, and setting it again each second puts the ramp back within a second (SUN-02, D-09).
     func tick() {
         guard isActive, let sunriseEngine, let services else { return }
-        let output = sunriseEngine.update(now: services.scheduler.now())
+        let now = services.scheduler.now()
+        let output = sunriseEngine.update(now: now)
         if frame != output.frame { frame = output.frame }
+        let clock = output.frame == nil ? 1 : sunriseEngine.window.clockOpacity(at: now)
+        if clockOpacity != clock { clockOpacity = clock }
         rampBrightness = output.screenBrightness ?? 0
         applyBrightness(targetBrightness)
     }
@@ -220,9 +229,9 @@ final class BedsideSession {
         return BirdiCore.isImUpAvailable(now: services.scheduler.now(), fireDate: fireDate, spec: alarm.spec)
     }
 
-    /// How strongly the I'm Up label shows, 0.40 here. The sunrise plan drives it from the ramp (UI-SPEC: 0.40
-    /// at the start of the window to 0.90 at the alarm), so a dim room is never glared at.
-    var controlOpacity: Double { 0.40 }
+    /// How strongly the I'm Up label shows: 0.40 at the start of the window rising to 0.90 at the alarm (UI-SPEC),
+    /// so a dim room is never glared at. 0.40 whenever there is no wash (D-03).
+    var controlOpacity: Double { frame?.controlOpacity ?? 0.40 }
 
     /// Shows the I'm Up button for about 5 seconds, the first of two steps (a second tap on the labeled button
     /// acts), so a half-asleep tap cannot turn the alarm off (T-02-10). Does nothing outside the window.

@@ -145,6 +145,10 @@ struct BedsideView: View {
             .minimumScaleFactor(0.5)
             .lineLimit(1)
             .padding(.horizontal, 24)
+            // The clock fades out as the sunrise begins (D-04). Only the digits fade: the peek and reveal lines
+            // hang in the overlay below and must stay readable on the wash.
+            .opacity(session.clockOpacity)
+            .animation(.linear(duration: 1), value: session.clockOpacity)
             .accessibilityLabel(
                 BedsideText.clockAccessibilityLabel(time: date, calendar: calendar, locale: .autoupdatingCurrent)
             )
