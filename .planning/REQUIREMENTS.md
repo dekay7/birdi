@@ -87,9 +87,9 @@ Requirements for the initial release. Each maps to exactly one roadmap phase.
 
 ### Audio
 
-- [ ] **AUD-01**: In Bedside Mode during the T-X window, the selected pre-alarm loop fades in up to the alarm's `preAlarmMaxVolume`, and no pre-alarm audio plays outside Bedside Mode
-- [ ] **AUD-02**: AudioEngine configures an `AVAudioSession` with `.playAndRecord` and `.defaultToSpeaker` and overrides to the speaker when no wired headphones are connected, so sound does not route silently to idle Bluetooth earbuds (user decision 2026-12-20)
-- [ ] **AUD-03**: Pre-alarm audio pauses on a phone call interruption and resumes if the call ends before T=0
+- [x] **AUD-01**: In Bedside Mode during the T-X window, the selected pre-alarm loop fades in up to the alarm's `preAlarmMaxVolume`, and no pre-alarm audio plays outside Bedside Mode
+- [x] **AUD-02**: AudioEngine configures an `AVAudioSession` with `.playAndRecord` and `.defaultToSpeaker` and overrides to the speaker when no wired headphones are connected, so sound does not route silently to idle Bluetooth earbuds (user decision 2026-12-20)
+- [x] **AUD-03**: Pre-alarm audio pauses on a phone call interruption and resumes if the call ends before T=0
 
 ### Sound Library
 
@@ -236,9 +236,9 @@ Which phases cover which requirements. Each requirement maps to exactly one phas
 | SUN-01 | Phase 2 | Complete |
 | SUN-02 | Phase 2 | Complete |
 | SUN-03 | Phase 2 | Complete |
-| AUD-01 | Phase 2 | Pending |
-| AUD-02 | Phase 2 | Pending |
-| AUD-03 | Phase 2 | Pending |
+| AUD-01 | Phase 2 | Complete |
+| AUD-02 | Phase 2 | Complete |
+| AUD-03 | Phase 2 | Complete |
 | SND-01 | Phase 2 | Complete |
 | HS-01 | Phase 3 | Pending |
 | HS-02 | Phase 3 | Pending |
