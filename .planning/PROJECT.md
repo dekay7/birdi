@@ -67,6 +67,7 @@ Full list with stable IDs and phase traceability: `.planning/REQUIREMENTS.md` (8
 - **Branding**: The Birdi mascot appears only in the App Icon, the Empty Alarms state and the Morning Briefing header
 - **Sounds**: CC0 or CC BY only; a CI check fails the build on NC/ND entries, missing files or unlisted files
 - **Distribution**: TestFlight builds expire after 90 days; build number equals the GitHub Actions run number
+- **CallKit**: Bedside Mode uses `CXCallObserver` in `Birdi/Services/CallObserver.swift` to see whether a call is active (D-24). Apple does not allow CallKit in apps on the mainland China App Store, so before a public release either leave that storefront out or remove this use
 
 ## Decisions
 
