@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 current_phase: 02
 current_phase_name: Sunrise Engine & Audio
-status: executing
-stopped_at: Completed 02-09-PLAN.md
-last_updated: "2026-12-22T11:28:02.978Z"
+status: verifying
+stopped_at: Completed 02-10-PLAN.md
+last_updated: "2026-12-22T12:14:02.563Z"
 last_activity: 2026-12-20
 last_activity_desc: Phase 02 execution started
-state_head: 11027141885fb388542db67a31422955494e96d9
+state_head: b4eccf2ec0fdc08a981981779e38cd6241d3e038
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 30
-  completed_plans: 29
+  completed_plans: 30
   percent: 17
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-17)
 
 Phase: 02 (Sunrise Engine & Audio) — EXECUTING
 Plan: 10 of 10
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-20 — Phase 02 execution started
 
 Progress: [██░░░░░░░░] 17%
@@ -85,6 +85,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 02 P07 | 56 min | 3 tasks | 11 files |
 | Phase 02 P08 | 52 min | 3 tasks | 12 files |
 | Phase 02 P09 | 30min | 3 tasks | 11 files |
+| Phase 02 P10 | 45min | 3 tasks | 11 files |
 
 ## Accumulated Context
 
@@ -158,6 +159,8 @@ Recent decisions affecting current work:
 - [Phase 02]: 02-09: the tick loop lands a tick on the alarm time and the player ramps to silence itself; one second ticks gave no audible fade
 - [Phase 02]: 02-09: another alarm's ring stops the pre-alarm sound and it returns once that ring is over; USB-C earphones count as wired headphones
 - [Phase 02]: 02-09: known gap, a call outside the sound's window (or with no pre-alarm sound) that takes Birdi to the background still ends Bedside Mode
+- [Phase 02]: 02-10: the battery is monitored only during a Bedside session and for the one read before entry, because iOS reports level -1 with monitoring off
+- [Phase 02]: 02-10: Bedside Mode ends with the alarm-changed notice only for an occurrence that had been scheduled, and the check is skipped while a resync is running
 
 ### Pending Todos
 
@@ -179,6 +182,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-12-22T11:28:02.889Z
-Stopped at: Completed 02-09-PLAN.md
+Last session: 2026-12-22T12:14:02.471Z
+Stopped at: Completed 02-10-PLAN.md
 Resume file: None

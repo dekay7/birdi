@@ -74,9 +74,9 @@ Requirements for the initial release. Each maps to exactly one roadmap phase.
 
 ### Bedside Mode
 
-- [ ] **BED-01**: User can start Bedside Mode from the Next Alarm card and see a full-screen pure black OLED cover with an ultra-dim, red-shifted clock; tapping peeks and swiping up exits
+- [x] **BED-01**: User can start Bedside Mode from the Next Alarm card and see a full-screen pure black OLED cover with an ultra-dim, red-shifted clock; tapping peeks and swiping up exits
 - [x] **BED-02**: Entering Bedside Mode saves the current screen brightness and disables auto-lock; exiting Bedside Mode or dismissing the alarm restores the brightness and re-enables auto-lock
-- [ ] **BED-03**: Entering Bedside Mode while unplugged warns the user, and if battery drops below 15% while unplugged Bedside Mode exits automatically and shows "Bedside Mode paused to save battery. Your alarm is still set."
+- [x] **BED-03**: Entering Bedside Mode while unplugged warns the user, and if battery drops below 15% while unplugged Bedside Mode exits automatically and shows "Bedside Mode paused to save battery. Your alarm is still set."
 - [x] **BED-04**: The Bedside Mode clock drifts a few pixels every minute to prevent OLED burn-in
 
 ### Sunrise
@@ -229,9 +229,9 @@ Which phases cover which requirements. Each requirement maps to exactly one phas
 | SET-03 | Phase 2 | Complete |
 | SET-04 | Phase 4 | Pending |
 | SET-05 | Phase 4 | Pending |
-| BED-01 | Phase 2 | Pending |
+| BED-01 | Phase 2 | Complete |
 | BED-02 | Phase 2 | Complete |
-| BED-03 | Phase 2 | Pending |
+| BED-03 | Phase 2 | Complete |
 | BED-04 | Phase 2 | Complete |
 | SUN-01 | Phase 2 | Complete |
 | SUN-02 | Phase 2 | Complete |
