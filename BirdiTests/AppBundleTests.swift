@@ -32,4 +32,20 @@ final class AppBundleTests: XCTestCase {
             )
         }
     }
+
+    func testEveryLoopInTheManifestResolvesInTheBundle() throws {
+        let manifestURL = try XCTUnwrap(appBundle.url(forResource: "sounds", withExtension: "json"))
+        let catalog = try SoundCatalog.decode(Data(contentsOf: manifestURL))
+        let loops = catalog.sounds.filter { $0.kind == .loop }
+        XCTAssertFalse(loops.isEmpty, "sounds.json lists no pre-alarm loop")
+        for loop in loops {
+            let name = (loop.file as NSString).deletingPathExtension
+            let ext = (loop.file as NSString).pathExtension
+            XCTAssertEqual(ext, "m4a", "\(loop.id) is not an .m4a file")
+            XCTAssertNotNil(
+                appBundle.url(forResource: name, withExtension: ext),
+                "\(loop.file) is listed in sounds.json but missing from the app bundle"
+            )
+        }
+    }
 }
