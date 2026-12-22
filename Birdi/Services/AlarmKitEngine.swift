@@ -57,6 +57,12 @@ final class AlarmKitEngine: AlarmEngine {
         try? AlarmManager.shared.cancel(id: id)
     }
 
+    /// Stops the ring. A fixed one-shot alarm is deleted by AlarmKit afterwards (Phase 1 spike), so a failure
+    /// here only means the alarm was already stopped elsewhere.
+    func stop(id: UUID) async {
+        try? AlarmManager.shared.stop(id: id)
+    }
+
     func readLiveAlarms() async throws -> [LiveAlarm] {
         do {
             return try AlarmManager.shared.alarms.map(Self.liveAlarm)

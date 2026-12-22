@@ -33,6 +33,9 @@ protocol AlarmEngine: AnyObject {
     func requestAuthorization() async -> EngineAuthorization
     func schedule(id: UUID, request: EngineAlarmRequest) async throws
     func cancel(id: UUID) async
+    /// Stops an alarm that is ringing now. For a fixed one-shot alarm AlarmKit then deletes it, so the next
+    /// resync schedules the one that replaces it.
+    func stop(id: UUID) async
     /// Every alarm AlarmKit holds for Birdi. It throws when the system cannot answer, so the scheduler never
     /// mistakes "could not read" for "holds nothing" (WR-02).
     func readLiveAlarms() async throws -> [LiveAlarm]
@@ -67,6 +70,7 @@ final class FakeAlarmEngine: AlarmEngine {
     private(set) var requestCount = 0
     private(set) var scheduleCallCount = 0
     private(set) var cancelledIDs: [UUID] = []
+    private(set) var stoppedIDs: [UUID] = []
     private var states: [UUID: LiveAlarmState] = [:]
     private var authorizationContinuations: [AsyncStream<EngineAuthorization>.Continuation] = []
     private var liveContinuations: [AsyncStream<[LiveAlarm]>.Continuation] = []
@@ -98,6 +102,14 @@ final class FakeAlarmEngine: AlarmEngine {
 
     func cancel(id: UUID) async {
         cancelledIDs.append(id)
+        scheduled[id] = nil
+        states[id] = nil
+    }
+
+    /// Like AlarmKit, a stopped one-shot alarm is gone afterwards. It does not push a live update by itself;
+    /// a test calls `emitLiveAlarms()` when it wants the stream to carry the change.
+    func stop(id: UUID) async {
+        stoppedIDs.append(id)
         scheduled[id] = nil
         states[id] = nil
     }
