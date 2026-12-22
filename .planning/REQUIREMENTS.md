@@ -45,7 +45,7 @@ Requirements for the initial release. Each maps to exactly one roadmap phase.
 - [x] **ACT-01**: User can tap Skip Next on the Next Alarm card to cancel exactly one occurrence of a repeating alarm while later occurrences stay scheduled, and Skip Next on a one-time alarm disables it; `skippedOccurrence` clears once that time passes
 - [x] **ACT-02**: User can tap "I'm Up (Turn Off Alarm)" on the Alarms Home card, once inside the sunrise window (T-X min), to cancel exactly that occurrence before it rings; later occurrences are unaffected
 - [x] **ACT-03**: AlarmScheduler observes `alarmUpdates`, and when an alarm is dismissed or I'm Up is used it stores a `WakeRecord` with the scheduled time, dismissed time and `dismissedEarly`
-- [ ] **ACT-04**: When an alarm fires while Birdi is in the foreground, Birdi detects it through `alarmUpdates` and presents a full-screen Active Alarm view with Slide to Wake, in addition to AlarmKit's banner
+- [x] **ACT-04**: When an alarm fires while Birdi is in the foreground, Birdi detects it through `alarmUpdates` and presents a full-screen Active Alarm view with Slide to Wake, in addition to AlarmKit's banner
 
 ### Wake-Up Check
 
@@ -75,7 +75,7 @@ Requirements for the initial release. Each maps to exactly one roadmap phase.
 ### Bedside Mode
 
 - [ ] **BED-01**: User can start Bedside Mode from the Next Alarm card and see a full-screen pure black OLED cover with an ultra-dim, red-shifted clock; tapping peeks and swiping up exits
-- [ ] **BED-02**: Entering Bedside Mode saves the current screen brightness and disables auto-lock; exiting Bedside Mode or dismissing the alarm restores the brightness and re-enables auto-lock
+- [x] **BED-02**: Entering Bedside Mode saves the current screen brightness and disables auto-lock; exiting Bedside Mode or dismissing the alarm restores the brightness and re-enables auto-lock
 - [ ] **BED-03**: Entering Bedside Mode while unplugged warns the user, and if battery drops below 15% while unplugged Bedside Mode exits automatically and shows "Bedside Mode paused to save battery. Your alarm is still set."
 - [x] **BED-04**: The Bedside Mode clock drifts a few pixels every minute to prevent OLED burn-in
 
@@ -215,7 +215,7 @@ Which phases cover which requirements. Each requirement maps to exactly one phas
 | ACT-01 | Phase 1 | Complete |
 | ACT-02 | Phase 1 | Complete |
 | ACT-03 | Phase 1 | Complete |
-| ACT-04 | Phase 2 | Pending |
+| ACT-04 | Phase 2 | Complete |
 | CHK-01 | Phase 1 | Complete |
 | CHK-02 | Phase 1 | Complete |
 | HOME-01 | Phase 1 | Complete |
@@ -230,7 +230,7 @@ Which phases cover which requirements. Each requirement maps to exactly one phas
 | SET-04 | Phase 4 | Pending |
 | SET-05 | Phase 4 | Pending |
 | BED-01 | Phase 2 | Pending |
-| BED-02 | Phase 2 | Pending |
+| BED-02 | Phase 2 | Complete |
 | BED-03 | Phase 2 | Pending |
 | BED-04 | Phase 2 | Complete |
 | SUN-01 | Phase 2 | Complete |

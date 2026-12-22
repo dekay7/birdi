@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 02
 current_phase_name: Sunrise Engine & Audio
 status: executing
-stopped_at: Completed 02-07-PLAN.md
-last_updated: "2026-12-22T10:00:49.861Z"
+stopped_at: Completed 02-08-PLAN.md
+last_updated: "2026-12-22T10:55:44.868Z"
 last_activity: 2026-12-20
 last_activity_desc: Phase 02 execution started
-state_head: a4bd47484f18600d3a83ede9406d2f9e802faad3
+state_head: b67518dd4d72e205bd7e563c9ac476afee5954c8
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 30
-  completed_plans: 27
+  completed_plans: 28
   percent: 17
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-17)
 ## Current Position
 
 Phase: 02 (Sunrise Engine & Audio) — EXECUTING
-Plan: 8 of 10
+Plan: 9 of 10
 Status: Ready to execute
 Last activity: 2026-12-20 — Phase 02 execution started
 
@@ -83,6 +83,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 02 P05 | 27min | 2 tasks | 7 files |
 | Phase 02 P06 | about 2 h | 3 tasks | 22 files |
 | Phase 02 P07 | 56 min | 3 tasks | 11 files |
+| Phase 02 P08 | 52 min | 3 tasks | 12 files |
 
 ## Accumulated Context
 
@@ -149,6 +150,10 @@ Recent decisions affecting current work:
 - [Phase 02]: 02-05: RingTracker ends a target that vanishes at or after its fire date without ever alerting, exactly once, so a missed alerting update cannot strand Bedside Mode
 - [Phase 02]: Library is 5 loops and 2 tones; morning_forest built at -24.5 LUFS because its source is very quiet
 - [Phase 02]: 02-07: light commands depend on sunrise.isEnabled only (not useScreenSunrise); only the clock digits fade at ramp start so the reveal lines stay readable on the wash
+- [Phase 02]: The Bedside cover keeps one constant item identity so Bedside Mode and the Active Alarm crossfade in place
+- [Phase 02]: When a ring ends and the Bedside session is still running, the route returns to .bedside instead of nil
+- [Phase 02]: A system dismissal of the cover ends Bedside Mode and clears an Active Alarm route (coverDismissed)
+- [Phase 02]: Known limitation: with two alarms ringing at once the Active Alarm view shows and stops only one; AlarmKit's alert covers the other
 
 ### Pending Todos
 
@@ -170,6 +175,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-12-22T10:00:49.776Z
-Stopped at: Completed 02-07-PLAN.md
+Last session: 2026-12-22T10:55:44.788Z
+Stopped at: Completed 02-08-PLAN.md
 Resume file: None
