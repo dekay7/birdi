@@ -467,4 +467,39 @@ final class BedsideCoordinatorTests: XCTestCase {
         XCTAssertTrue(closed)
         XCTAssertFalse(prompts.coverBlocked, "the prompt may appear once the cover closes")
     }
+
+    func testAnotherAlarmRingingDuringBedsideModeGivesTheBedsideScreenBackWhenItStops() async throws {
+        let rig = makeRig(brightness: 0.6)
+        var earlier = AlarmDraft.newAlarm()
+        earlier.hour = 6
+        earlier.minute = 0
+        await rig.services.library.create(earlier)
+        let entry = try await scheduleAndObserve(rig)
+        defer { rig.services.scheduler.stopObserving() }
+        let sixOClock = rig.tuesday7.addingTimeInterval(-3600)
+        let other = try XCTUnwrap(
+            rig.services.scheduler.scheduledEntries().first {
+                $0.occurrence.kind == .primary && $0.occurrence.fireDate == sixOClock
+            }
+        )
+        // Bedside Mode waits for 07:00, and the 06:00 alarm rings while it is running.
+        XCTAssertTrue(rig.coordinator.start(alarmID: entry.occurrence.alarmID, fireDate: entry.occurrence.fireDate))
+        rig.clock.now = sixOClock
+        rig.engine.setState(.alerting, for: other.alarmKitID)
+        await rig.engine.emitLiveAlarms()
+        let shown = await waitUntil { self.activeAlarmInfo(rig)?.alarmKitID == other.alarmKitID }
+        XCTAssertTrue(shown)
+
+        // Stopped on AlarmKit's banner: the session is still running, so its screen must come back. A dimmed
+        // phone that cannot lock must never be left with no cover.
+        await rig.engine.cancel(id: other.alarmKitID)
+        await rig.engine.emitLiveAlarms()
+        let back = await waitUntil { rig.coordinator.route == .bedside }
+        XCTAssertTrue(back, "Bedside Mode was left running with no screen")
+
+        XCTAssertEqual(rig.coordinator.session?.isActive, true)
+        XCTAssertTrue(rig.screen.isIdleTimerDisabled)
+        XCTAssertEqual(rig.savedBrightness, 0.6)
+        XCTAssertEqual(rig.services.wakeUpPrompts.coverBlocked, true)
+    }
 }
