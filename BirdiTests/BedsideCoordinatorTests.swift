@@ -50,8 +50,10 @@ final class BedsideCoordinatorTests: XCTestCase {
 
     /// Saves the default alarm, schedules it, follows AlarmKit with a long debounce (so no resync re-creates
     /// what a test removes), and returns the Tuesday 07:00 primary the Bedside session will watch.
-    private func scheduleAndObserve(_ rig: Rig) async throws -> ScheduledOccurrence {
-        await rig.services.library.create(AlarmDraft.newAlarm())
+    private func scheduleAndObserve(_ rig: Rig, label: String = "") async throws -> ScheduledOccurrence {
+        var draft = AlarmDraft.newAlarm()
+        draft.label = label
+        await rig.services.library.create(draft)
         await rig.services.scheduler.resyncAll(reason: .launch)
         rig.services.scheduler.liveAlarmDebounce = .seconds(60)
         rig.services.scheduler.startObserving()
@@ -167,6 +169,7 @@ final class BedsideCoordinatorTests: XCTestCase {
         let began = await waitUntil { rig.coordinator.ringingAlarmID == entry.alarmKitID }
         XCTAssertTrue(began, "the ring was not noticed")
         XCTAssertNotNil(rig.coordinator.session)
+        XCTAssertEqual(rig.coordinator.route?.id, "activeAlarm-\(entry.alarmKitID.uuidString)")
 
         // Someone stops it on AlarmKit's banner: the alarm leaves AlarmKit's live set.
         await rig.engine.cancel(id: entry.alarmKitID)
@@ -249,5 +252,73 @@ final class BedsideCoordinatorTests: XCTestCase {
         XCTAssertEqual(rig.coordinator.route, .bedside)
         XCTAssertEqual(rig.coordinator.session?.isActive, true)
         XCTAssertEqual(rig.screen.brightness, 0)
+    }
+
+    // MARK: Active Alarm and Slide to Wake (ACT-04, BED-02, D-10, D-11)
+
+    private func activeAlarmInfo(_ rig: Rig) -> ActiveAlarmInfo? {
+        if case .activeAlarm(let info)? = rig.coordinator.route { return info }
+        return nil
+    }
+
+    func testARingingBedsideAlarmOpensTheActiveAlarmAndSlideToWakeStopsItAndGivesTheScreenBack() async throws {
+        let rig = makeRig(brightness: 0.6)
+        let entry = try await scheduleAndObserve(rig, label: "Gym")
+        defer { rig.services.scheduler.stopObserving() }
+        XCTAssertTrue(rig.coordinator.start(alarmID: entry.occurrence.alarmID, fireDate: entry.occurrence.fireDate))
+        XCTAssertEqual(rig.coordinator.route, .bedside)
+
+        // T0: the sunrise is at full, the alarm goes alerting, and the same cover switches to the Active Alarm.
+        rig.clock.now = rig.tuesday7
+        rig.engine.setState(.alerting, for: entry.alarmKitID)
+        await rig.engine.emitLiveAlarms()
+        let shown = await waitUntil { self.activeAlarmInfo(rig) != nil }
+        XCTAssertTrue(shown, "the Active Alarm did not open")
+
+        let info = try XCTUnwrap(activeAlarmInfo(rig))
+        XCTAssertEqual(info.alarmKitID, entry.alarmKitID)
+        XCTAssertEqual(info.alarmID, entry.occurrence.alarmID)
+        XCTAssertEqual(info.label, "Gym")
+        XCTAssertEqual(info.fireDate, rig.tuesday7)
+        XCTAssertEqual(info.kind, .primary)
+        // The session keeps running underneath at full sunrise (D-10).
+        XCTAssertEqual(rig.coordinator.session?.isActive, true)
+        XCTAssertEqual(rig.screen.brightness, 1)
+        XCTAssertTrue(rig.engine.stoppedIDs.isEmpty, "nothing stops the ring until Slide to Wake")
+
+        await rig.coordinator.slideToWake()
+
+        XCTAssertEqual(rig.engine.stoppedIDs, [entry.alarmKitID])
+        XCTAssertNil(rig.coordinator.route)
+        XCTAssertNil(rig.coordinator.session)
+        XCTAssertEqual(rig.screen.brightness, 0.6)
+        XCTAssertFalse(rig.screen.isIdleTimerDisabled)
+        XCTAssertNil(rig.savedBrightness)
+    }
+
+    func testAnEmptyLabelShowsAsAlarmOnTheActiveAlarm() async throws {
+        let rig = makeRig(brightness: 0.6)
+        let entry = try await scheduleAndObserve(rig)
+        defer { rig.services.scheduler.stopObserving() }
+        XCTAssertTrue(rig.coordinator.start(alarmID: entry.occurrence.alarmID, fireDate: entry.occurrence.fireDate))
+
+        rig.clock.now = rig.tuesday7
+        rig.engine.setState(.alerting, for: entry.alarmKitID)
+        await rig.engine.emitLiveAlarms()
+        let shown = await waitUntil { self.activeAlarmInfo(rig) != nil }
+        XCTAssertTrue(shown)
+
+        XCTAssertEqual(activeAlarmInfo(rig)?.label, "Alarm")
+    }
+
+    func testSlideToWakeWithNoActiveAlarmStopsNothing() async {
+        let rig = makeRig(brightness: 0.6)
+        XCTAssertTrue(start(rig))
+
+        await rig.coordinator.slideToWake()
+
+        XCTAssertTrue(rig.engine.stoppedIDs.isEmpty)
+        XCTAssertEqual(rig.coordinator.route, .bedside, "a stray call leaves Bedside Mode alone")
+        XCTAssertEqual(rig.coordinator.session?.isActive, true)
     }
 }
