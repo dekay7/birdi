@@ -111,9 +111,11 @@ final class BedsideCoordinator {
         return nil
     }
 
-    /// The one place `route` is assigned.
+    /// The one place `route` is assigned. The "Are you up?" prompt waits while any cover is showing and
+    /// appears once it closes (research decision D6, T-02-21).
     private func setRoute(_ next: BedsideRoute?) {
         route = next
+        services?.wakeUpPrompts.setCoverBlocked(next != nil)
     }
 
     // MARK: Scene phase and recovery

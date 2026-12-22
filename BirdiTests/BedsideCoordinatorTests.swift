@@ -28,7 +28,7 @@ final class BedsideCoordinatorTests: XCTestCase {
         }
     }
 
-    private func makeRig(brightness: Double? = 0.6) -> Rig {
+    private func makeRig(brightness: Double? = 0.6, notifier: FakeWakeUpCheckNotifier? = nil) -> Rig {
         let screen = FakeScreen(brightness: brightness)
         let defaults = UserDefaults(suiteName: "birdi.tests.\(UUID().uuidString)")!
         // Monday 2026-12-21 12:00 in New York, like the scheduler harness, so the default alarm's next
@@ -41,6 +41,7 @@ final class BedsideCoordinatorTests: XCTestCase {
             inMemory: true,
             defaults: defaults,
             isPad: false,
+            wakeUpNotifier: notifier,
             bedsideEnvironment: .fake(screen: screen),
             now: { clock.now },
             calendar: { calendar }
@@ -389,7 +390,9 @@ final class BedsideCoordinatorTests: XCTestCase {
     }
 
     func testAWakeUpCheckFollowUpRingingWhileBirdiIsOpenAlsoOpensTheActiveAlarm() async throws {
-        let rig = makeRig(brightness: 0.6)
+        // The check alarm is only scheduled when the notifier says notifications are allowed.
+        let rig = makeRig(brightness: 0.6, notifier: FakeWakeUpCheckNotifier(authorization: .authorized))
+        await rig.services.wakeUpChecks.refreshAuthorization()
         var draft = AlarmDraft.newAlarm()
         draft.wakeUpCheckEnabled = true
         draft.wakeUpCheckDelayMinutes = 5
@@ -414,7 +417,8 @@ final class BedsideCoordinatorTests: XCTestCase {
         let info = try XCTUnwrap(activeAlarmInfo(rig))
         XCTAssertEqual(info.kind, .wakeUpCheck)
         XCTAssertEqual(info.alarmKitID, check.alarmKitID)
-        XCTAssertEqual(info.fireDate, rig.tuesday7.addingTimeInterval(5 * 60))
+        // The notification is due 5 minutes after the ring and the follow-up alarm rings a minute later.
+        XCTAssertEqual(info.fireDate, rig.tuesday7.addingTimeInterval(6 * 60))
     }
 
     func testTheSystemTakingTheCoverDownClearsTheActiveAlarmAndEndsBedsideMode() async throws {

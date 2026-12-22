@@ -41,6 +41,9 @@ final class WakeUpPromptCoordinator {
     /// True while Alarms Home has its editor or Settings sheet open. It delays the cover and nothing else, so
     /// `current` stays the one thing the rule decides.
     private(set) var homeSheetIsOpen = false
+    /// True while the Bedside Mode or Active Alarm cover is on screen. Like the Home sheet it delays the
+    /// prompt and nothing else.
+    private(set) var coverBlocked = false
 
     /// The timer that closes the prompt at its follow-up time. Tests read it.
     @ObservationIgnored private(set) var expiryTask: Task<Void, Never>?
@@ -76,8 +79,10 @@ final class WakeUpPromptCoordinator {
         try? await Task.sleep(for: .seconds(seconds))
     }
 
-    /// True when the cover should be on screen: there is a prompt and no Home sheet is open.
-    var isPresentable: Bool { current != nil && !homeSheetIsOpen }
+    /// True when the cover should be on screen: there is a prompt, no Home sheet is open, and no Bedside Mode
+    /// or Active Alarm cover is up. The prompt waits for that cover and appears after it closes (research
+    /// decision D6), so two full-screen covers never stack.
+    var isPresentable: Bool { current != nil && !homeSheetIsOpen && !coverBlocked }
 
     // MARK: The one rule
 
@@ -169,6 +174,16 @@ final class WakeUpPromptCoordinator {
     func setHomeSheetOpen(_ open: Bool) {
         guard homeSheetIsOpen != open else { return }
         homeSheetIsOpen = open
+    }
+
+    /// The Bedside Mode or Active Alarm cover opened or closed. While it is up the prompt waits. When it
+    /// closes the rule runs again, because the follow-up alarm may have rung while the cover was showing.
+    func setCoverBlocked(_ blocked: Bool) {
+        guard coverBlocked != blocked else { return }
+        coverBlocked = blocked
+        if !blocked {
+            evaluate()
+        }
     }
 
     // MARK: Answers
