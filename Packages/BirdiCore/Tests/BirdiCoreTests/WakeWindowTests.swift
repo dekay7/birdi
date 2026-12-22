@@ -1,0 +1,74 @@
+import Foundation
+import Testing
+@testable import BirdiCore
+
+// The wake window is a function of the clock you hand it (SUN-01, D-04). Nothing here reads Date().
+
+@Suite("Wake window (SUN-01)")
+struct WakeWindowTests {
+    private let ny = makeCalendar("America/New_York")
+
+    private func at(_ hour: Int, _ minute: Int, _ second: Int = 0) -> Date {
+        makeDate(ny, 2026, 12, 22, hour, minute, second)
+    }
+
+    private func window(sunriseEnabled: Bool = true, minutes: Int = 20) -> WakeWindow {
+        let spec = AlarmSpec(hour: 7, minute: 0, sunriseEnabled: sunriseEnabled, sunriseDurationMinutes: minutes)
+        return WakeWindow(fireDate: at(7, 0), spec: spec)
+    }
+
+    @Test("a 20 minute sunrise at 07:00 starts at 06:40")
+    func startIsTheSunriseDurationBeforeTheAlarm() {
+        let w = window()
+        #expect(w.start == at(6, 40))
+        #expect(w.fireDate == at(7, 0))
+        for minutes in SunriseConfig.durationOptions {
+            #expect(window(minutes: minutes).start == at(7, 0).addingTimeInterval(-Double(minutes) * 60))
+        }
+    }
+
+    @Test("with sunrise off the window is the 30 minute I'm Up window")
+    func sunriseOffUsesThirtyMinutes() {
+        let w = window(sunriseEnabled: false, minutes: 10)
+        #expect(w.start == at(6, 30))
+        #expect(w.start == imUpWindowStart(fireDate: at(7, 0), spec: AlarmSpec(sunriseEnabled: false)))
+    }
+
+    @Test("progress is 0 at the start, 0.5 halfway, 1 at the alarm and after, clamped before")
+    func progressAcrossTheWindow() {
+        let w = window()
+        #expect(w.progress(at: at(6, 40)) == 0)
+        #expect(w.progress(at: at(6, 50)) == 0.5)
+        #expect(w.progress(at: at(7, 0)) == 1)
+        #expect(w.progress(at: at(7, 5)) == 1)
+        #expect(w.progress(at: at(5, 0)) == 0)
+        #expect(abs(w.progress(at: at(6, 45)) - 0.25) < 1e-12)
+    }
+
+    @Test("the phase is waiting before the window, ramping inside it, finished from the alarm on")
+    func phases() {
+        let w = window()
+        #expect(w.phase(at: at(6, 39, 59)) == .waiting)
+        #expect(w.phase(at: at(6, 40)) == .ramping)
+        #expect(w.phase(at: at(6, 59, 59)) == .ramping)
+        #expect(w.phase(at: at(7, 0)) == .finished)
+        #expect(w.phase(at: at(9, 0)) == .finished)
+        #expect(w.phase(at: at(0, 5)) == .waiting)
+    }
+
+    @Test("a window across a DST change is still exactly its length in elapsed time")
+    func dstSafe() {
+        // 2026-03-08 02:00 New York springs forward. A 30 minute window before 03:10 is 30 real minutes.
+        let fire = makeDate(ny, 2026, 3, 8, 3, 10)
+        let w = WakeWindow(fireDate: fire, spec: AlarmSpec(sunriseEnabled: true, sunriseDurationMinutes: 30))
+        #expect(fire.timeIntervalSince(w.start) == 1800)
+        #expect(w.progress(at: w.start.addingTimeInterval(900)) == 0.5)
+    }
+
+    @Test("an empty window does not divide by zero")
+    func emptyWindow() {
+        let w = WakeWindow(start: at(7, 0), fireDate: at(7, 0))
+        #expect(w.progress(at: at(6, 59)) == 0)
+        #expect(w.progress(at: at(7, 0)) == 1)
+    }
+}
