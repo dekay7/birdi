@@ -660,6 +660,55 @@ final class WakeUpPromptCoordinatorTests: XCTestCase {
         XCTAssertTrue(rig.prompts.isPresentable)
     }
 
+    func testACoverBlocksThePresentationButKeepsThePromptUntilItCloses() async throws {
+        let rig = await makeRig()
+        await rig.addAlarm()
+        rig.clock.now = rig.tuesday(7, 5, 30)
+        rig.prompts.handleScenePhase(.active)
+        XCTAssertTrue(rig.prompts.isPresentable)
+        XCTAssertFalse(rig.prompts.coverBlocked)
+
+        // Bedside Mode or the Active Alarm is on screen: the prompt waits (research decision D6).
+        rig.prompts.setCoverBlocked(true)
+        XCTAssertTrue(rig.prompts.coverBlocked)
+        XCTAssertFalse(rig.prompts.isPresentable)
+        XCTAssertNotNil(rig.prompts.current, "the rule still says there is a prompt")
+
+        rig.prompts.setCoverBlocked(false)
+        XCTAssertFalse(rig.prompts.coverBlocked)
+        XCTAssertTrue(rig.prompts.isPresentable, "the prompt appears right after the cover closes")
+    }
+
+    func testACoverAndAHomeSheetEachHoldThePromptBack() async throws {
+        let rig = await makeRig()
+        await rig.addAlarm()
+        rig.clock.now = rig.tuesday(7, 5, 30)
+        rig.prompts.handleScenePhase(.active)
+
+        rig.prompts.setCoverBlocked(true)
+        rig.prompts.setHomeSheetOpen(true)
+        rig.prompts.setCoverBlocked(false)
+        XCTAssertFalse(rig.prompts.isPresentable, "the sheet is still open")
+
+        rig.prompts.setHomeSheetOpen(false)
+        XCTAssertTrue(rig.prompts.isPresentable)
+    }
+
+    func testACheckWhoseFollowUpRangUnderTheCoverIsGoneWhenTheCoverCloses() async throws {
+        let rig = await makeRig()
+        await rig.addAlarm(oneTime: true)
+        rig.clock.now = rig.tuesday(7, 5, 30)
+        rig.prompts.handleScenePhase(.active)
+        rig.prompts.setCoverBlocked(true)
+
+        // The cover stayed up past the follow-up alarm at 07:06.
+        rig.clock.now = rig.tuesday(7, 6, 30)
+        rig.prompts.setCoverBlocked(false)
+
+        XCTAssertNil(rig.prompts.current, "closing the cover asks the rule again")
+        XCTAssertFalse(rig.prompts.isPresentable)
+    }
+
     func testAHomeSheetThatIsStillOpenWhenTheFollowUpPassesLeavesNothingToShow() async throws {
         let rig = await makeRig()
         await rig.addAlarm(oneTime: true)

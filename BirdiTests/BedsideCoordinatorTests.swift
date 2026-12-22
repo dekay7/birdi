@@ -321,4 +321,146 @@ final class BedsideCoordinatorTests: XCTestCase {
         XCTAssertEqual(rig.coordinator.route, .bedside, "a stray call leaves Bedside Mode alone")
         XCTAssertEqual(rig.coordinator.session?.isActive, true)
     }
+
+    // MARK: The ring ends, rings without Bedside Mode, and the prompt waits (D-10, D-12)
+
+    func testAnActiveAlarmClosesAndBedsideModeEndsWhenAlarmKitStopsTheRing() async throws {
+        let rig = makeRig(brightness: 0.6)
+        let entry = try await scheduleAndObserve(rig)
+        defer { rig.services.scheduler.stopObserving() }
+        XCTAssertTrue(rig.coordinator.start(alarmID: entry.occurrence.alarmID, fireDate: entry.occurrence.fireDate))
+        rig.clock.now = rig.tuesday7
+        rig.engine.setState(.alerting, for: entry.alarmKitID)
+        await rig.engine.emitLiveAlarms()
+        let shown = await waitUntil { self.activeAlarmInfo(rig) != nil }
+        XCTAssertTrue(shown)
+
+        // Stop on AlarmKit's banner: the alarm leaves the live set and Birdi's own stop is never called.
+        await rig.engine.cancel(id: entry.alarmKitID)
+        await rig.engine.emitLiveAlarms()
+        let closed = await waitUntil { rig.coordinator.route == nil }
+        XCTAssertTrue(closed, "the Active Alarm stayed after the ring ended")
+
+        XCTAssertNil(rig.coordinator.session)
+        XCTAssertNil(rig.coordinator.ringingAlarmID)
+        XCTAssertTrue(rig.engine.stoppedIDs.isEmpty)
+        XCTAssertEqual(rig.screen.brightness, 0.6)
+        XCTAssertFalse(rig.screen.isIdleTimerDisabled)
+        XCTAssertNil(rig.savedBrightness)
+    }
+
+    func testARingWithoutBedsideModeOpensTheActiveAlarmAndItsEndClosesIt() async throws {
+        let rig = makeRig(brightness: 0.6)
+        let entry = try await scheduleAndObserve(rig, label: "Gym")
+        defer { rig.services.scheduler.stopObserving() }
+        XCTAssertNil(rig.coordinator.session)
+
+        rig.clock.now = rig.tuesday7
+        rig.engine.setState(.alerting, for: entry.alarmKitID)
+        await rig.engine.emitLiveAlarms()
+        let shown = await waitUntil { self.activeAlarmInfo(rig) != nil }
+        XCTAssertTrue(shown, "a ring with Birdi open and no Bedside Mode did not open the Active Alarm")
+        XCTAssertEqual(activeAlarmInfo(rig)?.label, "Gym")
+        XCTAssertNil(rig.coordinator.session)
+        XCTAssertTrue(rig.screen.setCalls.isEmpty, "no Bedside Mode, so the screen is left alone")
+
+        await rig.engine.cancel(id: entry.alarmKitID)
+        await rig.engine.emitLiveAlarms()
+        let closed = await waitUntil { rig.coordinator.route == nil }
+        XCTAssertTrue(closed)
+        XCTAssertTrue(rig.screen.setCalls.isEmpty)
+    }
+
+    func testSlideToWakeWithoutBedsideModeStopsTheRingAndClosesTheView() async throws {
+        let rig = makeRig(brightness: 0.6)
+        let entry = try await scheduleAndObserve(rig)
+        defer { rig.services.scheduler.stopObserving() }
+        rig.clock.now = rig.tuesday7
+        rig.engine.setState(.alerting, for: entry.alarmKitID)
+        await rig.engine.emitLiveAlarms()
+        let shown = await waitUntil { self.activeAlarmInfo(rig) != nil }
+        XCTAssertTrue(shown)
+
+        await rig.coordinator.slideToWake()
+
+        XCTAssertEqual(rig.engine.stoppedIDs, [entry.alarmKitID])
+        XCTAssertNil(rig.coordinator.route)
+        XCTAssertTrue(rig.screen.setCalls.isEmpty)
+    }
+
+    func testAWakeUpCheckFollowUpRingingWhileBirdiIsOpenAlsoOpensTheActiveAlarm() async throws {
+        let rig = makeRig(brightness: 0.6)
+        var draft = AlarmDraft.newAlarm()
+        draft.wakeUpCheckEnabled = true
+        draft.wakeUpCheckDelayMinutes = 5
+        await rig.services.library.create(draft)
+        await rig.services.scheduler.resyncAll(reason: .launch)
+        rig.services.scheduler.liveAlarmDebounce = .seconds(60)
+        rig.services.scheduler.startObserving()
+        await Task.yield()
+        defer { rig.services.scheduler.stopObserving() }
+        let check = try XCTUnwrap(
+            rig.services.scheduler.scheduledEntries().first {
+                $0.occurrence.kind == .wakeUpCheck && $0.occurrence.originalFireDate == rig.tuesday7
+            }
+        )
+
+        rig.clock.now = check.occurrence.fireDate
+        rig.engine.setState(.alerting, for: check.alarmKitID)
+        await rig.engine.emitLiveAlarms()
+        let shown = await waitUntil { self.activeAlarmInfo(rig) != nil }
+        XCTAssertTrue(shown, "the follow-up alarm did not open the Active Alarm")
+
+        let info = try XCTUnwrap(activeAlarmInfo(rig))
+        XCTAssertEqual(info.kind, .wakeUpCheck)
+        XCTAssertEqual(info.alarmKitID, check.alarmKitID)
+        XCTAssertEqual(info.fireDate, rig.tuesday7.addingTimeInterval(5 * 60))
+    }
+
+    func testTheSystemTakingTheCoverDownClearsTheActiveAlarmAndEndsBedsideMode() async throws {
+        let rig = makeRig(brightness: 0.6)
+        let entry = try await scheduleAndObserve(rig)
+        defer { rig.services.scheduler.stopObserving() }
+        XCTAssertTrue(rig.coordinator.start(alarmID: entry.occurrence.alarmID, fireDate: entry.occurrence.fireDate))
+        rig.clock.now = rig.tuesday7
+        rig.engine.setState(.alerting, for: entry.alarmKitID)
+        await rig.engine.emitLiveAlarms()
+        let shown = await waitUntil { self.activeAlarmInfo(rig) != nil }
+        XCTAssertTrue(shown)
+
+        rig.coordinator.coverDismissed()
+
+        XCTAssertNil(rig.coordinator.route)
+        XCTAssertNil(rig.coordinator.session)
+        XCTAssertEqual(rig.screen.brightness, 0.6)
+        XCTAssertFalse(rig.screen.isIdleTimerDisabled)
+    }
+
+    func testTheAreYouUpPromptWaitsWhileAnyCoverIsShowing() async throws {
+        let rig = makeRig(brightness: 0.6)
+        let prompts = try XCTUnwrap(rig.services.wakeUpPrompts)
+        XCTAssertFalse(prompts.coverBlocked)
+
+        // Bedside Mode on, then off.
+        XCTAssertTrue(start(rig))
+        XCTAssertTrue(prompts.coverBlocked, "Bedside Mode is a cover")
+        rig.coordinator.exitBedside(.swipeUp)
+        XCTAssertFalse(prompts.coverBlocked)
+
+        // An Active Alarm with no Bedside Mode, then its end.
+        let entry = try await scheduleAndObserve(rig)
+        defer { rig.services.scheduler.stopObserving() }
+        rig.clock.now = rig.tuesday7
+        rig.engine.setState(.alerting, for: entry.alarmKitID)
+        await rig.engine.emitLiveAlarms()
+        let shown = await waitUntil { self.activeAlarmInfo(rig) != nil }
+        XCTAssertTrue(shown)
+        XCTAssertTrue(prompts.coverBlocked, "the Active Alarm is a cover")
+
+        await rig.engine.cancel(id: entry.alarmKitID)
+        await rig.engine.emitLiveAlarms()
+        let closed = await waitUntil { rig.coordinator.route == nil }
+        XCTAssertTrue(closed)
+        XCTAssertFalse(prompts.coverBlocked, "the prompt may appear once the cover closes")
+    }
 }
