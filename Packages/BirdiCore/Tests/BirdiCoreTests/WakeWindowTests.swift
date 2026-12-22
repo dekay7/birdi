@@ -71,4 +71,40 @@ struct WakeWindowTests {
         #expect(w.progress(at: at(6, 59)) == 0)
         #expect(w.progress(at: at(7, 0)) == 1)
     }
+
+    // MARK: The clock fades out as the ramp begins (D-04)
+
+    @Test("the clock is fully visible before the window")
+    func clockVisibleBeforeTheWindow() {
+        let w = window()
+        #expect(WakeWindow.clockFadeSeconds == 30)
+        #expect(w.clockOpacity(at: at(3, 0)) == 1)
+        #expect(w.clockOpacity(at: at(6, 39, 59)) == 1)
+        #expect(w.clockOpacity(at: at(6, 40)) == 1)
+    }
+
+    @Test("the clock fades out linearly over the first 30 seconds: 0.5 at 15 seconds, 0 from 30 on")
+    func clockFadesOverThirtySeconds() {
+        let w = window()
+        #expect(w.clockOpacity(at: at(6, 40, 15)) == 0.5)
+        #expect(abs(w.clockOpacity(at: at(6, 40, 6)) - 0.8) < 1e-12)
+        #expect(w.clockOpacity(at: at(6, 40, 30)) == 0)
+        #expect(w.clockOpacity(at: at(6, 41)) == 0)
+        #expect(w.clockOpacity(at: at(6, 55)) == 0)
+    }
+
+    @Test("the clock stays gone once the alarm time has passed")
+    func clockStaysGoneWhenFinished() {
+        let w = window()
+        #expect(w.clockOpacity(at: at(7, 0)) == 0)
+        #expect(w.clockOpacity(at: at(8, 0)) == 0)
+    }
+
+    @Test("the fade is measured from the window start, so a short or long sunrise fades the same")
+    func clockFadeIsIndependentOfTheLength() {
+        for minutes in SunriseConfig.durationOptions {
+            let w = window(minutes: minutes)
+            #expect(w.clockOpacity(at: w.start.addingTimeInterval(15)) == 0.5)
+        }
+    }
 }

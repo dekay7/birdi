@@ -32,6 +32,11 @@ public struct WakeWindow: Equatable, Sendable {
         return min(max(now.timeIntervalSince(start) / length, 0), 1)
     }
 
+    /// How long the clock takes to fade out at the start of the ramp, in seconds (D-04).
+    public static let clockFadeSeconds = 30
+
+    public func clockOpacity(at now: Date) -> Double { 1 }
+
     /// Waiting before the start, ramping from the start until the alarm, finished from the alarm on.
     public func phase(at now: Date) -> WakePhase {
         if now < start { return .waiting }
