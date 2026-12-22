@@ -4,8 +4,8 @@ import XCTest
 
 @testable import Birdi
 
-/// Bedside Mode's battery protection and what Home says afterwards (BED-03, D-07), on a fake screen and a fake
-/// battery. Time is whatever the test sets, and ticks are driven by hand.
+/// Bedside Mode's entry warnings, battery protection and what Home says afterwards (BED-03, D-07, D-15), on a
+/// fake screen and a fake battery. Time is whatever the test sets, and ticks are driven by hand.
 @MainActor
 final class BedsideEntryFlowTests: XCTestCase {
     @MainActor
@@ -31,12 +31,13 @@ final class BedsideEntryFlowTests: XCTestCase {
 
     /// The whole app graph on `defaults`, with the clock on Monday 2026-12-21 12:00 in New York. Calling it a
     /// second time on the same defaults stands for a relaunch.
-    private func makeRig(defaults: UserDefaults? = nil) -> Rig {
+    private func makeRig(defaults: UserDefaults? = nil, volume: Float = 0.5) -> Rig {
         let defaults = defaults ?? makeDefaults()
         let screen = FakeScreen(brightness: 0.6)
         let battery = FakeBattery()
         var environment = BedsideEnvironment.fake(screen: screen)
         environment.battery = battery
+        environment.readOutputVolume = { volume }
         let calendar = SchedulerHarness.newCalendar()
         let clock = TestClock(calendar.date(from: DateComponents(year: 2026, month: 12, day: 21, hour: 12))!)
         let services = AppServices.make(
@@ -55,8 +56,10 @@ final class BedsideEntryFlowTests: XCTestCase {
 
     /// Saves and schedules the default 07:00 alarm.
     @discardableResult
-    private func addAlarm(_ rig: Rig) async -> WakeAlarm {
-        let alarm = await rig.services.library.create(AlarmDraft.newAlarm())
+    private func addAlarm(_ rig: Rig, sound: String? = "gentle_birds") async -> WakeAlarm {
+        var draft = AlarmDraft.newAlarm()
+        draft.audio.preAlarmSoundID = sound
+        let alarm = await rig.services.library.create(draft)
         await rig.services.scheduler.resyncAll(reason: .launch)
         return alarm
     }
@@ -179,5 +182,110 @@ final class BedsideEntryFlowTests: XCTestCase {
         XCTAssertEqual(rig.screen.brightness, 0.6)
         XCTAssertFalse(rig.screen.isIdleTimerDisabled)
         XCTAssertEqual(rig.coordinator.notice, .pausedForBattery)
+    }
+
+    // MARK: Entry gates (D-07, D-15)
+
+    private func requestStart(_ rig: Rig, _ alarm: WakeAlarm) {
+        rig.coordinator.requestStart(alarmID: alarm.id, fireDate: rig.fireDate)
+    }
+
+    /// Nothing is running and nothing was touched.
+    private func assertNotStarted(_ rig: Rig, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertNil(rig.coordinator.session, file: file, line: line)
+        XCTAssertNil(rig.coordinator.route, file: file, line: line)
+        XCTAssertTrue(rig.screen.setCalls.isEmpty, file: file, line: line)
+        XCTAssertFalse(rig.battery.isMonitoring, file: file, line: line)
+    }
+
+    func testRequestStartWithNothingToWarnAboutStartsAtOnce() async {
+        let rig = makeRig()
+        let alarm = await addAlarm(rig)
+        rig.battery.reading = BatteryReading(level: 0.10, state: .charging)
+
+        requestStart(rig, alarm)
+
+        XCTAssertNil(rig.coordinator.entryAlert)
+        XCTAssertNotNil(rig.coordinator.session)
+        XCTAssertTrue(rig.battery.isMonitoring)
+        rig.coordinator.exitBedside(.swipeUp)
+    }
+
+    func testOffPowerStartsOnlyAfterTheWarningIsConfirmed() async {
+        let rig = makeRig()
+        let alarm = await addAlarm(rig)
+        rig.battery.reading = unplugged(0.5)
+
+        requestStart(rig, alarm)
+
+        XCTAssertEqual(rig.coordinator.entryAlert, .warnUnplugged)
+        assertNotStarted(rig)
+
+        rig.coordinator.confirmEntryAlert()
+
+        XCTAssertNil(rig.coordinator.entryAlert)
+        XCTAssertEqual(rig.coordinator.route, .bedside)
+        rig.coordinator.exitBedside(.swipeUp)
+    }
+
+    func testCancellingTheWarningStartsNothing() async {
+        let rig = makeRig()
+        let alarm = await addAlarm(rig)
+        rig.battery.reading = unplugged(0.5)
+        requestStart(rig, alarm)
+
+        rig.coordinator.cancelEntryAlert()
+        rig.coordinator.confirmEntryAlert()
+
+        XCTAssertNil(rig.coordinator.entryAlert)
+        assertNotStarted(rig)
+    }
+
+    func testWithBothWarningsEachIsConfirmedInTurn() async {
+        let rig = makeRig(volume: 0.04)
+        let alarm = await addAlarm(rig)
+        rig.battery.reading = unplugged(0.5)
+
+        requestStart(rig, alarm)
+        XCTAssertEqual(rig.coordinator.entryAlert, .warnUnplugged)
+
+        rig.coordinator.confirmEntryAlert()
+        XCTAssertEqual(rig.coordinator.entryAlert, .warnLowVolume)
+        assertNotStarted(rig)
+
+        rig.coordinator.confirmEntryAlert()
+        XCTAssertNil(rig.coordinator.entryAlert)
+        XCTAssertNotNil(rig.coordinator.session)
+        rig.coordinator.exitBedside(.swipeUp)
+    }
+
+    func testBelowFifteenPercentOffPowerNeverStarts() async {
+        let rig = makeRig()
+        let alarm = await addAlarm(rig)
+        rig.battery.reading = unplugged(0.14)
+
+        for answer in [rig.coordinator.confirmEntryAlert, rig.coordinator.cancelEntryAlert] {
+            requestStart(rig, alarm)
+            XCTAssertEqual(rig.coordinator.entryAlert, .refuseLowBattery)
+
+            answer()
+
+            XCTAssertNil(rig.coordinator.entryAlert)
+            assertNotStarted(rig)
+        }
+        XCTAssertNil(rig.coordinator.notice, "the alert said it, so Home does not repeat it")
+    }
+
+    func testAnAlarmWithNoBundledSoundGetsNoVolumeWarning() async {
+        for sound in [nil, "noSuchSound"] {
+            let rig = makeRig(volume: 0)
+            let alarm = await addAlarm(rig, sound: sound)
+
+            requestStart(rig, alarm)
+
+            XCTAssertNil(rig.coordinator.entryAlert, "\(sound ?? "none")")
+            XCTAssertNotNil(rig.coordinator.session)
+            rig.coordinator.exitBedside(.swipeUp)
+        }
     }
 }

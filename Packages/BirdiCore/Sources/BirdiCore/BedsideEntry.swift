@@ -50,6 +50,18 @@ public enum BatteryGuard {
     }
 }
 
+public enum BedsideEntryGate: Equatable, Sendable {
+    case refuseLowBattery
+    case warnUnplugged
+    case warnLowVolume
+}
+
+public enum BedsideEntry {
+    public static func gates(
+        battery: BatteryReading, outputVolume: Float, hasPreAlarmSound: Bool
+    ) -> [BedsideEntryGate] { [] }
+}
+
 /// Why Home says Bedside Mode ended on its own. The raw value is what the app stores, so it survives a relaunch.
 public enum BedsideNotice: String, Codable, Sendable {
     case pausedForBattery
@@ -62,6 +74,13 @@ public enum BedsideEntryText {
     public static let pausedMessage = "Bedside Mode paused to save battery. Your alarm is still set."
     public static let alarmChangedMessage = "Bedside Mode stopped because your alarm changed. Check your next alarm."
     public static let dismissNoticeTitle = "Dismiss Notice"
+
+    public static let startTitle = ""
+    public static let dontStartTitle = ""
+    public static let closeAlertTitle = ""
+
+    public static func title(for gate: BedsideEntryGate) -> String { "" }
+    public static func message(for gate: BedsideEntryGate) -> String { "" }
 
     public static func message(for notice: BedsideNotice) -> String {
         switch notice {
