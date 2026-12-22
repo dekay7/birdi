@@ -50,3 +50,14 @@ public struct WakeWindow: Equatable, Sendable {
         return .finished
     }
 }
+
+/// Decides which ticks send a light update (SUN-03, D-09): one while ramping at most every 12 seconds (inside
+/// the 10 to 15 second band), plus one final update at the alarm time. Waiting ticks never send.
+public struct LightThrottle: Equatable, Sendable {
+    /// Seconds between two updates while ramping.
+    public static let interval: TimeInterval = 12
+
+    public init() {}
+
+    public mutating func shouldSend(at now: Date, phase: WakePhase) -> Bool { false }
+}

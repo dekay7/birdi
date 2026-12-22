@@ -107,4 +107,72 @@ struct WakeWindowTests {
             #expect(w.clockOpacity(at: w.start.addingTimeInterval(15)) == 0.5)
         }
     }
+
+    // MARK: Light throttle (SUN-03, D-09)
+
+    @Test("the first ramping tick sends, then one every 12 seconds and no sooner")
+    func throttleSendsEveryTwelveSeconds() {
+        let throttle = ThrottleProbe()
+        let t0 = at(6, 50)
+
+        #expect(LightThrottle.interval == 12)
+        #expect(throttle.send(t0))
+        #expect(!throttle.send(t0.addingTimeInterval(5), .ramping))
+        #expect(!throttle.send(t0.addingTimeInterval(11), .ramping))
+        #expect(throttle.send(t0.addingTimeInterval(12), .ramping))
+        // The next one is counted from the last send, not from the start.
+        #expect(!throttle.send(t0.addingTimeInterval(23), .ramping))
+        #expect(throttle.send(t0.addingTimeInterval(24), .ramping))
+    }
+
+    @Test("ticking once a second through two minutes sends 10 or 11 times")
+    func throttleOverTwoMinutes() {
+        let throttle = ThrottleProbe()
+        let t0 = at(6, 50)
+        var sends = 0
+        for second in 0..<120 where throttle.send(t0.addingTimeInterval(Double(second)), .ramping) {
+            sends += 1
+        }
+        #expect(sends == 10)
+    }
+
+    @Test("waiting ticks never send, and the first ramping tick after them does")
+    func throttleStaysQuietWhileWaiting() {
+        let throttle = ThrottleProbe()
+        let t0 = at(6, 30)
+
+        for second in 0..<60 {
+            #expect(!throttle.send(t0.addingTimeInterval(Double(second)), .waiting))
+        }
+        #expect(throttle.send(at(6, 40), .ramping))
+    }
+
+    @Test("the first finished tick sends once, even right after a ramping send, and later ones do not")
+    func throttleSendsOneFinalUpdate() {
+        let throttle = ThrottleProbe()
+        let end = at(7, 0)
+
+        #expect(throttle.send(end.addingTimeInterval(-1), .ramping))
+        #expect(throttle.send(end, .finished))
+        #expect(!throttle.send(end.addingTimeInterval(1), .finished))
+        #expect(!throttle.send(end.addingTimeInterval(30), .finished))
+        #expect(!throttle.send(end.addingTimeInterval(3600), .finished))
+    }
+
+    @Test("entering after the alarm time still sends the one final update")
+    func throttleLateEntryFinished() {
+        let throttle = ThrottleProbe()
+
+        #expect(throttle.send(at(7, 5), .finished))
+        #expect(!throttle.send(at(7, 5, 1), .finished))
+    }
+}
+
+/// Calls a mutating throttle from inside `#expect`, which cannot take a mutating member itself.
+private final class ThrottleProbe {
+    private var throttle = LightThrottle()
+
+    func send(_ time: Date, _ phase: WakePhase = .ramping) -> Bool {
+        throttle.shouldSend(at: time, phase: phase)
+    }
 }

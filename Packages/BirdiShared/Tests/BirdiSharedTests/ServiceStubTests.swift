@@ -15,6 +15,13 @@ private func probe(
     return (available, snapshot)
 }
 
+/// A light backend written before `apply` existed: it implements only the three original requirements.
+private struct MinimalLight: LightControlService {
+    func isAvailable() async -> Bool { true }
+    func beginSunrise(duration: TimeInterval, accessoryIDs: [UUID]) async throws {}
+    func cancelSunrise() async {}
+}
+
 @Suite("Service stubs")
 struct ServiceStubTests {
     @Test("the no-op light service is unavailable and never throws")
@@ -24,6 +31,21 @@ struct ServiceStubTests {
         try await light.beginSunrise(duration: 600, accessoryIDs: [])
         try await light.beginSunrise(duration: 0, accessoryIDs: [UUID(), UUID()])
         await light.cancelSunrise()
+    }
+
+    @Test("the no-op light service accepts one sunrise step and never throws")
+    func noOpApply() async throws {
+        let light = NoOpLightControlService()
+        try await light.apply(brightness: 0.5, kelvin: 3000, accessoryIDs: [])
+        try await light.apply(brightness: 0, kelvin: 1800, accessoryIDs: [UUID()])
+        try await light.apply(brightness: 1, kelvin: 5500, accessoryIDs: [UUID(), UUID()])
+    }
+
+    @Test("a light service that does not implement apply still compiles, and the default does nothing")
+    func applyHasADefault() async throws {
+        let light = MinimalLight()
+        try await light.apply(brightness: 0.5, kelvin: 3000, accessoryIDs: [UUID()])
+        #expect(await light.isAvailable())
     }
 
     @Test("the no-op weather provider returns nil")

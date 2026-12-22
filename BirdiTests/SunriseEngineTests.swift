@@ -73,6 +73,140 @@ final class SunriseEngineTests: XCTestCase {
         }
     }
 
+    // MARK: Light updates (SUN-03, D-09)
+
+    func testNothingIsSentToTheLightsWhileWaiting() {
+        let engine = SunriseEngine(window: window(), sunrise: SunriseConfig(isEnabled: true, durationMinutes: 20))
+
+        for seconds in stride(from: 3600.0, through: 1201, by: -1) {
+            XCTAssertNil(engine.update(now: before(seconds)).light)
+        }
+    }
+
+    func testTheEngineSendsTheFramesValuesAndTheAccessoriesThenOneFinalCommandAtTheAlarmTime() {
+        let ids = [UUID(), UUID()]
+        let engine = SunriseEngine(
+            window: window(),
+            sunrise: SunriseConfig(isEnabled: true, durationMinutes: 20, homeKitAccessoryIDs: ids)
+        )
+
+        let first = engine.update(now: before(600))
+        XCTAssertEqual(
+            first.light,
+            LightCommand(
+                brightness: SunriseCurve.eased(0.5), kelvin: SunriseCurve.kelvin(at: 0.5), accessoryIDs: ids)
+        )
+        XCTAssertNil(engine.update(now: before(595)).light, "5 seconds later is too soon")
+
+        // The first tick at the alarm time always sends the one final command.
+        let last = engine.update(now: before(0))
+        XCTAssertEqual(last.light, LightCommand(brightness: 1, kelvin: 5500, accessoryIDs: ids))
+        XCTAssertNil(engine.update(now: before(-1)).light)
+        XCTAssertNil(engine.update(now: before(-60)).light)
+    }
+
+    func testTheFinalCommandGoesOutEvenRightAfterARampCommand() {
+        let engine = SunriseEngine(window: window(), sunrise: SunriseConfig(isEnabled: true, durationMinutes: 20))
+
+        XCTAssertNotNil(engine.update(now: before(1)).light)
+        let final = engine.update(now: before(0)).light
+
+        XCTAssertEqual(final?.brightness, 1)
+        XCTAssertEqual(final?.kelvin, 5500)
+    }
+
+    func testSunriseOffSendsNoLightCommands() {
+        let engine = SunriseEngine(window: window(), sunrise: SunriseConfig(isEnabled: false, durationMinutes: 20))
+
+        for seconds in [600.0, 300, 1, 0, -1] {
+            XCTAssertNil(engine.update(now: before(seconds)).light)
+        }
+    }
+
+    func testScreenSunriseOffStillSendsLightCommands() {
+        let config = SunriseConfig(isEnabled: true, durationMinutes: 20, useScreenSunrise: false)
+        let engine = SunriseEngine(window: window(), sunrise: config)
+
+        let output = engine.update(now: before(600))
+
+        XCTAssertEqual(output.screenBrightness, 0)
+        XCTAssertNil(output.frame)
+        XCTAssertEqual(output.light?.brightness ?? -1, SunriseCurve.eased(0.5), accuracy: 1e-12)
+        XCTAssertEqual(output.light?.kelvin ?? -1, SunriseCurve.kelvin(at: 0.5), accuracy: 1e-9)
+    }
+
+    func testTickingEverySecondThroughTwoMinutesSendsOneCommandPerTwelveSecondsToTheLightService() async {
+        let ids = [UUID(), UUID()]
+        let light = RecordingLight()
+        let rig = await makeSessionRig(
+            sunrise: SunriseConfig(isEnabled: true, durationMinutes: 20, homeKitAccessoryIDs: ids), light: light)
+        let start = rig.tuesday(6, 50)
+
+        for second in 0...120 {
+            rig.clock.now = start.addingTimeInterval(Double(second))
+            rig.session.tick()
+        }
+        await settle { light.calls.count >= 11 }
+        // Calls run as separate tasks, so compare them in time order (brightness only rises).
+        let calls = light.calls.sorted { $0.brightness < $1.brightness }
+
+        XCTAssertTrue((10...11).contains(calls.count), "got \(calls.count)")
+        for (index, call) in calls.enumerated() {
+            let progress = (600 + Double(index) * 12) / 1200
+            XCTAssertEqual(call.brightness, SunriseCurve.eased(progress), accuracy: 1e-12)
+            XCTAssertEqual(call.kelvin, SunriseCurve.kelvin(at: progress), accuracy: 1e-9)
+            XCTAssertEqual(call.accessoryIDs, ids)
+        }
+    }
+
+    func testTheSessionSendsNothingToTheLightServiceWithSunriseOff() async {
+        let light = RecordingLight()
+        let rig = await makeSessionRig(sunrise: SunriseConfig(isEnabled: false, durationMinutes: 20), light: light)
+
+        for second in 0..<60 {
+            rig.clock.now = rig.tuesday(6, 50).addingTimeInterval(Double(second))
+            rig.session.tick()
+        }
+        try? await Task.sleep(for: .milliseconds(100))
+
+        XCTAssertTrue(light.calls.isEmpty)
+    }
+
+    func testWithScreenSunriseOffTheScreenStaysBlackButTheLightsStillGetUpdates() async {
+        let light = RecordingLight()
+        let rig = await makeSessionRig(
+            sunrise: SunriseConfig(isEnabled: true, durationMinutes: 20, useScreenSunrise: false), light: light)
+
+        rig.clock.now = rig.tuesday(6, 50)
+        rig.session.tick()
+        await settle { !light.calls.isEmpty }
+
+        XCTAssertEqual(rig.screen.brightness, 0)
+        XCTAssertNil(rig.session.frame)
+        XCTAssertEqual(light.calls.count, 1)
+        XCTAssertEqual(light.calls.first?.brightness ?? -1, SunriseCurve.eased(0.5), accuracy: 1e-12)
+    }
+
+    func testALightServiceThatThrowsNeverBlocksOrChangesTheScreen() async {
+        let rig = await makeSessionRig(light: ThrowingLight())
+        rig.clock.now = rig.tuesday(6, 50)
+
+        rig.session.tick()
+        try? await Task.sleep(for: .milliseconds(50))
+
+        XCTAssertEqual(rig.screen.brightness ?? -1, SunriseCurve.eased(0.5), accuracy: 1e-12)
+        XCTAssertTrue(rig.session.isActive)
+    }
+
+    /// Waits, in short real sleeps, until `condition` holds or about two seconds have passed.
+    private func settle(_ condition: () -> Bool) async {
+        var waited = 0
+        while !condition(), waited < 400 {
+            try? await Task.sleep(for: .milliseconds(5))
+            waited += 1
+        }
+    }
+
     // MARK: The session's tick
 
     /// A running Bedside session on the real library and scheduler over the fake engine and an in-memory store.
@@ -95,13 +229,17 @@ final class SunriseEngineTests: XCTestCase {
         }
     }
 
-    private func makeSessionRig(brightness: Double = 0.6) async -> SessionRig {
+    private func makeSessionRig(
+        brightness: Double = 0.6,
+        sunrise: SunriseConfig = SunriseConfig(),
+        light: any LightControlService = NoOpLightControlService()
+    ) async -> SessionRig {
         let calendar = SchedulerHarness.newCalendar()
         let clock = TestClock(calendar.date(from: DateComponents(year: 2026, month: 12, day: 21, hour: 12))!)
         let screen = FakeScreen(brightness: brightness)
         let defaults = UserDefaults(suiteName: "birdi.tests.\(UUID().uuidString)")!
         // A peek never ends by itself here, so a test can tick while it is still on.
-        let environment = BedsideEnvironment(screen: screen, sleep: BedsideEnvironment.hourSleep)
+        let environment = BedsideEnvironment(screen: screen, sleep: BedsideEnvironment.hourSleep, light: light)
         let services = AppServices.make(
             engine: FakeAlarmEngine(authorization: .authorized),
             inMemory: true,
@@ -111,7 +249,9 @@ final class SunriseEngineTests: XCTestCase {
             now: { clock.now },
             calendar: { calendar }
         )
-        let alarm = await services.library.create(AlarmDraft.newAlarm())
+        var draft = AlarmDraft.newAlarm()
+        draft.sunrise = sunrise
+        let alarm = await services.library.create(draft)
         let fireDate = calendar.date(from: DateComponents(year: 2026, month: 12, day: 22, hour: 7))!
         let session = BedsideSession(
             alarmID: alarm.id,
@@ -236,4 +376,37 @@ final class SunriseEngineTests: XCTestCase {
         rig.session.tick()
         XCTAssertEqual(rig.session.controlOpacity, 0.90, accuracy: 1e-12)
     }
+}
+
+/// A light backend that remembers every sunrise step it was given. Steps arrive from separate tasks, so the
+/// list is guarded by a lock.
+private final class RecordingLight: LightControlService, @unchecked Sendable {
+    private let lock = NSLock()
+    private var recorded: [LightCommand] = []
+
+    var calls: [LightCommand] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recorded
+    }
+
+    func isAvailable() async -> Bool { true }
+    func beginSunrise(duration: TimeInterval, accessoryIDs: [UUID]) async throws {}
+    func cancelSunrise() async {}
+
+    func apply(brightness: Double, kelvin: Double, accessoryIDs: [UUID]) async throws {
+        lock.lock()
+        defer { lock.unlock() }
+        recorded.append(LightCommand(brightness: brightness, kelvin: kelvin, accessoryIDs: accessoryIDs))
+    }
+}
+
+/// A light backend that always fails, to prove a broken light can never reach the screen.
+private struct ThrowingLight: LightControlService {
+    struct Failure: Error {}
+
+    func isAvailable() async -> Bool { true }
+    func beginSunrise(duration: TimeInterval, accessoryIDs: [UUID]) async throws {}
+    func cancelSunrise() async {}
+    func apply(brightness: Double, kelvin: Double, accessoryIDs: [UUID]) async throws { throw Failure() }
 }
