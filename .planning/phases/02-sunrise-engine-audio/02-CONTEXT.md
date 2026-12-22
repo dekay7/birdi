@@ -49,6 +49,10 @@ Project-level decisions DEC-01 to DEC-14 in `.planning/PROJECT.md` and the Phase
 - **D-21:** Settings, then About, then Acknowledgements is generated from `sounds.json` and lists title, author, source URL and license for every sound (SET-03).
 - **D-22:** The Alarm Editor's current Bedside copy ("arrives in a later update") must change to say plainly that sunrise and the pre-alarm sound play only while Bedside Mode is on (`BedsideModeCopy` in `SunriseAudioSections.swift`).
 
+### Gap closure (decided 2026-12-22, after verification)
+- **D-23:** If iOS does not accept a brightness write while Birdi is in the background, the user's brightness is restored the next time Birdi is opened. Birdi does not restore on `.inactive`. The saved value is kept until a restore is confirmed (BED-02).
+- **D-24:** A phone call never ends Bedside Mode, at any time of night, with or without pre-alarm sound. The user can minimize the call and stay in Bedside Mode. While a call is active, leaving Birdi suspends the session instead of ending it, and it resumes on return before the alarm time. No Home notice is needed for this.
+
 ### Claude's Discretion
 - Exact clock typography, size and red value (D-05).
 - Exact wording of the unplugged and low-volume warnings (D-07, D-15).
