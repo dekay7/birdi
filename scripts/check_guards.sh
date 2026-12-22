@@ -223,6 +223,39 @@ report "previews-touch-no-real-state" "$matches"
 matches="$(swift_grep 'UIScreen[.]main' Birdi | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//' || true)"
 report "no-uiscreen-main" "$matches"
 
+# 14. audio-stays-in-bedside: no pre-alarm audio outside Bedside Mode (AUD-01), so the app declares no audio
+#     background mode and only Birdi/Services/AudioEngine.swift, which Bedside Mode owns, may configure the audio
+#     session or play. The sound goes to the speaker, never to Bluetooth (AUD-02), so that file may not name a
+#     Bluetooth or mixing category option. Comment lines do not count. BSD grep, macOS awk and bash 3.2 safe; the
+#     [B] and [W] keep this script from matching itself.
+AUDIO_ENGINE="Birdi/Services/AudioEngine.swift"
+matches="$(swift_grep 'AVAudioSession|AVAudioPlayer' Birdi \
+  | grep -v "^${AUDIO_ENGINE}:" \
+  | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//' || true)"
+if [ -f "$AUDIO_ENGINE" ]; then
+  found="$(grep -nE 'allow[B]luetooth|mix[W]ithOthers' "$AUDIO_ENGINE" \
+    | grep -vE '^[0-9]+:[[:space:]]*//' | sed "s|^|${AUDIO_ENGINE}:|" || true)"
+  if [ -n "$found" ]; then
+    matches="${matches}"$'\n'"${found}"
+  fi
+fi
+if [ -f project.yml ]; then
+  # The key's own line, or an item of the list written under it.
+  found="$(awk '
+    /^[ \t]*#/ { next }
+    /UIBackgroundModes/ { listed = 1; if ($0 ~ /audio/) print "project.yml:" FNR ":" $0; next }
+    listed == 1 {
+      if ($0 ~ /^[ \t]*-/) { if ($0 ~ /audio/) print "project.yml:" FNR ":" $0 }
+      else if ($0 !~ /^[ \t]*$/) { listed = 0 }
+    }
+  ' project.yml || true)"
+  if [ -n "$found" ]; then
+    matches="${matches}"$'\n'"${found}"
+  fi
+fi
+matches="${matches#$'\n'}"
+report "audio-stays-in-bedside" "$matches"
+
 if [ "$FAILED" -ne 0 ]; then
   exit 1
 fi
