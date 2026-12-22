@@ -1,6 +1,8 @@
 """Tests for scripts/check_sounds.py (FND-04). Python stdlib only, runs on Linux."""
 
+import contextlib
 import hashlib
+import io
 import itertools
 import json
 import os
@@ -604,7 +606,8 @@ class FinalLibraryFlagTests(unittest.TestCase):
         original = check_sounds.DEFAULT_SOUNDS_DIR
         check_sounds.DEFAULT_SOUNDS_DIR = self.dir
         self.addCleanup(setattr, check_sounds, "DEFAULT_SOUNDS_DIR", original)
-        self.assertEqual(check_sounds.main([]), 1)
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(check_sounds.main([]), 1)
 
     def test_the_shipped_library_is_complete(self):
         result = subprocess.run([sys.executable, CHECKER], cwd=ROOT, capture_output=True, text=True)

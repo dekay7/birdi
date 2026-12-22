@@ -142,3 +142,14 @@ Written by plan 02-06 with `python3 scripts/make_sounds.py loop --in audio-final
 | id | source file | start | length | crossfade | gain | output duration | seam (first vs last 200 ms) |
 |----|-------------|-------|--------|-----------|------|-----------------|-----------------------------|
 | gentle_birds | 573080__squashy555__dawn-chorus-birdsong.wav | 418 s | 90 s | 4 s | +3.8 dB (from -23.8 LUFS) | 90.00 s | -1.55 dB |
+| soft_rain | 757276__garuda1982__gentle-rain-on-leaves-with-soft-wind-and-suburban-ambience.wav | 61 s | 90 s | 4 s | +24.1 dB (from -44.1 LUFS) | 90.00 s | +0.91 dB |
+| ocean_waves | 578524__samsterbirdies__calm-ocean-waves.flac | 6 s | 90 s | 4 s | +0.9 dB (from -20.9 LUFS) | 90.00 s | +1.29 dB |
+| forest_stream | 333987__gluckose__stream2.wav | 30 s | 90 s | 4 s | +19.0 dB (from -39.0 LUFS) | 90.00 s | +1.45 dB |
+| morning_forest | 564436__fester993__forest-ambience-1.wav | 8 s | 90 s | 4 s | +29.7 dB (from -54.2 LUFS), target -24.5 LUFS | 90.00 s | -1.28 dB |
+
+Notes for the listening check:
+
+- morning_forest is the quietest source by far: the whole 181 s recording sits near -60 dBFS (about -53 LUFS at its loudest). The tool refuses more than 30 dB of gain, so this loop was built with `--target-lufs -24.5` instead of the default -20. It ships at about -24.2 LUFS, roughly 4.5 dB quieter than the other four, and at that gain the recording's own noise floor is what you hear. Listen to it first; if it sounds like hiss, swap the source for one of the other morning_forest candidates (vhio 789074, xkeril 757868) and rerun the tool.
+- soft_rain and forest_stream also needed 19 to 24 dB of gain, so their background noise is lifted too.
+- Measured on the finished files: gentle_birds -20.0, soft_rain -19.4, ocean_waves -19.7, forest_stream -19.3 LUFS. soft_rain, ocean_waves and forest_stream reach a decoded peak of about 0 dBFS (+0.1, -0.2, -0.1), so check for crackle at high volume.
+- Total size of `Birdi/Resources/Sounds`: 11,927,687 bytes (about 12 MB): the five loops are 5,529,790 bytes together, the rest is the two tones and the four spike files.

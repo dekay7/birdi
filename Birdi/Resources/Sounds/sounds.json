@@ -29,6 +29,42 @@
       "license": "CC0-1.0"
     },
     {
+      "id": "soft_rain",
+      "file": "soft_rain.m4a",
+      "kind": "loop",
+      "title": "Gentle Rain on Leaves with Soft Wind and Suburban Ambience",
+      "author": "Garuda1982",
+      "sourceURL": "https://freesound.org/people/Garuda1982/sounds/757276/",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "ocean_waves",
+      "file": "ocean_waves.m4a",
+      "kind": "loop",
+      "title": "Calm ocean waves",
+      "author": "SamsterBirdies",
+      "sourceURL": "https://freesound.org/people/SamsterBirdies/sounds/578524/",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "forest_stream",
+      "file": "forest_stream.m4a",
+      "kind": "loop",
+      "title": "stream2.wav",
+      "author": "gluckose",
+      "sourceURL": "https://freesound.org/people/gluckose/sounds/333987/",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "morning_forest",
+      "file": "morning_forest.m4a",
+      "kind": "loop",
+      "title": "Forest Ambience 1.wav",
+      "author": "Fester993",
+      "sourceURL": "https://freesound.org/people/Fester993/sounds/564436/",
+      "license": "CC0-1.0"
+    },
+    {
       "id": "spike_be_20s",
       "file": "spike_be_20s.caf",
       "kind": "spike",

@@ -12,6 +12,11 @@ duration is 60 to 180 seconds, and spike files keep their old, looser rules. The
 are read from the file headers with the standard library only; a header that cannot be read
 is a violation (fail closed), never a crash.
 
+The final library rule (SND-01): the shipped library is exactly five loops and two tones, so
+`final_library_violations` fails when any of those ids is missing or has the wrong kind or
+extension. It is on by default and with `--require-final-library`; passing `--sounds-dir` alone
+keeps the looser run, so tests can check a small temporary folder.
+
 Exit codes: 0 all good, 1 violations found, 2 bad command line.
 """
 
@@ -35,6 +40,9 @@ LISTED_EXTENSIONS = (".caf", ".m4a")
 # The AlarmKit Lab ships one PCM WAV to test the format (FND-07); no real tone may use it.
 SPIKE_ONLY_EXTENSIONS = (".wav",)
 AUDIO_EXTENSIONS = (".caf", ".m4a", ".wav", ".mp3", ".aiff", ".aac")
+# The shipped library (SND-01): loop ids in the pre-alarm picker's order, then the alarm tone ids.
+FINAL_LOOP_IDS = ("gentle_birds", "soft_rain", "ocean_waves", "forest_stream", "morning_forest")
+FINAL_TONE_IDS = ("crisp_chime", "soft_bell")
 # Per-kind duration limits in seconds (D-19).
 TONE_MAX_SECONDS = 25
 LOOP_MIN_SECONDS = 60
@@ -312,6 +320,35 @@ def check_duplicates(entries, violations):
                 violations.append((label, f"duplicate {field} '{value}' ({count} entries)"))
 
 
+def final_library_violations(entries):
+    """(label, message) tuples for every id of the final library that is missing or mis-kinded (SND-01).
+
+    Each loop id must be listed with kind loop and an .m4a file, each tone id with kind tone and a .caf
+    file. Entries that are not objects, or have no usable id, are skipped here; `check_entry` reports them.
+    """
+    by_id = {}
+    for entry in entries:
+        if isinstance(entry, dict) and is_non_empty_string(entry.get("id")):
+            by_id.setdefault(entry["id"], entry)
+
+    violations = []
+    wanted = [(sound_id, "loop", ".m4a") for sound_id in FINAL_LOOP_IDS]
+    wanted += [(sound_id, "tone", ".caf") for sound_id in FINAL_TONE_IDS]
+    for sound_id, kind, extension in wanted:
+        label = "id:" + sound_id
+        found = by_id.get(sound_id)
+        if found is None:
+            violations.append((label, f"final library is missing the {kind} '{sound_id}'"))
+            continue
+        file_name = found.get("file")
+        if found.get("kind") != kind or not (is_non_empty_string(file_name) and file_name.endswith(extension)):
+            violations.append(
+                (label, f"'{sound_id}' must be kind {kind} with an {extension} file, got kind "
+                        f"'{found.get('kind')}' and file '{file_name}'")
+            )
+    return violations
+
+
 def list_audio_files(sounds_dir):
     """Relative POSIX paths of every audio file under the directory, nested ones included."""
     found = []
@@ -334,8 +371,11 @@ def load_manifest(manifest_path, violations):
     return None
 
 
-def collect_violations(sounds_dir):
-    """Returns (violations, sound_count). Read-only."""
+def collect_violations(sounds_dir, require_final_library=False):
+    """Returns (violations, sound_count). Read-only.
+
+    With `require_final_library` the five loops and two tones of SND-01 must all be listed.
+    """
     violations = []
 
     if not sounds_dir.is_dir():
@@ -373,6 +413,8 @@ def collect_violations(sounds_dir):
             if is_bare_file_name(file_name) and not (sounds_dir / file_name).is_file():
                 violations.append((file_name, "listed file is missing from the Sounds directory"))
     check_duplicates(entries, violations)
+    if require_final_library:
+        violations.extend(final_library_violations(entries))
 
     for name in list_audio_files(sounds_dir):
         if name not in listed_files:
@@ -386,12 +428,20 @@ def main(argv=None):
     parser.add_argument(
         "--sounds-dir",
         type=Path,
-        default=DEFAULT_SOUNDS_DIR,
+        default=None,
         help="directory holding sounds.json and the audio files (default: Birdi/Resources/Sounds)",
+    )
+    parser.add_argument(
+        "--require-final-library",
+        action="store_true",
+        help="also require the five loops and two tones of the final library; always on without --sounds-dir",
     )
     args = parser.parse_args(argv)
 
-    violations, count = collect_violations(args.sounds_dir)
+    # The default run (CI, no arguments) checks the shipped folder against the full rule.
+    require_final = args.require_final_library or args.sounds_dir is None
+    sounds_dir = args.sounds_dir if args.sounds_dir is not None else DEFAULT_SOUNDS_DIR
+    violations, count = collect_violations(sounds_dir, require_final_library=require_final)
     if violations:
         for file_name, message in sorted(violations):
             print(f"{file_name}: {message}")
