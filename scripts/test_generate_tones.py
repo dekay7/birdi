@@ -174,14 +174,16 @@ class GenerateTonesTests(unittest.TestCase):
             self.assertEqual(sound["license"], "CC0-1.0")
             self.assertEqual(sound["author"], "Birdi project (generated)")
             self.assertEqual(sound["sourceURL"], "generated:scripts/generate_tones.py")
-        self.assertEqual(len(manifest["sounds"]), len(TONE_IDS) + len(SPIKE_IDS))
+        # Loops are real recordings (plan 02-06); this file only covers what the generator writes.
+        generated = [s for s in manifest["sounds"] if s["kind"] != "loop"]
+        self.assertEqual(len(generated), len(TONE_IDS) + len(SPIKE_IDS))
 
     def test_committed_manifest_passes_the_checker(self):
         result = subprocess.run(
             [sys.executable, "scripts/check_sounds.py"], cwd=ROOT, capture_output=True, text=True
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("sounds.json OK: 8 sounds", result.stdout)
+        self.assertRegex(result.stdout, r"^sounds\.json OK: \d+ sounds")
 
 
 class SpikeVariantTests(unittest.TestCase):

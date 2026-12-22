@@ -134,3 +134,11 @@ Notes:
 - Dropped ids (light_wind, bright_birdsong, rising_tone) get no file, start or license. Removing them from the catalog, tests and later plans (02-06) is follow-up work outside this plan.
 - `audio-final/179505__anemoneblondie__espring-country-lane-robin-song.wav` was offered as a replacement for bright_birdsong. It is not chosen and is unused.
 - Nothing from `audio-final/` is copied into the repo. The loop tool will write `.m4a` loops into `Birdi/Resources/Sounds/` in plan 02-06.
+
+## Processing
+
+Written by plan 02-06 with `python3 scripts/make_sounds.py loop --in audio-final/<file> --id <id> --out-dir Birdi/Resources/Sounds --start <start>` (length 90 s and crossfade 4 s are the tool's defaults, which supersede the old "2 second crossfade"). The gain is the single static gain the tool measured toward -20 LUFS. The seam check decodes the finished file and compares the RMS of the first and last 200 ms; both ends must be within 3 dB. The ffmpeg version is 9.0.2. Nobody has listened to these yet; the ear check (`ffplay -nodisp -loop 0 <file>`, two passes, no click at the seam) is still open for the user.
+
+| id | source file | start | length | crossfade | gain | output duration | seam (first vs last 200 ms) |
+|----|-------------|-------|--------|-----------|------|-----------------|-----------------------------|
+| gentle_birds | 573080__squashy555__dawn-chorus-birdsong.wav | 418 s | 90 s | 4 s | +3.8 dB (from -23.8 LUFS) | 90.00 s | -1.55 dB |

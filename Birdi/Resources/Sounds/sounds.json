@@ -38,6 +38,15 @@
       "license": "CC0-1.0"
     },
     {
+      "id": "gentle_birds",
+      "file": "gentle_birds.m4a",
+      "kind": "loop",
+      "title": "Dawn Chorus Birdsong",
+      "author": "squashy555",
+      "sourceURL": "https://freesound.org/people/squashy555/sounds/573080/",
+      "license": "CC0-1.0"
+    },
+    {
       "id": "spike_be_20s",
       "file": "spike_be_20s.caf",
       "kind": "spike",
