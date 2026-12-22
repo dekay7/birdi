@@ -114,17 +114,23 @@ Then decide "keep" or pick a real recording for each id. Replacement candidates 
 
 ## User choices
 
-Filled in at the Task 3 checkpoint. "license re-checked" gets the license id read again from the page after your choice.
+Filled in at the Task 3 checkpoint (2026-12-22). Originals sit in `audio-final/` at the repo root. That folder is untracked and listed in `.git/info/exclude`, so the originals are never staged or committed. "license re-checked" is the license read again from the Freesound page on 2026-12-22 (the page links the CC0 1.0 deed, creativecommons.org/publicdomain/zero/1.0/). Start times were chosen by analysing each file's loudness and transients for the steadiest 94 second window (90 second loop plus 4 second crossfade). `ffprobe` shows every file is long enough for start + 94 s.
 
 | id | choice | file path | start | license re-checked |
 |----|--------|-----------|-------|--------------------|
-| gentle_birds | | | | |
-| soft_rain | | | | |
-| ocean_waves | | | | |
-| forest_stream | | | | |
-| morning_forest | | | | |
-| light_wind | | | | |
-| crisp_chime | | | | |
-| bright_birdsong | | | | |
-| soft_bell | | | | |
-| rising_tone | | | | |
+| gentle_birds | squashy555 573080 (Dawn Chorus Birdsong) | audio-final/573080__squashy555__dawn-chorus-birdsong.wav (531.3 s, 44.1 kHz stereo PCM16) | 418 s | CC0-1.0 |
+| soft_rain | Garuda1982 757276 (Gentle Rain on Leaves with Soft Wind and Suburban Ambience) | audio-final/757276__garuda1982__gentle-rain-on-leaves-with-soft-wind-and-suburban-ambience.wav (1140.8 s, 48 kHz stereo PCM24) | 61 s | CC0-1.0 |
+| ocean_waves | SamsterBirdies 578524 (Calm ocean waves) | audio-final/578524__samsterbirdies__calm-ocean-waves.flac (179.7 s, 48 kHz stereo FLAC) | 6 s | CC0-1.0 |
+| forest_stream | gluckose 333987 (stream2.wav) | audio-final/333987__gluckose__stream2.wav (156.0 s, 44.1 kHz stereo PCM16) | 30 s | CC0-1.0 |
+| morning_forest | Fester993 564436 (Forest Ambience 1.wav) | audio-final/564436__fester993__forest-ambience-1.wav (181.2 s, 48 kHz stereo PCM24) | 8 s | CC0-1.0 |
+| light_wind | dropped by user | - | - | - |
+| crisp_chime | keep (generated tone) | Birdi/Resources/Sounds/crisp_chime.caf | - | CC0 (generated, no download) |
+| bright_birdsong | dropped by user | - | - | - |
+| soft_bell | keep (generated tone) | Birdi/Resources/Sounds/soft_bell.caf | - | CC0 (generated, no download) |
+| rising_tone | dropped by user | - | - | - |
+
+Notes:
+
+- Dropped ids (light_wind, bright_birdsong, rising_tone) get no file, start or license. Removing them from the catalog, tests and later plans (02-06) is follow-up work outside this plan.
+- `audio-final/179505__anemoneblondie__espring-country-lane-robin-song.wav` was offered as a replacement for bright_birdsong. It is not chosen and is unused.
+- Nothing from `audio-final/` is copied into the repo. The loop tool will write `.m4a` loops into `Birdi/Resources/Sounds/` in plan 02-06.
