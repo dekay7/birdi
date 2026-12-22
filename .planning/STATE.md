@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 02
 current_phase_name: Sunrise Engine & Audio
 status: executing
-stopped_at: Completed 02-04-PLAN.md
-last_updated: "2026-12-22T06:47:16.495Z"
+stopped_at: Completed 02-05-PLAN.md
+last_updated: "2026-12-22T07:11:11.915Z"
 last_activity: 2026-12-20
 last_activity_desc: Phase 02 execution started
-state_head: f8ffe85caa4be186a671ace2316e35a6a9af77aa
+state_head: 9890366a2a16b60ec1f95a7acefee2ab945b04f9
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 30
-  completed_plans: 24
+  completed_plans: 25
   percent: 17
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-17)
 ## Current Position
 
 Phase: 02 (Sunrise Engine & Audio) — EXECUTING
-Plan: 5 of 10
+Plan: 6 of 10
 Status: Ready to execute
 Last activity: 2026-12-20 — Phase 02 execution started
 
@@ -80,6 +80,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 02 P02 | 23 min | 2 tasks | 8 files |
 | Phase 02 P03 | 2 days (checkpoint wait) | 3 tasks | 5 files |
 | Phase 02 P04 | 35min | 3 tasks | 10 files |
+| Phase 02 P05 | 27min | 2 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -142,6 +143,8 @@ Recent decisions affecting current work:
 - [Phase 02]: Loop start times chosen by loudness/transient analysis; originals stay untracked in audio-final/
 - [Phase 02]: 02-04: ClockDrift guarantees consecutive minutes differ by construction (even minutes inner half of the disc, odd minutes outer half)
 - [Phase 02]: 02-04: Start Bedside Mode is disabled only when alarm permission is denied or Ring Alarms on This Device is off
+- [Phase 02]: 02-05: ringingAlarmID and bedsideTargetID hold AlarmKit ids (what the live stream carries), matching plan 02-08's alarmKitID route
+- [Phase 02]: 02-05: RingTracker ends a target that vanishes at or after its fire date without ever alerting, exactly once, so a missed alerting update cannot strand Bedside Mode
 
 ### Pending Todos
 
@@ -163,6 +166,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-12-22T06:47:16.350Z
-Stopped at: Completed 02-04-PLAN.md
+Last session: 2026-12-22T07:11:11.761Z
+Stopped at: Completed 02-05-PLAN.md
 Resume file: None
