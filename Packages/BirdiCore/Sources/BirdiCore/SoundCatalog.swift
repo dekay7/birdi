@@ -102,6 +102,10 @@ public struct SoundCatalog: Sendable, Equatable {
         guard !entry.file.isEmpty, !entry.file.contains("/") else { return nil }
         return entry.file
     }
+
+    public func loopFileName(for loopID: String) -> String? {
+        nil
+    }
 }
 
 /// Pre-alarm soundscape loops (DEC-05): five shipped recordings, in picker order.

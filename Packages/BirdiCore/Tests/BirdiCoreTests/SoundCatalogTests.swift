@@ -113,6 +113,35 @@ struct SoundCatalogTests {
         #expect(catalog.alarmToneFileName(for: "evil") == nil)
     }
 
+    @Test func loopFileNameComesFromTheManifest() throws {
+        let json = """
+        {"schemaVersion": 1, "sounds": [
+          {"id": "gentle_birds", "file": "gentle_birds.m4a", "kind": "loop", "title": "Gentle Birds"}
+        ]}
+        """
+        let catalog = try catalog(json)
+        #expect(catalog.loopFileName(for: "gentle_birds") == "gentle_birds.m4a")
+    }
+
+    @Test func onlyALoopHasALoopFileName() throws {
+        let catalog = try catalog(manifestJSON)
+        #expect(catalog.loopFileName(for: "crisp_chime") == nil)
+        #expect(catalog.loopFileName(for: "nope") == nil)
+        #expect(SoundCatalog.empty.loopFileName(for: "gentle_birds") == nil)
+    }
+
+    @Test func loopFileNameWithPathComponentsIsRejected() throws {
+        let json = """
+        {"schemaVersion": 1, "sounds": [
+          {"id": "evil", "file": "../secret.m4a", "kind": "loop", "title": "Evil"},
+          {"id": "blank", "file": "", "kind": "loop", "title": "Blank"}
+        ]}
+        """
+        let catalog = try catalog(json)
+        #expect(catalog.loopFileName(for: "evil") == nil)
+        #expect(catalog.loopFileName(for: "blank") == nil)
+    }
+
     @Test func malformedJSONThrows() {
         #expect(throws: (any Error).self) { try SoundCatalog.decode(Data("{ not json".utf8)) }
         #expect(throws: (any Error).self) { try SoundCatalog.decode(Data("[]".utf8)) }
