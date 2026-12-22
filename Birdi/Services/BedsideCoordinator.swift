@@ -365,8 +365,10 @@ final class BedsideCoordinator {
     /// saying why (T-02-28). An Active Alarm that is showing stays: it closes by Slide to Wake, when the ring
     /// ends, or when the system takes the cover down.
     private func sessionEnded(_ reason: BedsideExitReason) {
-        if reason == .lowBattery {
-            setNotice(.pausedForBattery)
+        switch reason {
+        case .lowBattery: setNotice(.pausedForBattery)
+        case .alarmChanged: setNotice(.alarmChanged)
+        case .swipeUp, .imUp, .slideToWake, .alarmStopped, .background: break
         }
         session = nil
         bedsideTargetID = nil

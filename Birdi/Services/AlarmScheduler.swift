@@ -125,6 +125,9 @@ final class AlarmScheduler {
         self.readAlarms = { try modelContext.fetch(FetchDescriptor<WakeAlarm>()) }
     }
 
+    /// True while a pass is running. The stored entries can be half written until it ends.
+    var isResyncing: Bool { runningPass != nil }
+
     /// What this device has scheduled, as the store records it.
     func scheduledEntries() -> [ScheduledOccurrence] {
         store.load()

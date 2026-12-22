@@ -115,6 +115,8 @@ final class BedsideSession {
     /// The ramp's brightness from the last tick, 0 until the window opens.
     @ObservationIgnored private var rampBrightness = 0.0
     @ObservationIgnored private var sunriseEngine: SunriseEngine?
+    /// True once the scheduler has held this session's alarm, so only an alarm that was there can go missing.
+    @ObservationIgnored private var wasScheduled = false
     /// The pre-alarm sound, nil when the alarm has none (D-16).
     @ObservationIgnored private var audio: PreAlarmAudioController?
     /// True once a ringing alarm stopped the sound.
@@ -145,6 +147,7 @@ final class BedsideSession {
         guard takeScreen() else { return false }
         isActive = true
         environment.battery.start()
+        wasScheduled = isScheduled
         startSunrise()
         return true
     }
@@ -277,9 +280,9 @@ final class BedsideSession {
         }
     }
 
-    /// First ends Bedside Mode when the battery is too low to keep the screen on (BED-03). Otherwise recomputes
-    /// the sunrise from the scheduler's clock and applies it. Nothing is accumulated between ticks, so a late or
-    /// repeated tick lands on the right value.
+    /// First ends Bedside Mode when the battery is too low to keep the screen on (BED-03), or when the alarm it
+    /// waits for was taken off the schedule. Otherwise recomputes the sunrise from the scheduler's clock and
+    /// applies it. Nothing is accumulated between ticks, so a late or repeated tick lands on the right value.
     ///
     /// The brightness is set on every tick even when it did not change. iOS Auto-Brightness moves the hardware
     /// value on its own, and setting it again each second puts the ramp back within a second (SUN-02, D-09).
@@ -291,6 +294,10 @@ final class BedsideSession {
         }
         guard let sunriseEngine, let services else { return }
         let now = services.scheduler.now()
+        if wasAlarmRemoved(at: now) {
+            exit(.alarmChanged)
+            return
+        }
         let output = sunriseEngine.update(now: now)
         if frame != output.frame { frame = output.frame }
         let clock = output.frame == nil ? 1 : sunriseEngine.window.clockOpacity(at: now)
@@ -299,6 +306,28 @@ final class BedsideSession {
         applyBrightness(targetBrightness)
         if let command = output.light { send(command) }
         audio?.update(now: now)
+    }
+
+    /// True when the scheduler holds this session's occurrence. It is matched by alarm and fire date, not by
+    /// AlarmKit id, because a resync can create the same alarm again under a new id.
+    private var isScheduled: Bool {
+        guard let services else { return false }
+        return services.scheduler.scheduledEntries().contains {
+            $0.occurrence.kind == .primary && $0.occurrence.alarmID == alarmID && $0.occurrence.fireDate == fireDate
+        }
+    }
+
+    /// True when the alarm this session waits for was deleted, switched off or moved before it could ring, so
+    /// there is nothing left to wake up to. Never for the person's own I'm Up, and never from the alarm time on,
+    /// where the ring handling owns the session. While a resync is running the stored entries can be half
+    /// written, and while the saved alarms are unavailable the schedule cannot be trusted, so neither counts.
+    private func wasAlarmRemoved(at now: Date) -> Bool {
+        guard let services, !isEndingByUser, now < fireDate,
+            !services.scheduler.isResyncing, services.scheduler.pause != .storageUnavailable
+        else { return false }
+        guard isScheduled else { return wasScheduled }
+        wasScheduled = true
+        return false
     }
 
     /// Hands one light update to the light service without waiting for it. Errors are ignored on purpose: lights
