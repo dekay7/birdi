@@ -180,4 +180,72 @@ final class BedsideCoordinatorTests: XCTestCase {
         XCTAssertFalse(rig.screen.isIdleTimerDisabled)
         XCTAssertNil(rig.savedBrightness)
     }
+
+    func testALabAlarmRingingNeverCountsAsARingOrEndsBedsideMode() async throws {
+        let rig = makeRig(brightness: 0.6)
+        let entry = try await scheduleAndObserve(rig)
+        defer { rig.services.scheduler.stopObserving() }
+        XCTAssertTrue(rig.coordinator.start(alarmID: entry.occurrence.alarmID, fireDate: entry.occurrence.fireDate))
+
+        // A lab alarm that also sits in the scheduler's store, so only the registry keeps it out of the targets.
+        let labID = UUID()
+        rig.engine.insertUntracked(id: labID, fireDate: rig.tuesday7)
+        rig.services.labRegistry.add(LabEntry(id: labID, variant: "Crisp Chime", scheduledFor: rig.tuesday7))
+        let store = ScheduledOccurrenceStore(defaults: rig.defaults)
+        let labOccurrence = Occurrence(
+            alarmID: UUID(), fireDate: rig.tuesday7, kind: .primary, originalFireDate: rig.tuesday7
+        )
+        store.save(store.load() + [ScheduledOccurrence(alarmKitID: labID, occurrence: labOccurrence)])
+
+        rig.clock.now = rig.tuesday7
+        rig.engine.setState(.alerting, for: labID)
+        await rig.engine.emitLiveAlarms()
+        // Give the stream consumer time to see it, then take the lab alarm away again.
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertNil(rig.coordinator.ringingAlarmID)
+        await rig.engine.cancel(id: labID)
+        await rig.engine.emitLiveAlarms()
+        try await Task.sleep(for: .milliseconds(100))
+
+        XCTAssertNil(rig.coordinator.ringingAlarmID)
+        XCTAssertEqual(rig.coordinator.route, .bedside)
+        XCTAssertEqual(rig.coordinator.session?.isActive, true)
+        XCTAssertEqual(rig.screen.brightness, 0)
+    }
+
+    func testAMissedAlertingUpdateStillEndsBedsideModeOnceTheFireTimeHasPassed() async throws {
+        let rig = makeRig(brightness: 0.6)
+        let entry = try await scheduleAndObserve(rig)
+        defer { rig.services.scheduler.stopObserving() }
+        XCTAssertTrue(rig.coordinator.start(alarmID: entry.occurrence.alarmID, fireDate: entry.occurrence.fireDate))
+
+        // The alarm rang and was stopped, and Birdi never saw it alerting: it is just gone after 07:00.
+        rig.clock.now = rig.tuesday7.addingTimeInterval(30)
+        await rig.engine.cancel(id: entry.alarmKitID)
+        await rig.engine.emitLiveAlarms()
+
+        let closed = await waitUntil { rig.coordinator.session == nil }
+        XCTAssertTrue(closed, "Bedside Mode stayed on although the alarm was gone after its fire time")
+        XCTAssertNil(rig.coordinator.route)
+        XCTAssertNil(rig.coordinator.ringingAlarmID)
+        XCTAssertEqual(rig.screen.brightness, 0.6)
+        XCTAssertFalse(rig.screen.isIdleTimerDisabled)
+    }
+
+    func testTheBedsideAlarmDisappearingBeforeItsFireTimeDoesNotEndBedsideModeHere() async throws {
+        let rig = makeRig(brightness: 0.6)
+        let entry = try await scheduleAndObserve(rig)
+        defer { rig.services.scheduler.stopObserving() }
+        XCTAssertTrue(rig.coordinator.start(alarmID: entry.occurrence.alarmID, fireDate: entry.occurrence.fireDate))
+
+        // 06:00, an hour early: an I'm Up or an edit removed it. Plan 02-10 owns that exit.
+        rig.clock.now = rig.tuesday7.addingTimeInterval(-3600)
+        await rig.engine.cancel(id: entry.alarmKitID)
+        await rig.engine.emitLiveAlarms()
+        try await Task.sleep(for: .milliseconds(150))
+
+        XCTAssertEqual(rig.coordinator.route, .bedside)
+        XCTAssertEqual(rig.coordinator.session?.isActive, true)
+        XCTAssertEqual(rig.screen.brightness, 0)
+    }
 }

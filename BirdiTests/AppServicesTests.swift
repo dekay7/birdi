@@ -107,6 +107,19 @@ final class AppServicesTests: XCTestCase {
         XCTAssertNil(rig.services.bedside.session)
     }
 
+    func testTheRingHookIsInstalledBesideTheRecordersLiveObserver() {
+        let rig = makeRig()
+
+        // Bedside Mode follows its alarm on a second hook; the recorder still owns `liveObserver`.
+        XCTAssertNotNil(rig.services.scheduler.ringObserver)
+        XCTAssertNotNil(rig.services.scheduler.liveObserver)
+
+        // The hook reaches the coordinator without starting a session or touching the screen.
+        rig.services.scheduler.ringObserver?([])
+        XCTAssertNil(rig.services.bedside.session)
+        XCTAssertNil(rig.services.bedside.ringingAlarmID)
+    }
+
     func testNewAlarmsStartFromTheDefaults() {
         let draft = AlarmDraft.newAlarm()
         XCTAssertEqual(draft.hour, 7)
