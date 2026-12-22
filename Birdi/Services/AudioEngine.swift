@@ -96,6 +96,12 @@ final class SystemAudioPlayer: AudioPlaying {
     }
 
     func outputVolume() -> Float {
+        Self.currentOutputVolume()
+    }
+
+    /// The device volume now, for the warning before Bedside Mode starts. It only reads: it neither configures
+    /// nor activates the session, so nothing that is playing is touched.
+    static func currentOutputVolume() -> Float {
         AVAudioSession.sharedInstance().outputVolume
     }
 

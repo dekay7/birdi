@@ -20,6 +20,7 @@ struct NextAlarmCard: View {
                 card(model)
             }
         }
+        .modifier(BedsideEntryAlerts())
     }
 
     // MARK: Content
@@ -87,7 +88,7 @@ struct NextAlarmCard: View {
     private func bedsideRow(_ model: NextAlarmCardModel, alarmID: UUID, fireDate: Date) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Button {
-                services.bedside.start(alarmID: alarmID, fireDate: fireDate)
+                services.bedside.requestStart(alarmID: alarmID, fireDate: fireDate)
             } label: {
                 Label(BedsideText.startButtonTitle, systemImage: "moon.stars")
                     .frame(maxWidth: .infinity)
@@ -148,5 +149,57 @@ struct NextAlarmCard: View {
     private func alarm(_ id: UUID?) -> WakeAlarm? {
         guard let id else { return nil }
         return alarms.first { $0.id == id }
+    }
+}
+
+/// The alerts that can stand between Start Bedside Mode and Bedside Mode, one at a time (D-07, D-15). The
+/// coordinator decides which to show and in what order; this only shows it and reports the answer.
+private struct BedsideEntryAlerts: ViewModifier {
+    @Environment(AppServices.self) private var services
+    /// The alert on screen. It trails the coordinator by a moment, so one alert has closed before the next one
+    /// opens. Closing an alert only clears this, so it can never drop a start the person just confirmed.
+    @State private var shown: BedsideEntryGate?
+
+    func body(content: Content) -> some View {
+        content
+            .alert(
+                shown.map(BedsideEntryText.title(for:)) ?? "",
+                isPresented: Binding(get: { shown != nil }, set: { if !$0 { shown = nil } }),
+                presenting: shown
+            ) { gate in
+                buttons(for: gate)
+            } message: { gate in
+                Text(BedsideEntryText.message(for: gate))
+            }
+            .task(id: services.bedside.entryAlert) {
+                let next = services.bedside.entryAlert
+                if next != nil {
+                    try? await Task.sleep(for: .milliseconds(300))
+                    guard !Task.isCancelled else { return }
+                }
+                shown = next
+            }
+    }
+
+    @ViewBuilder
+    private func buttons(for gate: BedsideEntryGate) -> some View {
+        switch gate {
+        case .refuseLowBattery:
+            Button(BedsideEntryText.closeAlertTitle, role: .cancel) {
+                services.bedside.cancelEntryAlert()
+            }
+        case .warnUnplugged:
+            Button(BedsideEntryText.startTitle) {
+                services.bedside.confirmEntryAlert()
+            }
+            .keyboardShortcut(.defaultAction)
+            Button(BedsideEntryText.dontStartTitle, role: .cancel) {
+                services.bedside.cancelEntryAlert()
+            }
+        case .warnLowVolume:
+            Button(BedsideEntryText.startTitle) {
+                services.bedside.confirmEntryAlert()
+            }
+        }
     }
 }

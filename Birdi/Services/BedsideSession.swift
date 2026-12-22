@@ -21,6 +21,8 @@ struct BedsideEnvironment {
     var makeAudioPlayer: @MainActor () -> any AudioPlaying = { FakeAudio() }
     /// The battery Bedside Mode watches. The default tells nothing, so only the live app reads the device.
     var battery: any BatteryMonitoring = FakeBattery()
+    /// The device volume, read before Bedside Mode starts. The default is full, so it warns about nothing.
+    var readOutputVolume: @MainActor () -> Float = { 1 }
 
     /// A wait that is cancelled with the tick loop, never reached in a test.
     nonisolated static let hourSleep: WakeUpPromptCoordinator.Sleeper = { _ in
@@ -35,7 +37,8 @@ struct BedsideEnvironment {
             tickSleep: WakeUpPromptCoordinator.systemSleep,
             light: NoOpLightControlService(),
             makeAudioPlayer: { SystemAudioPlayer() },
-            battery: UIDeviceBattery()
+            battery: UIDeviceBattery(),
+            readOutputVolume: { SystemAudioPlayer.currentOutputVolume() }
         )
     }
 
@@ -208,14 +211,19 @@ final class BedsideSession {
 
     /// Sets up the alarm's chosen loop. No sound chosen, or one that is not bundled, means silence and no player.
     private func startAudio(alarm: WakeAlarm, window: WakeWindow) {
-        guard let services, let soundID = alarm.audio.preAlarmSoundID,
-            let fileName = services.catalog.loopFileName(for: soundID),
-            let url = Bundle.main.url(forResource: fileName, withExtension: nil)
-        else { return }
+        guard let services, let url = Self.preAlarmSoundURL(for: alarm, catalog: services.catalog) else { return }
         let player = environment.makeAudioPlayer()
         player.onInterruption = { [weak self] interruption in self?.audioInterrupted(interruption) }
         audio = PreAlarmAudioController(
             player: player, fileURL: url, window: window, maxVolume: alarm.audio.preAlarmMaxVolume)
+    }
+
+    /// The bundled file of the alarm's chosen loop, or nil when it has none or it is not in the app.
+    static func preAlarmSoundURL(for alarm: WakeAlarm, catalog: SoundCatalog) -> URL? {
+        guard let soundID = alarm.audio.preAlarmSoundID, let fileName = catalog.loopFileName(for: soundID) else {
+            return nil
+        }
+        return Bundle.main.url(forResource: fileName, withExtension: nil)
     }
 
     /// True while a call (or another interruption) holds the sound back.
@@ -344,8 +352,12 @@ final class BedsideSession {
     /// The alarm this session was started for, read from the saved alarms. Nil when there is no services
     /// object or the alarm no longer exists.
     func alarm() -> WakeAlarm? {
-        guard let context = services?.container.mainContext else { return nil }
-        let id = alarmID
+        guard let services else { return nil }
+        return Self.alarm(id: alarmID, in: services.container.mainContext)
+    }
+
+    /// The saved alarm with this id, or nil.
+    static func alarm(id: UUID, in context: ModelContext) -> WakeAlarm? {
         var descriptor = FetchDescriptor<WakeAlarm>(predicate: #Predicate<WakeAlarm> { $0.id == id })
         descriptor.fetchLimit = 1
         return (try? context.fetch(descriptor))?.first

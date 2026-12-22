@@ -1,7 +1,8 @@
 import Foundation
 
-// The battery rule of Bedside Mode, what Home says after Bedside Mode ended on its own, and the words for both
-// (BED-03, D-07). The screen stays on all night, so a phone off power must stop before it runs flat.
+// The battery rule of Bedside Mode, what has to be said before it starts, what Home says after it ended on its
+// own, and the words for all three (BED-03, D-07, D-15). The screen stays on all night, so a phone off power must
+// stop before it runs flat.
 
 /// Whether the device is on power, without UIKit.
 public enum BatteryChargeState: Equatable, Sendable {
@@ -50,16 +51,32 @@ public enum BatteryGuard {
     }
 }
 
+/// One alert that stands between the Start Bedside Mode button and Bedside Mode.
 public enum BedsideEntryGate: Equatable, Sendable {
+    /// Too low to start. Bedside Mode does not open.
     case refuseLowBattery
+    /// Off power. The person may start anyway.
     case warnUnplugged
+    /// The morning sound would be next to silent. The person is told once and Birdi changes nothing (D-15).
     case warnLowVolume
 }
 
 public enum BedsideEntry {
+    /// The alerts to show, in order, before Bedside Mode starts. Empty means start at once. A refusal comes
+    /// alone. The volume only matters when the alarm has a pre-alarm sound.
     public static func gates(
         battery: BatteryReading, outputVolume: Float, hasPreAlarmSound: Bool
-    ) -> [BedsideEntryGate] { [] }
+    ) -> [BedsideEntryGate] {
+        if BatteryGuard.isLow(battery) { return [.refuseLowBattery] }
+        var gates: [BedsideEntryGate] = []
+        if BatteryGuard.isUnplugged(battery) {
+            gates.append(.warnUnplugged)
+        }
+        if hasPreAlarmSound, outputVolume < AudioLevel.lowVolumeThreshold {
+            gates.append(.warnLowVolume)
+        }
+        return gates
+    }
 }
 
 /// Why Home says Bedside Mode ended on its own. The raw value is what the app stores, so it survives a relaunch.
@@ -75,12 +92,30 @@ public enum BedsideEntryText {
     public static let alarmChangedMessage = "Bedside Mode stopped because your alarm changed. Check your next alarm."
     public static let dismissNoticeTitle = "Dismiss Notice"
 
-    public static let startTitle = ""
-    public static let dontStartTitle = ""
-    public static let closeAlertTitle = ""
+    /// Continues into Bedside Mode, the same words as the button on the Next Alarm card.
+    public static let startTitle = BedsideText.startButtonTitle
+    public static let dontStartTitle = "Don't Start"
+    public static let closeAlertTitle = "Close Alert"
 
-    public static func title(for gate: BedsideEntryGate) -> String { "" }
-    public static func message(for gate: BedsideEntryGate) -> String { "" }
+    public static func title(for gate: BedsideEntryGate) -> String {
+        switch gate {
+        case .refuseLowBattery: "Battery is low"
+        case .warnUnplugged: "Your phone is not charging"
+        case .warnLowVolume: "Volume is very low"
+        }
+    }
+
+    public static func message(for gate: BedsideEntryGate) -> String {
+        switch gate {
+        case .refuseLowBattery:
+            pausedMessage
+        case .warnUnplugged:
+            "Bedside Mode keeps the screen on and uses battery. Plug in your phone if you can. "
+                + "Below \(BatteryGuard.minimumPercent)%, Bedside Mode stops. Your alarm is still set."
+        case .warnLowVolume:
+            "The morning sound will be very quiet or silent. You can turn it up now. Birdi never changes your volume."
+        }
+    }
 
     public static func message(for notice: BedsideNotice) -> String {
         switch notice {

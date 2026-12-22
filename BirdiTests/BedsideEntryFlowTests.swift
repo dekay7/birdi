@@ -277,9 +277,12 @@ final class BedsideEntryFlowTests: XCTestCase {
     }
 
     func testAnAlarmWithNoBundledSoundGetsNoVolumeWarning() async {
-        for sound in [nil, "noSuchSound"] {
+        // No sound chosen, and a stored loop that has since left the library. The second is set on the saved
+        // alarm itself, because saving a draft swaps an unknown loop for the default.
+        for sound in [nil, "light_wind"] {
             let rig = makeRig(volume: 0)
-            let alarm = await addAlarm(rig, sound: sound)
+            let alarm = await addAlarm(rig, sound: nil)
+            alarm.audio.preAlarmSoundID = sound
 
             requestStart(rig, alarm)
 

@@ -45,6 +45,9 @@ final class BedsideCoordinator {
     /// Why Bedside Mode ended on its own, for the banner on Alarms Home, or nil. It stays until the person
     /// dismisses it or starts Bedside Mode again, also across a relaunch.
     private(set) var notice: BedsideNotice?
+    /// The entry alert to show, or nil. Set by `requestStart` when something has to be said before Bedside Mode
+    /// starts (D-07, D-15).
+    private(set) var entryAlert: BedsideEntryGate?
     /// The cover to show, or nil. Set when a session starts and ends, when a followed alarm starts and stops
     /// ringing, and by Slide to Wake. Always assigned through `setRoute(_:)`.
     private(set) var route: BedsideRoute?
@@ -62,6 +65,14 @@ final class BedsideCoordinator {
     @ObservationIgnored private let environment: BedsideEnvironment
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var ringTracker = RingTracker()
+    @ObservationIgnored private var pendingStart: PendingStart?
+
+    /// A start that waits for the person to answer its alerts. `gates` begins with the one on screen.
+    private struct PendingStart {
+        let alarmID: UUID
+        let fireDate: Date
+        var gates: [BedsideEntryGate]
+    }
 
     init(services: AppServices, environment: BedsideEnvironment, defaults: UserDefaults) {
         self.services = services
@@ -100,6 +111,63 @@ final class BedsideCoordinator {
             setRoute(.bedside)
         }
         return true
+    }
+
+    // MARK: Entry gates (D-07, D-15)
+
+    /// The Start Bedside Mode button. Starts at once when there is nothing to say, and otherwise holds the start
+    /// and sets `entryAlert` to the first alert.
+    func requestStart(alarmID: UUID, fireDate: Date) {
+        guard session == nil else { return }
+        cancelEntryAlert()
+        let gates = BedsideEntry.gates(
+            battery: readBattery(),
+            outputVolume: environment.readOutputVolume(),
+            hasPreAlarmSound: hasPreAlarmSound(alarmID: alarmID)
+        )
+        guard let first = gates.first else {
+            start(alarmID: alarmID, fireDate: fireDate)
+            return
+        }
+        pendingStart = PendingStart(alarmID: alarmID, fireDate: fireDate, gates: gates)
+        entryAlert = first
+    }
+
+    /// The person chose to go on. Shows the next alert, or starts after the last one. A refusal never starts.
+    func confirmEntryAlert() {
+        guard var pending = pendingStart, let shown = pending.gates.first, shown != .refuseLowBattery else {
+            cancelEntryAlert()
+            return
+        }
+        pending.gates.removeFirst()
+        if let next = pending.gates.first {
+            pendingStart = pending
+            entryAlert = next
+        } else {
+            cancelEntryAlert()
+            start(alarmID: pending.alarmID, fireDate: pending.fireDate)
+        }
+    }
+
+    /// Drops the pending start. Nothing on the device has been changed yet.
+    func cancelEntryAlert() {
+        pendingStart = nil
+        entryAlert = nil
+    }
+
+    /// The battery now. Monitoring is on only for the read; a session that starts turns it on again. Only
+    /// called with no session, so it never turns off a running session's monitoring.
+    private func readBattery() -> BatteryReading {
+        environment.battery.start()
+        defer { environment.battery.stop() }
+        return environment.battery.read()
+    }
+
+    private func hasPreAlarmSound(alarmID: UUID) -> Bool {
+        guard let services,
+            let alarm = BedsideSession.alarm(id: alarmID, in: services.container.mainContext)
+        else { return false }
+        return BedsideSession.preAlarmSoundURL(for: alarm, catalog: services.catalog) != nil
     }
 
     /// Takes the Home banner down for good.
