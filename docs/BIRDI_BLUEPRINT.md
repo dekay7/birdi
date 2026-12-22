@@ -234,7 +234,7 @@ Request every optional permission **just-in-time** only when the user enables th
 
 ## 8. Sound Library
 
-All sounds are Creative Commons, sourced from Freesound and similar libraries. v1 ships **6 pre-alarm loops + 4 alarm tones**.
+All sounds are Creative Commons, sourced from Freesound and similar libraries. v1 ships **5 pre-alarm loops + 2 alarm tones**.
 
 | Kind | IDs | Format | Notes |
 |---|---|---|---|
@@ -279,7 +279,7 @@ All sounds are Creative Commons, sourced from Freesound and similar libraries. v
 
 ### Core Build (Phases 1 through 4, no Phase 5 entitlements)
 * **Phase 1: Core Alarm Engine & Local Data:** Set up XcodeGen (`project.yml`) for `Birdi`, `BirdiCore`, `BirdiShared`, and `BirdiWidgets`; GitHub Actions macOS CI (simulator build + tests) and TestFlight deploy workflow; Linux `swift test` for `BirdiCore`; sound manifest + license check with placeholder tones; versioned CloudKit-safe local `SwiftData` models (no App Group); `AlarmScheduler` (rolling one-shot window, `BirdiAlarmMetadata`, resync triggers, `BGAppRefreshTask`); Alarms Home; Alarm Editor; Skip Next; Early Wake-Up ("I'm Up"); and Wake-Up Check. **Day-1 spike:** confirm AlarmKit custom sound playback (format, length, location) and foreground banner behavior, and get a first TestFlight build onto the iPhone.
-* **Phase 2: Sunrise Engine & Audio:** Implement Bedside Mode (brightness save/restore, Auto-Brightness handling, battery guard, burn-in drift, Guided Access tip), Kelvin color ramp, `AudioEngine` (speaker routing + call interruptions), the final 6 loops + 4 tones with Acknowledgements screen, and `NoOpLightControlService` stub.
+* **Phase 2: Sunrise Engine & Audio:** Implement Bedside Mode (brightness save/restore, Auto-Brightness handling, battery guard, burn-in drift, Guided Access tip), Kelvin color ramp, `AudioEngine` (speaker routing + call interruptions), the final 5 loops + 2 tones with Acknowledgements screen, and `NoOpLightControlService` stub.
 * **Phase 3: Heavy Sleeper Challenges:** Implement `ChallengeEngine`, 30-minute backup chain, 5-second escape hatch, `ShakeChallenge`, `TapChallenge`, `MantraChallenge` (`SpeechAnalyzer`), `PhotoHuntChallenge` (live camera + Vision classifier + advanced Privacy Photo Picker with EXIF check), and plain-English fallback notifications.
 * **Phase 4: Briefing, Watch & Portability:** Implement `BriefingService` (`EventKit` calendar + wake streak + `NoOpWeatherProvider` stub + deferred briefing), `BirdiWatch` Smart Alarm haptic companion (`WatchConnectivity`), `.birdi` JSON Export/Import, and Reset flows.
 
