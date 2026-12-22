@@ -81,9 +81,9 @@ Requirements for the initial release. Each maps to exactly one roadmap phase.
 
 ### Sunrise
 
-- [ ] **SUN-01**: In Bedside Mode during the T-X window (the configured 10, 15, 20 or 30 minutes), the screen ramps from 1800K to 5500K and from 0% to 100% brightness, transitioning smoothly from black into a full-screen sunrise gradient with an I'm Up button
-- [ ] **SUN-02**: SunriseEngine re-applies the target brightness on a timer so iOS Auto-Brightness does not undo the ramp
-- [ ] **SUN-03**: `NoOpLightControlService` is injected, SunriseEngine sends throttled (10 to 15 second) updates to it, and HomeKit light rows are hidden or disabled in the editor
+- [x] **SUN-01**: In Bedside Mode during the T-X window (the configured 10, 15, 20 or 30 minutes), the screen ramps from 1800K to 5500K and from 0% to 100% brightness, transitioning smoothly from black into a full-screen sunrise gradient with an I'm Up button
+- [x] **SUN-02**: SunriseEngine re-applies the target brightness on a timer so iOS Auto-Brightness does not undo the ramp
+- [x] **SUN-03**: `NoOpLightControlService` is injected, SunriseEngine sends throttled (10 to 15 second) updates to it, and HomeKit light rows are hidden or disabled in the editor
 
 ### Audio
 
@@ -233,9 +233,9 @@ Which phases cover which requirements. Each requirement maps to exactly one phas
 | BED-02 | Phase 2 | Pending |
 | BED-03 | Phase 2 | Pending |
 | BED-04 | Phase 2 | Complete |
-| SUN-01 | Phase 2 | Pending |
-| SUN-02 | Phase 2 | Pending |
-| SUN-03 | Phase 2 | Pending |
+| SUN-01 | Phase 2 | Complete |
+| SUN-02 | Phase 2 | Complete |
+| SUN-03 | Phase 2 | Complete |
 | AUD-01 | Phase 2 | Pending |
 | AUD-02 | Phase 2 | Pending |
 | AUD-03 | Phase 2 | Pending |
