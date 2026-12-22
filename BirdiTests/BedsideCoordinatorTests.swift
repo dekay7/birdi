@@ -297,6 +297,72 @@ final class BedsideCoordinatorTests: XCTestCase {
         rig.coordinator.exitBedside(.swipeUp)
     }
 
+    func testACallThatEndsWhileBirdiIsAwayStillResumesBedsideMode() async throws {
+        let rig = makeRig(brightness: 0.6)
+        let entry = try await scheduleAndObserve(rig)
+        defer { rig.services.scheduler.stopObserving() }
+        XCTAssertTrue(rig.coordinator.start(alarmID: entry.occurrence.alarmID, fireDate: entry.occurrence.fireDate))
+        rig.calls.hasActiveCall = true
+        rig.leave()
+
+        // The call ends, and the background phase arrives once more.
+        rig.calls.hasActiveCall = false
+        let calls = rig.screen.setCalls
+        rig.coordinator.handleScenePhase(.background)
+
+        XCTAssertEqual(rig.coordinator.session?.isSuspended, true)
+        XCTAssertEqual(rig.coordinator.route, .bedside)
+        XCTAssertEqual(rig.screen.setCalls, calls)
+        XCTAssertEqual(rig.savedBrightness, 0.6)
+
+        rig.clock.now = rig.tuesday7.addingTimeInterval(-600)
+        rig.comeBack()
+
+        XCTAssertEqual(rig.coordinator.session?.isSuspended, false)
+        XCTAssertTrue(rig.screen.isIdleTimerDisabled)
+        rig.coordinator.exitBedside(.swipeUp)
+    }
+
+    func testReturningFromACallAtTheAlarmTimeEndsBedsideMode() async throws {
+        let rig = makeRig(brightness: 0.6)
+        let entry = try await scheduleAndObserve(rig)
+        defer { rig.services.scheduler.stopObserving() }
+        XCTAssertTrue(rig.coordinator.start(alarmID: entry.occurrence.alarmID, fireDate: entry.occurrence.fireDate))
+        rig.calls.hasActiveCall = true
+        rig.leave()
+
+        rig.clock.now = rig.tuesday7
+        rig.comeBack()
+
+        XCTAssertNil(rig.coordinator.session)
+        XCTAssertNil(rig.coordinator.route)
+        XCTAssertEqual(rig.screen.deviceBrightness, 0.6)
+        XCTAssertFalse(rig.screen.isIdleTimerDisabled)
+        XCTAssertNil(rig.savedBrightness)
+    }
+
+    func testLeavingBirdiAfterTheCallIsOverEndsBedsideMode() async throws {
+        let rig = makeRig(brightness: 0.6)
+        let entry = try await scheduleAndObserve(rig)
+        defer { rig.services.scheduler.stopObserving() }
+        XCTAssertTrue(rig.coordinator.start(alarmID: entry.occurrence.alarmID, fireDate: entry.occurrence.fireDate))
+        rig.calls.hasActiveCall = true
+        rig.leave()
+        rig.comeBack()
+        XCTAssertEqual(rig.coordinator.session?.isSuspended, false)
+
+        rig.calls.hasActiveCall = false
+        rig.leave()
+
+        XCTAssertNil(rig.coordinator.session)
+        XCTAssertNil(rig.coordinator.route)
+
+        rig.comeBack()
+
+        XCTAssertEqual(rig.screen.deviceBrightness, 0.6)
+        XCTAssertNil(rig.savedBrightness)
+    }
+
     // MARK: The alarm stops ringing (ACT-04, D-12)
 
     func testStoppingTheBedsideAlarmClosesBedsideModeAndGivesTheScreenBack() async throws {
