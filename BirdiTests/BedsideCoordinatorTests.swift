@@ -16,6 +16,7 @@ final class BedsideCoordinatorTests: XCTestCase {
         let engine: FakeAlarmEngine
         let clock: TestClock
         let calendar: Calendar
+        let calls: FakeCalls
 
         /// 07:00 on Tuesday 2026-12-22, the first time the default alarm rings after the rig's clock.
         var tuesday7: Date {
@@ -54,24 +55,32 @@ final class BedsideCoordinatorTests: XCTestCase {
         let calendar = SchedulerHarness.newCalendar()
         let clock = TestClock(calendar.date(from: DateComponents(year: 2026, month: 12, day: 21, hour: 12))!)
         let engine = FakeAlarmEngine()
+        let calls = FakeCalls()
+        var environment = BedsideEnvironment.fake(screen: screen)
+        environment.calls = calls
         let services = AppServices.make(
             engine: engine,
             inMemory: true,
             defaults: defaults,
             isPad: false,
             wakeUpNotifier: notifier,
-            bedsideEnvironment: .fake(screen: screen),
+            bedsideEnvironment: environment,
             now: { clock.now },
             calendar: { calendar }
         )
-        return Rig(services: services, screen: screen, defaults: defaults, engine: engine, clock: clock, calendar: calendar)
+        return Rig(
+            services: services, screen: screen, defaults: defaults, engine: engine, clock: clock, calendar: calendar,
+            calls: calls)
     }
 
     /// Saves the default alarm, schedules it, follows AlarmKit with a long debounce (so no resync re-creates
     /// what a test removes), and returns the Tuesday 07:00 primary the Bedside session will watch.
-    private func scheduleAndObserve(_ rig: Rig, label: String = "") async throws -> ScheduledOccurrence {
+    private func scheduleAndObserve(
+        _ rig: Rig, label: String = "", preAlarmSoundID: String? = AudioConfig().preAlarmSoundID
+    ) async throws -> ScheduledOccurrence {
         var draft = AlarmDraft.newAlarm()
         draft.label = label
+        draft.audio.preAlarmSoundID = preAlarmSoundID
         await rig.services.library.create(draft)
         await rig.services.scheduler.resyncAll(reason: .launch)
         rig.services.scheduler.liveAlarmDebounce = .seconds(60)
@@ -227,6 +236,65 @@ final class BedsideCoordinatorTests: XCTestCase {
 
         XCTAssertEqual(rig.screen.brightness, 0.4)
         XCTAssertTrue(rig.screen.setCalls.isEmpty)
+    }
+
+    // MARK: A phone call (D-24)
+
+    func testACallBeforeTheSunriseWindowSuspendsBedsideModeAndReturningResumesIt() async throws {
+        let rig = makeRig(brightness: 0.6)
+        let entry = try await scheduleAndObserve(rig)
+        defer { rig.services.scheduler.stopObserving() }
+        // 02:00, hours before the window opens at 06:40.
+        rig.clock.now = rig.tuesday7.addingTimeInterval(-5 * 3600)
+        XCTAssertTrue(rig.coordinator.start(alarmID: entry.occurrence.alarmID, fireDate: entry.occurrence.fireDate))
+
+        rig.calls.hasActiveCall = true
+        rig.leave()
+
+        XCTAssertEqual(rig.coordinator.session?.isSuspended, true)
+        XCTAssertEqual(rig.coordinator.route, .bedside)
+        XCTAssertFalse(rig.screen.isIdleTimerDisabled)
+        XCTAssertEqual(rig.savedBrightness, 0.6)
+        XCTAssertNil(rig.coordinator.notice)
+
+        // Back in Birdi with the call still going.
+        rig.comeBack()
+
+        XCTAssertEqual(rig.coordinator.session?.isSuspended, false)
+        XCTAssertTrue(rig.screen.isIdleTimerDisabled)
+        XCTAssertEqual(rig.screen.deviceBrightness, 0)
+
+        rig.clock.now = rig.tuesday7.addingTimeInterval(-600)
+        rig.coordinator.session?.tick()
+
+        XCTAssertEqual(rig.screen.deviceBrightness, SunriseCurve.eased(0.5), accuracy: 1e-9)
+
+        rig.coordinator.exitBedside(.swipeUp)
+
+        XCTAssertEqual(rig.screen.deviceBrightness, 0.6)
+        XCTAssertNil(rig.savedBrightness)
+    }
+
+    func testACallOnAnAlarmWithNoPreAlarmSoundSuspendsBedsideMode() async throws {
+        let rig = makeRig(brightness: 0.6)
+        let entry = try await scheduleAndObserve(rig, preAlarmSoundID: nil)
+        defer { rig.services.scheduler.stopObserving() }
+        rig.clock.now = rig.tuesday7.addingTimeInterval(-900)
+        XCTAssertTrue(rig.coordinator.start(alarmID: entry.occurrence.alarmID, fireDate: entry.occurrence.fireDate))
+        rig.coordinator.session?.tick()
+
+        rig.calls.hasActiveCall = true
+        rig.leave()
+
+        XCTAssertEqual(rig.coordinator.session?.isSuspended, true)
+        XCTAssertEqual(rig.coordinator.route, .bedside)
+
+        rig.clock.now = rig.tuesday7.addingTimeInterval(-600)
+        rig.comeBack()
+
+        XCTAssertEqual(rig.coordinator.session?.isSuspended, false)
+        XCTAssertEqual(rig.screen.deviceBrightness, SunriseCurve.eased(0.5), accuracy: 1e-9)
+        rig.coordinator.exitBedside(.swipeUp)
     }
 
     // MARK: The alarm stops ringing (ACT-04, D-12)

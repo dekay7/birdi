@@ -23,6 +23,8 @@ struct BedsideEnvironment {
     var battery: any BatteryMonitoring = FakeBattery()
     /// The device volume, read before Bedside Mode starts. The default is full, so it warns about nothing.
     var readOutputVolume: @MainActor () -> Float = { 1 }
+    /// Whether a call is active (D-24). The default has none, so only the live app asks the system.
+    var calls: any CallObserving = FakeCalls()
 
     /// A wait that is cancelled with the tick loop, never reached in a test.
     nonisolated static let hourSleep: WakeUpPromptCoordinator.Sleeper = { _ in
@@ -38,7 +40,8 @@ struct BedsideEnvironment {
             light: NoOpLightControlService(),
             makeAudioPlayer: { SystemAudioPlayer() },
             battery: UIDeviceBattery(),
-            readOutputVolume: { SystemAudioPlayer.currentOutputVolume() }
+            readOutputVolume: { SystemAudioPlayer.currentOutputVolume() },
+            calls: SystemCallObserver()
         )
     }
 
