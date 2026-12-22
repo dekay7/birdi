@@ -53,8 +53,8 @@ findings:
     title: "The sound checker's docstring is stricter than its rule"
   - id: CR-01
     severity: critical
-    disposition: open
-open: 13
+    disposition: fixed
+open: 12
 total: 13
 recorded: 2026-12-22T19:13:43.278Z
 ---
@@ -75,7 +75,7 @@ recorded: 2026-12-22T19:13:43.278Z
 | IN-02 | info | open | - |
 | IN-03 | info | open | - |
 | IN-04 | info | open | - |
-| CR-01 | critical | open | - (not in the current review) |
+| CR-01 | critical | fixed | - (not in the current review) |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.
