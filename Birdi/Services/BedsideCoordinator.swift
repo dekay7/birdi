@@ -184,9 +184,11 @@ final class BedsideCoordinator {
                     exitBedside(.alarmStopped)
                 }
                 // Whoever stopped it (Birdi, AlarmKit's banner, the Lock Screen), the view closes without
-                // waiting for the slide (D-12).
+                // waiting for the slide (D-12). If Bedside Mode is still running, because the alarm that rang
+                // was not the one it waits for, its screen comes back: a dimmed phone that cannot lock is
+                // never left with no cover.
                 if activeAlarmInfo?.alarmKitID == id {
-                    setRoute(nil)
+                    setRoute(session == nil ? nil : .bedside)
                 }
             }
         }
