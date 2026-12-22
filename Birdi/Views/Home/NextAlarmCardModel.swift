@@ -24,6 +24,11 @@ struct NextAlarmCardModel: Equatable {
     var canSkip: Bool
     /// Why Skip Next is off, when the reason is a skip that is already pending.
     var skipHint: String?
+    /// False when this device will not ring (Ring Alarms on This Device is off, or alarm permission is not
+    /// granted), because Bedside Mode would then dim a screen for an alarm that cannot wake anyone.
+    var canStartBedside: Bool
+    /// The line under Start Bedside Mode: what it does, or why it is off when the toggle is the reason.
+    var bedsideHint: String
 
     static let oneSkipHint = "One skip at a time"
     /// Shown only if every remaining occurrence is skipped, which a repeating alarm never reaches inside the
@@ -33,14 +38,18 @@ struct NextAlarmCardModel: Equatable {
     /// Nil when there is neither an upcoming ring nor a pending skip, so the card is not shown.
     ///
     /// `labels` maps an alarm ID to its stored label. `handled` carries the occurrences already dismissed
-    /// early, which the summary leaves out of the upcoming ring.
+    /// early, which the summary leaves out of the upcoming ring. `ringsOnThisDevice` and `alarmsAuthorized`
+    /// decide whether Start Bedside Mode is on; both default to true so a caller that does not care compiles
+    /// unchanged.
     static func make(
         alarms: [AlarmSpec],
         labels: [UUID: String],
         now: Date,
         calendar: Calendar,
         locale: Locale,
-        handled: HandledOccurrences
+        handled: HandledOccurrences,
+        ringsOnThisDevice: Bool = true,
+        alarmsAuthorized: Bool = true
     ) -> NextAlarmCardModel? {
         guard
             let summary = nextAlarmSummary(specs: alarms, now: now, calendar: calendar, handled: handled)
@@ -67,7 +76,10 @@ struct NextAlarmCardModel: Equatable {
             upcomingFireDate: upcoming?.fireDate,
             showsImUp: summary.isImUpAvailable,
             canSkip: summary.canSkip,
-            skipHint: upcoming != nil && !summary.canSkip ? oneSkipHint : nil
+            skipHint: upcoming != nil && !summary.canSkip ? oneSkipHint : nil,
+            canStartBedside: ringsOnThisDevice && alarmsAuthorized,
+            // Only the toggle gets its own words. A denied permission is already explained by the schedule banner.
+            bedsideHint: ringsOnThisDevice ? BedsideText.startButtonHint : BedsideText.ringOffHint
         )
     }
 

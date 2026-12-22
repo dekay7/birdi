@@ -57,7 +57,7 @@ struct NextAlarmCard: View {
             }
 
             if let alarmID = model.upcomingAlarmID, let fireDate = model.upcomingFireDate {
-                bedsideRow(alarmID: alarmID, fireDate: fireDate)
+                bedsideRow(model, alarmID: alarmID, fireDate: fireDate)
             }
 
             if model.upcomingAlarmID != nil {
@@ -82,8 +82,9 @@ struct NextAlarmCard: View {
         .accessibilityElement(children: .contain)
     }
 
-    /// Starts Bedside Mode for the next alarm at once, even when it is hours away (BED-01, D-04).
-    private func bedsideRow(alarmID: UUID, fireDate: Date) -> some View {
+    /// Starts Bedside Mode for the next alarm at once, even when it is hours away (BED-01, D-04). It is off, with
+    /// the reason underneath, when this device will not ring.
+    private func bedsideRow(_ model: NextAlarmCardModel, alarmID: UUID, fireDate: Date) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Button {
                 services.bedside.start(alarmID: alarmID, fireDate: fireDate)
@@ -93,10 +94,11 @@ struct NextAlarmCard: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.large)
-            .accessibilityHint(BedsideText.startButtonHint)
+            .disabled(!model.canStartBedside)
+            .accessibilityHint(model.bedsideHint)
 
             // VoiceOver reads the same words as the button's hint, so the visible line stays out of its way.
-            Text(BedsideText.startButtonHint)
+            Text(model.bedsideHint)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
@@ -136,7 +138,10 @@ struct NextAlarmCard: View {
             now: services.scheduler.now(),
             calendar: services.scheduler.calendar(),
             locale: .autoupdatingCurrent,
-            handled: services.recorder.handledOccurrences()
+            handled: services.recorder.handledOccurrences(),
+            ringsOnThisDevice: services.settings.ringAlarmsOnThisDevice,
+            // Denied is the only state that blocks: before the first request there is nothing to refuse yet.
+            alarmsAuthorized: services.scheduler.authorization != .denied
         )
     }
 

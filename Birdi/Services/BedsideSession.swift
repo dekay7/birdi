@@ -1,5 +1,8 @@
+import BirdiCore
+import BirdiShared
 import Foundation
 import Observation
+import SwiftData
 
 /// Everything Bedside Mode reaches outside the app through. Tests build one from fakes, so a test run never
 /// touches the real screen. Later plans add the light, audio and battery seams here as stored properties with
@@ -58,6 +61,12 @@ final class BedsideSession {
     private(set) var isActive = false
     /// True while a tap has the clock brightened with the alarm time and the exit hint (D-06).
     private(set) var isPeeking = false
+    /// True while the I'm Up button is shown. A tap inside the I'm Up window reveals it, and it hides again
+    /// after the same wait as a peek (D-03). It is never shown outside the window.
+    private(set) var isImUpRevealed = false
+    /// True from the moment the person taps I'm Up until it is refused or the session ends, so a check that
+    /// the alarm changed under Bedside Mode can tell the person's own I'm Up from someone else's change.
+    @ObservationIgnored private(set) var isEndingByUser = false
 
     @ObservationIgnored private(set) weak var services: AppServices?
     @ObservationIgnored private let environment: BedsideEnvironment
@@ -67,6 +76,8 @@ final class BedsideSession {
     @ObservationIgnored private var savedBrightness: Double?
     /// Bumped by every peek, so a wait that belongs to an older peek can tell it was replaced.
     @ObservationIgnored private var peekGeneration = 0
+    /// The same for the I'm Up reveal.
+    @ObservationIgnored private var revealGeneration = 0
 
     init(
         alarmID: UUID,
@@ -133,12 +144,64 @@ final class BedsideSession {
         }
     }
 
+    // MARK: I'm Up (D-03)
+
+    /// The alarm this session was started for, read from the saved alarms. Nil when there is no services
+    /// object or the alarm no longer exists.
+    func alarm() -> WakeAlarm? {
+        guard let context = services?.container.mainContext else { return nil }
+        let id = alarmID
+        var descriptor = FetchDescriptor<WakeAlarm>(predicate: #Predicate<WakeAlarm> { $0.id == id })
+        descriptor.fetchLimit = 1
+        return (try? context.fetch(descriptor))?.first
+    }
+
+    /// True while the Phase 1 I'm Up window is open for this session's alarm: from the window start until the
+    /// alarm rings. False when the alarm or the services are gone. It reads the scheduler's clock each time.
+    var isImUpAvailable: Bool {
+        guard let services, let alarm = alarm() else { return false }
+        return BirdiCore.isImUpAvailable(now: services.scheduler.now(), fireDate: fireDate, spec: alarm.spec)
+    }
+
+    /// How strongly the I'm Up label shows, 0.40 here. The sunrise plan drives it from the ramp (UI-SPEC: 0.40
+    /// at the start of the window to 0.90 at the alarm), so a dim room is never glared at.
+    var controlOpacity: Double { 0.40 }
+
+    /// Shows the I'm Up button for about 5 seconds, the first of two steps (a second tap on the labeled button
+    /// acts), so a half-asleep tap cannot turn the alarm off (T-02-10). Does nothing outside the window.
+    func revealImUp() {
+        guard isActive, isImUpAvailable else { return }
+        revealGeneration += 1
+        let generation = revealGeneration
+        isImUpRevealed = true
+        let sleep = environment.sleep
+        Task { [weak self] in
+            await sleep(Self.peekSeconds)
+            guard let self, self.isActive, self.revealGeneration == generation else { return }
+            self.isImUpRevealed = false
+        }
+    }
+
+    /// Runs Phase 1 "I'm Up" for this alarm (cancels this ring) and, when it worked, ends Bedside Mode. When the
+    /// window is closed the library refuses and nothing changes, so the session stays on.
+    func imUp() async {
+        guard isActive, !isEndingByUser, let services, let alarm = alarm() else { return }
+        isEndingByUser = true
+        let worked = await services.library.imUp(alarm, occurrence: fireDate)
+        if worked {
+            exit(.imUp)
+        } else {
+            isEndingByUser = false
+        }
+    }
+
     /// The single funnel every exit path goes through. It restores the saved brightness exactly (no floor),
     /// lets the screen lock again, removes the saved value, then tells the owner. A second call does nothing.
     func exit(_ reason: BedsideExitReason) {
         guard isActive else { return }
         isActive = false
         isPeeking = false
+        isImUpRevealed = false
         let screen = environment.screen
         if let saved = savedBrightness ?? defaults.object(forKey: Self.savedBrightnessKey) as? Double {
             screen.setBrightness(saved)

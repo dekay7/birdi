@@ -8,7 +8,10 @@ import SwiftUI
 /// Once a minute the clock moves to a new spot within 8 points of the center so a night of the same digits
 /// does not burn into the panel (BED-04, D-05).
 ///
-/// The session is passed in so later plans (sunrise, I'm Up) read its state without changing the cover. It is
+/// Inside the I'm Up window the I'm Up button stays hidden. A tap reveals it, low contrast on a dark scrim,
+/// and a second tap on the labeled button turns the alarm off and leaves Bedside Mode (D-03).
+///
+/// The session is passed in so later plans (the sunrise wash) read its state without changing the cover. It is
 /// a night surface, so it ignores Light and Dark appearance.
 struct BedsideView: View {
     let session: BedsideSession
@@ -20,8 +23,14 @@ struct BedsideView: View {
     /// The clock and peek line color while peeking, `#A31D14` (about 2.6:1 on black, D-06).
     static let peekColor = Color(red: 0xA3 / 255, green: 0x1D / 255, blue: 0x14 / 255)
 
+    /// The cream of the revealed controls, `#FFD1A8` (UI-SPEC accent, reserved for the I'm Up reveal).
+    static let controlColor = Color(red: 0xFF / 255, green: 0xD1 / 255, blue: 0xA8 / 255)
+
     /// Space between the clock and the first peek line, in points (UI-SPEC 2xl).
     static let peekLineGap: CGFloat = 48
+
+    /// Space between the I'm Up button and the bottom safe area, in points (UI-SPEC 3xl).
+    static let imUpBottomMargin: CGFloat = 64
 
     /// The swipe that exits must travel at least this far up, in points (D-06).
     static let exitSwipeDistance: CGFloat = 40
@@ -34,25 +43,37 @@ struct BedsideView: View {
 
     var body: some View {
         ZStack {
-            Color.black
-            TimelineView(.everyMinute) { context in
-                driftingClock(at: context.date)
+            ZStack {
+                Color.black
+                TimelineView(.everyMinute) { context in
+                    driftingClock(at: context.date)
+                }
+                .opacity(isShown ? 1 : 0)
+            }
+            .ignoresSafeArea()
+            .contentShape(Rectangle())
+            .onTapGesture { handleTap() }
+            .gesture(
+                DragGesture(minimumDistance: Self.exitSwipeDistance)
+                    .onEnded { value in
+                        // Upward only: further up than the minimum, and more up than sideways.
+                        let up = -value.translation.height
+                        if up > Self.exitSwipeDistance, up > abs(value.translation.width) {
+                            onExit()
+                        }
+                    }
+            )
+
+            // Inside the safe area, so the button sits 64 points above the bottom edge of the usable screen.
+            VStack {
+                Spacer()
+                TimelineView(.everyMinute) { _ in
+                    imUpButton
+                }
+                .padding(.bottom, Self.imUpBottomMargin)
             }
             .opacity(isShown ? 1 : 0)
         }
-        .ignoresSafeArea()
-        .contentShape(Rectangle())
-        .onTapGesture { session.peek() }
-        .gesture(
-            DragGesture(minimumDistance: Self.exitSwipeDistance)
-                .onEnded { value in
-                    // Upward only: further up than the minimum, and more up than sideways.
-                    let up = -value.translation.height
-                    if up > Self.exitSwipeDistance, up > abs(value.translation.width) {
-                        onExit()
-                    }
-                }
-        )
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
         .defersSystemGestures(on: .bottom)
@@ -62,11 +83,21 @@ struct BedsideView: View {
         }
     }
 
+    /// Inside the I'm Up window a tap reveals the I'm Up button, otherwise it peeks at the clock. Whether the
+    /// window is open is judged at the moment of the tap, against the scheduler's clock.
+    private func handleTap() {
+        if session.isImUpAvailable {
+            session.revealImUp()
+        } else {
+            session.peek()
+        }
+    }
+
     // MARK: Clock and peek lines
 
-    /// Peeks fade in over 0.3 s and out over 1 s (UI-SPEC motion summary).
+    /// Peeks and reveals fade in over 0.3 s and out over 1 s (UI-SPEC motion summary).
     private var peekAnimation: Animation {
-        .easeInOut(duration: session.isPeeking ? 0.3 : 1)
+        .easeInOut(duration: session.isPeeking || session.isImUpRevealed ? 0.3 : 1)
     }
 
     /// The clock at this minute's drift offset. The peek lines are part of it, so they move together.
@@ -87,6 +118,7 @@ struct BedsideView: View {
 
     private func clock(at date: Date) -> some View {
         let calendar = session.services?.scheduler.calendar() ?? .autoupdatingCurrent
+        let showsImUpAction = session.isImUpAvailable
         return Text(date, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
             .font(.system(size: 96, weight: .regular, design: .rounded))
             .monospacedDigit()
@@ -97,7 +129,13 @@ struct BedsideView: View {
             .accessibilityLabel(
                 BedsideText.clockAccessibilityLabel(time: date, calendar: calendar, locale: .autoupdatingCurrent)
             )
-            .accessibilityAction(named: BedsideText.exitActionName) { onExit() }
+            .accessibilityActions {
+                Button(BedsideText.exitActionName) { onExit() }
+                // Offered only while the window is open, the same moment a tap would reveal the button.
+                if showsImUpAction {
+                    Button(BedsideText.showImUpActionName) { session.revealImUp() }
+                }
+            }
             // The peek lines hang below the clock without moving it, so the clock stays centered.
             .overlay(alignment: .bottom) {
                 peekLines(calendar: calendar)
@@ -106,17 +144,51 @@ struct BedsideView: View {
             .animation(peekAnimation, value: session.isPeeking)
     }
 
-    /// "Alarm at 6:30 AM" and "Swipe up to exit", visible only while peeking.
+    /// "Alarm at 6:30 AM" and "Swipe up to exit". While peeking they show in the peek red. While the I'm Up
+    /// button is revealed they show in cream on a black 60 percent scrim (UI-SPEC), so they can be read over
+    /// the sunrise wash.
     private func peekLines(calendar: Calendar) -> some View {
-        VStack(spacing: 8) {
+        let revealed = session.isImUpRevealed
+        return VStack(spacing: 8) {
             Text(BedsideText.alarmAt(session.fireDate, calendar: calendar, locale: .autoupdatingCurrent))
                 .font(.system(size: 22, weight: .regular))
             Text(BedsideText.exitHint)
                 .font(.system(size: 17, weight: .regular))
         }
-        .foregroundStyle(Self.peekColor)
+        .foregroundStyle(revealed ? Self.controlColor : Self.peekColor)
+        .padding(revealed ? 16 : 0)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color.black.opacity(revealed ? 0.6 : 0))
+        )
         .fixedSize()
-        .opacity(session.isPeeking ? 1 : 0)
-        .accessibilityHidden(!session.isPeeking)
+        .opacity(session.isPeeking || revealed ? 1 : 0)
+        .animation(peekAnimation, value: session.isImUpRevealed)
+        .accessibilityHidden(!(session.isPeeking || revealed))
+    }
+
+    // MARK: I'm Up
+
+    /// The I'm Up capsule: 56 points tall, at least 240 wide, a black 45 percent fill, the label in cream at
+    /// the session's control opacity. Invisible and untouchable until a tap reveals it, so a half-asleep tap on
+    /// the screen cannot reach it (T-02-10). It stays in the accessibility tree while the window is open, so
+    /// VoiceOver can use it without the visual reveal.
+    private var imUpButton: some View {
+        let revealed = session.isImUpRevealed
+        return Button {
+            Task { await session.imUp() }
+        } label: {
+            Text(BedsideText.imUpTitle)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Self.controlColor.opacity(session.controlOpacity))
+                .padding(.horizontal, 24)
+                .frame(minWidth: 240, minHeight: 56)
+                .background(Capsule().fill(Color.black.opacity(0.45)))
+        }
+        .buttonStyle(.plain)
+        .opacity(revealed ? 1 : 0)
+        .allowsHitTesting(revealed)
+        .animation(peekAnimation, value: session.isImUpRevealed)
+        .accessibilityHidden(!(revealed || session.isImUpAvailable))
     }
 }
