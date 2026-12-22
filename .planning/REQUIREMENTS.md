@@ -93,7 +93,7 @@ Requirements for the initial release. Each maps to exactly one roadmap phase.
 
 ### Sound Library
 
-- [ ] **SND-01**: The final 6 pre-alarm loops (`gentle_birds`, `soft_rain`, `ocean_waves`, `forest_stream`, `morning_forest`, `light_wind`, seamless 1 to 3 minute `.m4a`) and 4 alarm tones (`crisp_chime`, `bright_birdsong`, `soft_bell`, `rising_tone`, `.caf`) replace the placeholders, all CC0 or CC BY, with the manifest license check passing
+- [ ] **SND-01**: The final 5 pre-alarm loops (`gentle_birds`, `soft_rain`, `ocean_waves`, `forest_stream`, `morning_forest`, seamless 1 to 3 minute `.m4a`) and 2 alarm tones (`crisp_chime`, `soft_bell`, `.caf`) replace the placeholders, all CC0 or CC BY, with the manifest license check passing
 
 ### Heavy Sleeper
 
