@@ -210,7 +210,9 @@ final class BedsideCoordinatorTests: XCTestCase {
         XCTAssertNil(rig.coordinator.ringingAlarmID)
         XCTAssertEqual(rig.coordinator.route, .bedside)
         XCTAssertEqual(rig.coordinator.session?.isActive, true)
-        XCTAssertEqual(rig.screen.brightness, 0)
+        // The clock is at the alarm time, so the sunrise holds full brightness (plan 02-07). The lab alarm did
+        // not turn it off or end the session, which is what this test is about.
+        XCTAssertEqual(rig.screen.brightness, 1)
     }
 
     func testAMissedAlertingUpdateStillEndsBedsideModeOnceTheFireTimeHasPassed() async throws {
