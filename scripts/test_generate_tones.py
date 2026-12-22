@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import math
 import struct
 import subprocess
 import sys
@@ -14,7 +13,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 GENERATOR = "scripts/generate_tones.py"
 SOUNDS_DIR = ROOT / "Birdi" / "Resources" / "Sounds"
-TONE_IDS = ["crisp_chime", "bright_birdsong", "soft_bell", "rising_tone"]
+TONE_IDS = ["crisp_chime", "soft_bell"]
+DROPPED_IDS = ["light_wind", "bright_birdsong", "rising_tone"]
 MAX_SECONDS = 25.0
 SPIKE_FILES = ["spike_be_20s.caf", "spike_le_20s.caf", "spike_be_45s.caf", "spike_pcm_20s.wav"]
 SPIKE_IDS = ["spike_be_20s", "spike_le_20s", "spike_be_45s", "spike_pcm_20s"]
@@ -129,10 +129,10 @@ class GenerateTonesTests(unittest.TestCase):
 
     def test_only_writes_just_the_requested_tones(self):
         with tempfile.TemporaryDirectory() as tmp:
-            result = generate(tmp, "--only", "soft_bell", "--only", "rising_tone", "--duration", "1")
+            result = generate(tmp, "--only", "soft_bell", "--only", "crisp_chime", "--duration", "1")
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(
-                sorted(p.name for p in Path(tmp).iterdir()), ["rising_tone.caf", "soft_bell.caf"]
+                sorted(p.name for p in Path(tmp).iterdir()), ["crisp_chime.caf", "soft_bell.caf"]
             )
 
     def test_unknown_only_id_is_rejected(self):
@@ -164,6 +164,23 @@ class GenerateTonesTests(unittest.TestCase):
         for sound in tones:
             self.assertEqual(sound["file"], f"{sound['id']}.caf")
             self.assertEqual(sound["license"], "CC0-1.0")
+
+    def test_dropped_tones_are_gone_from_the_manifest_and_the_sounds_folder(self):
+        # The user dropped these three sounds (plan 02-06): no entry, no file, no voice.
+        manifest = json.loads((SOUNDS_DIR / "sounds.json").read_text())
+        listed = {s["id"] for s in manifest["sounds"]}
+        for dropped in DROPPED_IDS:
+            with self.subTest(dropped=dropped):
+                self.assertNotIn(dropped, listed)
+                self.assertFalse((SOUNDS_DIR / f"{dropped}.caf").exists())
+                self.assertFalse((SOUNDS_DIR / f"{dropped}.m4a").exists())
+
+    def test_generator_has_no_voice_for_a_dropped_tone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for dropped in DROPPED_IDS:
+                with self.subTest(dropped=dropped):
+                    self.assertEqual(generate(tmp, "--only", dropped).returncode, 2)
+            self.assertEqual(list(Path(tmp).iterdir()), [])
 
     def test_manifest_lists_the_four_spike_variants_as_generated_cc0(self):
         manifest = json.loads((SOUNDS_DIR / "sounds.json").read_text())
@@ -255,7 +272,7 @@ class SpikeVariantTests(unittest.TestCase):
 
 
 class ToneShapeTests(unittest.TestCase):
-    """The voices match the plan: peak levels, repetition and the rising tone."""
+    """The voices match the plan: peak levels and repetition."""
 
     @classmethod
     def setUpClass(cls):
@@ -268,35 +285,12 @@ class ToneShapeTests(unittest.TestCase):
     def test_peak_amplitudes(self):
         self.assertAlmostEqual(self.peak("crisp_chime"), 0.8, delta=0.01)
         self.assertAlmostEqual(self.peak("soft_bell"), 0.6, delta=0.01)
-        self.assertLessEqual(self.peak("bright_birdsong"), 0.8 + 0.01)
-        self.assertGreater(self.peak("bright_birdsong"), 0.3)
-        self.assertAlmostEqual(self.peak("rising_tone"), 0.8, delta=0.02)
-
-    def rms(self, tone_id, start_s, end_s):
-        rate = int(self.info[tone_id]["rate"])
-        chunk = self.samples[tone_id][int(start_s * rate) : int(end_s * rate)]
-        return math.sqrt(sum(v * v for v in chunk) / len(chunk)) / 32767.0
-
-    def test_rising_tone_gets_louder_across_the_file(self):
-        self.assertLess(self.rms("rising_tone", 0, 1), self.rms("rising_tone", 9, 10))
-        self.assertLess(self.rms("rising_tone", 9, 10), self.rms("rising_tone", 18, 19))
-
-    def zero_crossings(self, tone_id, start_s, end_s):
-        rate = int(self.info[tone_id]["rate"])
-        chunk = self.samples[tone_id][int(start_s * rate) : int(end_s * rate)]
-        return sum(1 for a, b in zip(chunk, chunk[1:]) if (a < 0) != (b < 0))
-
-    def test_rising_tone_pitch_rises_from_about_440_to_about_880_hz(self):
-        start = self.zero_crossings("rising_tone", 0, 1) / 2.0  # cycles per second
-        end = self.zero_crossings("rising_tone", 18, 19) / 2.0
-        self.assertAlmostEqual(start, 440 + 440 * 0.5 / 20, delta=15)
-        self.assertAlmostEqual(end, 440 + 440 * 18.5 / 20, delta=15)
 
     def test_repeating_tones_repeat_on_their_period(self):
         # Overlap-add means each strike lands on an already ringing tail, so compare
         # the second and third periods, after the pattern has settled.
         rate = 22050
-        for tone_id, period in (("crisp_chime", 1.0), ("bright_birdsong", 1.5), ("soft_bell", 2.0)):
+        for tone_id, period in (("crisp_chime", 1.0), ("soft_bell", 2.0)):
             with self.subTest(tone=tone_id):
                 step = int(period * rate)
                 start = 3 * step

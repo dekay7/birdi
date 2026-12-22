@@ -445,7 +445,7 @@ class CheckSoundsTests(unittest.TestCase):
         entries = [
             entry("crisp_chime", license="CC-BY-NC-4.0"),
             entry("soft_bell", title=""),
-            entry("rising_tone", id="soft_bell"),
+            entry("wind_chime", id="soft_bell"),
         ]
         results = set()
         for ordering in itertools.permutations(entries):

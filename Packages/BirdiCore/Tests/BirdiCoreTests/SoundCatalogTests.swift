@@ -10,11 +10,7 @@ private let manifestJSON = """
   "sounds": [
     {"id": "crisp_chime", "file": "crisp_chime.caf", "kind": "tone", "title": "Crisp Chime",
      "author": "Birdi project (generated)", "sourceURL": "generated:scripts/generate_tones.py", "license": "CC0-1.0"},
-    {"id": "bright_birdsong", "file": "bright_birdsong.caf", "kind": "tone", "title": "Bright Birdsong",
-     "author": "Birdi project (generated)", "sourceURL": "generated:scripts/generate_tones.py", "license": "CC0-1.0"},
     {"id": "soft_bell", "file": "soft_bell.caf", "kind": "tone", "title": "Soft Bell",
-     "author": "Birdi project (generated)", "sourceURL": "generated:scripts/generate_tones.py", "license": "CC0-1.0"},
-    {"id": "rising_tone", "file": "rising_tone.caf", "kind": "tone", "title": "Rising Tone",
      "author": "Birdi project (generated)", "sourceURL": "generated:scripts/generate_tones.py", "license": "CC0-1.0"}
   ]
 }
@@ -26,11 +22,11 @@ private func catalog(_ json: String) throws -> SoundCatalog {
 
 @Suite("Sound catalog (FND-04)")
 struct SoundCatalogTests {
-    @Test func decodesFourTonesInManifestOrder() throws {
+    @Test func decodesTwoTonesInManifestOrder() throws {
         let catalog = try catalog(manifestJSON)
         #expect(catalog.schemaVersion == 1)
-        #expect(catalog.sounds.count == 4)
-        #expect(catalog.tones.map(\.id) == ["crisp_chime", "bright_birdsong", "soft_bell", "rising_tone"])
+        #expect(catalog.sounds.count == 2)
+        #expect(catalog.tones.map(\.id) == ["crisp_chime", "soft_bell"])
         #expect(catalog.tones.allSatisfy { $0.kind == .tone })
         let first = try #require(catalog.entry(id: "crisp_chime"))
         #expect(first.title == "Crisp Chime")
@@ -131,17 +127,17 @@ struct SoundCatalogTests {
 
     // MARK: Pre-alarm loops (DEC-05)
 
-    @Test func preAlarmLoopIDsAreTheSixLockedIDsInOrder() {
+    @Test func preAlarmLoopIDsAreTheFiveShippedIDsInOrder() {
         #expect(
             PreAlarmLoop.ids == [
-                "gentle_birds", "soft_rain", "ocean_waves", "forest_stream", "morning_forest", "light_wind",
+                "gentle_birds", "soft_rain", "ocean_waves", "forest_stream", "morning_forest",
             ])
     }
 
     @Test func preAlarmLoopTitlesAreTitleCased() {
         #expect(PreAlarmLoop.title(for: "morning_forest") == "Morning Forest")
         #expect(PreAlarmLoop.title(for: "gentle_birds") == "Gentle Birds")
-        #expect(PreAlarmLoop.title(for: "light_wind") == "Light Wind")
+        #expect(PreAlarmLoop.title(for: "soft_rain") == "Soft Rain")
         #expect(PreAlarmLoop.title(for: "rain") == "Rain")
         #expect(PreAlarmLoop.ids.map(PreAlarmLoop.title(for:)).allSatisfy { !$0.isEmpty && !$0.contains("_") })
     }

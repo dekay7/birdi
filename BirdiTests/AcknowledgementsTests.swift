@@ -8,14 +8,14 @@ import XCTest
 /// bundled manifest.
 @MainActor
 final class AcknowledgementsTests: XCTestCase {
-    func testTheBundledManifestCreditsTheFourTonesAndNoSpikes() {
+    func testTheBundledManifestCreditsTheTwoTonesAndNoSpikes() {
         let catalog = AppServices.bundledCatalog()
         let sections = SoundCredits.sections(from: catalog)
 
         let tones = sections.first { $0.title == "Alarm tones" }
         XCTAssertNotNil(tones, "the bundled manifest has tones, so the Alarm tones section is drawn")
         let toneIDs = Set(tones?.credits.map(\.id) ?? [])
-        for id in ["crisp_chime", "bright_birdsong", "soft_bell", "rising_tone"] {
+        for id in ["crisp_chime", "soft_bell"] {
             XCTAssertTrue(toneIDs.contains(id), "\(id) is in sounds.json, so it must be credited")
         }
 
