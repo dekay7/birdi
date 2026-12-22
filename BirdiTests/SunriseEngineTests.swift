@@ -385,9 +385,7 @@ private final class RecordingLight: LightControlService, @unchecked Sendable {
     private var recorded: [LightCommand] = []
 
     var calls: [LightCommand] {
-        lock.lock()
-        defer { lock.unlock() }
-        return recorded
+        lock.withLock { recorded }
     }
 
     func isAvailable() async -> Bool { true }
@@ -395,9 +393,10 @@ private final class RecordingLight: LightControlService, @unchecked Sendable {
     func cancelSunrise() async {}
 
     func apply(brightness: Double, kelvin: Double, accessoryIDs: [UUID]) async throws {
-        lock.lock()
-        defer { lock.unlock() }
-        recorded.append(LightCommand(brightness: brightness, kelvin: kelvin, accessoryIDs: accessoryIDs))
+        // `lock()` itself is unavailable in an async method, so the scoped form is used.
+        lock.withLock {
+            recorded.append(LightCommand(brightness: brightness, kelvin: kelvin, accessoryIDs: accessoryIDs))
+        }
     }
 }
 
