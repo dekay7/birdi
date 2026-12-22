@@ -93,7 +93,7 @@ Plans:
   1. User can start Bedside Mode from the Next Alarm card and see a pure black screen with an ultra-dim red-shifted clock that drifts a few pixels each minute, tap to peek, swipe up to exit, and sees brightness and auto-lock restored on exit, with a warning on entry when unplugged and an automatic exit with "Bedside Mode paused to save battery. Your alarm is still set." below 15% battery
   2. In Bedside Mode during the sunrise window (10, 15, 20 or 30 minutes) the screen ramps from 1800K to 5500K and from 0% to 100% brightness with an I'm Up button, the chosen pre-alarm loop fades in up to the alarm's max volume through the speaker, a phone call pauses it and it resumes if the call ends before the alarm time, and outside Bedside Mode nothing plays or ramps while the Alarm Editor says so plainly
   3. When an alarm fires while Birdi is open, the user sees a full-screen Active Alarm view with Slide to Wake, and dismissing it restores the pre-Bedside brightness
-  4. The 6 pre-alarm loops and 4 alarm tones are real CC0 or CC BY recordings, the CI license check passes with them, Settings, About, Acknowledgements credits each one, and Settings explains the Guided Access tip and keeping the phone uncovered
+  4. The 5 pre-alarm loops and 2 alarm tones are real CC0 or CC BY recordings, the CI license check passes with them, Settings, About, Acknowledgements credits each one, and Settings explains the Guided Access tip and keeping the phone uncovered
 **Plans:** 3/10 plans executed (5 waves)
 Plans:
 **Wave 1**
