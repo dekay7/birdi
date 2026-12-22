@@ -62,10 +62,11 @@ enum BedsideExitReason: Equatable {
 
 /// One run of Bedside Mode (BED-01, BED-02): dims the screen and keeps it on from `enter()` until `exit(_:)`.
 ///
-/// `exit(_:)` is the only place that gives the screen back, and it is idempotent, so any number of exit paths
+/// `exit(_:)` is the one funnel that ends Bedside Mode, and it is idempotent, so any number of exit paths
 /// (a swipe, the app going to the background, a low battery) can call it without undoing each other. The
-/// brightness the user had is saved to `UserDefaults` at entry and removed at exit, so Birdi being killed
-/// while Bedside Mode is on leaves it behind for `recoverSavedBrightness` to restore on the next launch (D-08).
+/// brightness the user had is saved to `UserDefaults` at entry and removed only once a restore is confirmed,
+/// that is, written while Birdi was in the foreground. An exit off the foreground, or Birdi being killed while
+/// Bedside Mode is on, leaves it behind for `recoverSavedBrightness` to restore at the next open (D-08, D-23).
 ///
 /// It holds `services` weakly, like `WakeUpPromptCoordinator`, so later plans can read the alarm, the clock
 /// and the library through it. Entering and exiting use only the screen and the defaults.
@@ -156,7 +157,7 @@ final class BedsideSession {
     /// when there is no foreground screen to read.
     private func takeScreen() -> Bool {
         let screen = environment.screen
-        guard let current = screen.brightness else { return false }
+        guard let current = screen.capture() else { return false }
         savedBrightness = current
         defaults.set(current, forKey: Self.savedBrightnessKey)
         applyBrightness(targetBrightness)
@@ -164,16 +165,23 @@ final class BedsideSession {
         return true
     }
 
-    /// Gives back the saved brightness exactly (no floor) and lets the screen lock again. Nothing saved means
-    /// nothing to set, so a second call leaves the brightness alone.
+    /// Writes back the saved brightness exactly (no floor) and lets the screen lock again. The saved value is
+    /// dropped only when the write was made in the foreground (D-23). Otherwise it is kept, and the next open
+    /// applies it once more. Once dropped, a second call leaves the brightness alone.
+    ///
+    /// Accepted trade-off (D-23): Birdi cannot tell whether iOS took a write made off the foreground. If it did,
+    /// the repeat at the next open can override a brightness the person chose in between.
     private func restoreScreen() {
         let screen = environment.screen
+        var confirmed = true
         if let saved = savedBrightness ?? defaults.object(forKey: Self.savedBrightnessKey) as? Double {
-            screen.setBrightness(saved)
+            confirmed = screen.setBrightness(saved)
         }
         screen.isIdleTimerDisabled = false
-        savedBrightness = nil
-        defaults.removeObject(forKey: Self.savedBrightnessKey)
+        if confirmed {
+            savedBrightness = nil
+            defaults.removeObject(forKey: Self.savedBrightnessKey)
+        }
     }
 
     // MARK: Sunrise (SUN-01)
@@ -348,8 +356,10 @@ final class BedsideSession {
     }
 
     /// The one place Bedside Mode sets the brightness while it runs, so the sunrise ramp is added here and
-    /// nowhere else. Giving the user's own brightness back stays in `exit(_:)`.
+    /// nowhere else. Giving the user's own brightness back stays in `restoreScreen()`. It writes only in the
+    /// foreground: otherwise the one second tick would undo a brightness the person sets in Control Center.
     private func applyBrightness(_ value: Double) {
+        guard environment.screen.brightness != nil else { return }
         environment.screen.setBrightness(value)
     }
 
@@ -432,7 +442,8 @@ final class BedsideSession {
     }
 
     /// The single funnel every exit path goes through. It restores the saved brightness exactly (no floor),
-    /// lets the screen lock again, removes the saved value, then tells the owner. A second call does nothing.
+    /// lets the screen lock again, then tells the owner. The saved value is removed only when that restore is
+    /// confirmed (see `restoreScreen()`). A second call does nothing.
     func exit(_ reason: BedsideExitReason) {
         guard isActive else { return }
         isActive = false
@@ -443,18 +454,18 @@ final class BedsideSession {
         environment.battery.stop()
         isPeeking = false
         isImUpRevealed = false
-        // A suspended session already gave the screen back, so this leaves the brightness alone.
+        // A session suspended in the foreground has nothing saved any more, so this leaves the brightness alone.
+        // One suspended off the foreground still holds the value, so this tries the restore again.
         restoreScreen()
         onExit(reason)
     }
 
-    /// Gives back the brightness a Bedside Mode that never exited left behind (Birdi was killed, D-08). It does
-    /// nothing when no value was saved. With no foreground screen yet it keeps the value, so the next call (the
-    /// scene becoming active) can still restore it.
+    /// Finishes a restore that was never confirmed: Bedside Mode ended off the foreground, or Birdi was killed
+    /// while it was on (D-08, D-23). It does nothing when no value was saved. With Birdi not yet in the
+    /// foreground it keeps the value, so the next call (the scene becoming active) can still restore it.
     static func recoverSavedBrightness(screen: any ScreenControlling, defaults: UserDefaults) {
         guard let saved = defaults.object(forKey: savedBrightnessKey) as? Double else { return }
-        guard screen.brightness != nil else { return }
-        screen.setBrightness(saved)
+        guard screen.setBrightness(saved) else { return }
         defaults.removeObject(forKey: savedBrightnessKey)
     }
 }

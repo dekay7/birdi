@@ -10,16 +10,25 @@ protocol ScreenControlling: AnyObject {
     /// The brightness of the screen Birdi is on, from 0 to 1, or nil when there is no foreground screen to
     /// read. Bedside Mode refuses to start without one, so it never saves a made-up value.
     var brightness: Double? { get }
-    func setBrightness(_ value: Double)
+    /// Remembers the foreground screen for later writes and returns its brightness. Nil, remembering nothing
+    /// new, when there is none.
+    func capture() -> Double?
+    /// Writes to the captured screen, or to the foreground one when none was captured. True only when Birdi was
+    /// in the foreground at the write: off the foreground iOS may drop it, so it cannot count as done.
+    @discardableResult
+    func setBrightness(_ value: Double) -> Bool
     /// True keeps the screen on. Bedside Mode turns it on at entry and puts it back at every exit.
     var isIdleTimerDisabled: Bool { get set }
 }
 
 /// The real screen. It reads the screen of the foreground-active window scene: iOS 26 deprecates the
-/// app-wide main-screen accessor, and guard `no-uiscreen-main` keeps it out of Birdi.
+/// app-wide main-screen accessor, and guard `no-uiscreen-main` keeps it out of Birdi. It keeps the screen it
+/// captured, so a write can still be tried on it when no scene is in the foreground.
 @MainActor
 final class UIKitScreen: ScreenControlling {
-    private var screen: UIScreen? {
+    private var captured: UIScreen?
+
+    private var foreground: UIScreen? {
         UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .first { $0.activationState == .foregroundActive }?
@@ -27,11 +36,20 @@ final class UIKitScreen: ScreenControlling {
     }
 
     var brightness: Double? {
-        screen.map { Double($0.brightness) }
+        foreground.map { Double($0.brightness) }
     }
 
-    func setBrightness(_ value: Double) {
-        screen?.brightness = CGFloat(value)
+    func capture() -> Double? {
+        guard let screen = foreground else { return nil }
+        captured = screen
+        return Double(screen.brightness)
+    }
+
+    @discardableResult
+    func setBrightness(_ value: Double) -> Bool {
+        let current = foreground
+        (captured ?? current)?.brightness = CGFloat(value)
+        return current != nil
     }
 
     var isIdleTimerDisabled: Bool {
@@ -70,10 +88,16 @@ final class FakeScreen: ScreenControlling {
         isForeground = brightness != nil
     }
 
-    func setBrightness(_ value: Double) {
+    func capture() -> Double? {
+        brightness
+    }
+
+    @discardableResult
+    func setBrightness(_ value: Double) -> Bool {
         setCalls.append(value)
-        guard isForeground else { return }
+        guard isForeground else { return false }
         deviceBrightness = value
+        return true
     }
 
     // MARK: Test controls

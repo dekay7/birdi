@@ -87,8 +87,8 @@ final class BedsideCoordinator {
     @discardableResult
     func start(alarmID: UUID, fireDate: Date) -> Bool {
         guard session == nil else { return false }
-        // A value left behind by a killed run is the real brightness. Give it back before saving a new one,
-        // or this run would save the dark screen as the brightness to restore.
+        // A value left behind by a killed run, or by an exit off the foreground, is the real brightness. Give it
+        // back before saving a new one, or this run would save the dark screen as the brightness to restore.
         recoverIfNeeded()
         let next = BedsideSession(
             alarmID: alarmID,
@@ -220,8 +220,8 @@ final class BedsideCoordinator {
     /// pre-alarm sound back: the session is suspended, which gives the screen back the same way, and it resumes
     /// if Birdi returns before the alarm time (AUD-03). A scene that only turns inactive keeps it running: an
     /// incoming call banner, Control Center and Notification Center all make the scene inactive, and Bedside
-    /// Mode must survive them. A scene becoming active with no session gives back a brightness a killed run left
-    /// behind.
+    /// Mode must survive them. Nothing is restored on inactive (D-23). A scene becoming active with no session
+    /// finishes a restore that was not confirmed, from an exit off the foreground or from a killed run.
     func handleScenePhase(_ phase: ScenePhase) {
         switch phase {
         case .background:
@@ -250,8 +250,9 @@ final class BedsideCoordinator {
         }
     }
 
-    /// Restores and clears the brightness a Bedside Mode that never exited saved (Birdi was killed, D-08). It
-    /// does nothing while a session is running, because that session owns the saved value.
+    /// Restores and clears a saved brightness that was never confirmed as restored: Bedside Mode ended off the
+    /// foreground, or Birdi was killed while it was on (D-08, D-23). It does nothing while a session is running,
+    /// because that session owns the saved value.
     func recoverIfNeeded() {
         guard session == nil else { return }
         BedsideSession.recoverSavedBrightness(screen: environment.screen, defaults: defaults)
