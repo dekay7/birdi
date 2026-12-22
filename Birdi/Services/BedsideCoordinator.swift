@@ -80,6 +80,10 @@ final class BedsideCoordinator {
             onExit: { [weak self] _ in self?.sessionEnded() }
         )
         guard next.enter() else { return false }
+        // Started under a ring that is already showing: no sound over AlarmKit's tone (D-14).
+        if ringingAlarmID != nil {
+            next.stopAudio()
+        }
         session = next
         bedsideTargetID = scheduledTargetID(alarmID: alarmID, fireDate: fireDate)
         // A ring that is already showing keeps its Active Alarm: Bedside Mode starts underneath it.
@@ -121,20 +125,37 @@ final class BedsideCoordinator {
     // MARK: Scene phase and recovery
 
     /// What the scene does to Bedside Mode. Going to the background ends it, so a phone left in another app
-    /// never keeps a black, wake-locked screen (user decision D4). A scene that only turns inactive keeps it
-    /// running: an incoming call banner, Control Center and Notification Center all make the scene inactive,
-    /// and Bedside Mode must survive them (plan 02-09 needs it alive for AUD-03). A scene becoming active
-    /// with no session gives back a brightness a killed run left behind.
+    /// never keeps a black, wake-locked screen (user decision D4). The one exception is a phone call holding the
+    /// pre-alarm sound back: the session is suspended, which gives the screen back the same way, and it resumes
+    /// if Birdi returns before the alarm time (AUD-03). A scene that only turns inactive keeps it running: an
+    /// incoming call banner, Control Center and Notification Center all make the scene inactive, and Bedside
+    /// Mode must survive them. A scene becoming active with no session gives back a brightness a killed run left
+    /// behind.
     func handleScenePhase(_ phase: ScenePhase) {
         switch phase {
         case .background:
-            exitBedside(.background)
+            if let session, session.isSuspended || session.isAudioInterrupted {
+                session.suspend()
+            } else {
+                exitBedside(.background)
+            }
         case .active:
-            if session == nil {
+            if let session {
+                resumeIfSuspended(session)
+            } else {
                 recoverIfNeeded()
             }
         default:
             break
+        }
+    }
+
+    private func resumeIfSuspended(_ session: BedsideSession) {
+        guard session.isSuspended, let services else { return }
+        if services.scheduler.now() < session.fireDate {
+            session.resume()
+        } else {
+            exitBedside(.background)
         }
     }
 
@@ -175,6 +196,8 @@ final class BedsideCoordinator {
             switch event {
             case .began(let id):
                 ringingAlarmID = id
+                // Before anything else: the pre-alarm sound must never cover AlarmKit's tone (D-14).
+                session?.stopAudio()
                 showActiveAlarm(for: id, entries: entries)
             case .ended(let id):
                 if ringingAlarmID == id {
@@ -182,6 +205,9 @@ final class BedsideCoordinator {
                 }
                 if id == bedsideTargetID, session != nil {
                     exitBedside(.alarmStopped)
+                } else if !live.contains(where: { $0.state == .alerting && !services.labRegistry.ids.contains($0.id) }) {
+                    // Another alarm's ring is over and nothing else is ringing.
+                    session?.restartAudio()
                 }
                 // Whoever stopped it (Birdi, AlarmKit's banner, the Lock Screen), the view closes without
                 // waiting for the slide (D-12). If Bedside Mode is still running, because the alarm that rang

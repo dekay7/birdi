@@ -36,6 +36,9 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         NSAlarmKitUsageDescription: "Birdi schedules your alarms so they ring at the times you choose, even when your phone is locked."
+        # Required by the .playAndRecord audio session Bedside Mode uses to keep the pre-alarm sound on the
+        # speaker (Birdi/Services/AudioEngine.swift). Birdi never uses the microphone input.
+        NSMicrophoneUsageDescription: "Birdi never records you. iOS asks because Birdi plays the morning sound through the speaker in Bedside Mode."
         NSSupportsLiveActivities: true
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers: ["$(PRODUCT_BUNDLE_IDENTIFIER).refresh"]

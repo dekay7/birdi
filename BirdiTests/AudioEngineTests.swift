@@ -232,6 +232,7 @@ final class AudioEngineTests: XCTestCase {
         var all: [FakeAudio] = []
     }
 
+    @MainActor
     private struct SessionRig {
         /// Held so the session's weak reference stays alive.
         let services: AppServices
@@ -418,6 +419,7 @@ final class AudioEngineTests: XCTestCase {
 
     // MARK: The coordinator (D-14, D-16)
 
+    @MainActor
     private struct CoordinatorRig {
         let services: AppServices
         let players: Players

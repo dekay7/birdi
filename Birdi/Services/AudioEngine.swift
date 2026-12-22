@@ -36,10 +36,15 @@ protocol AudioPlaying: AnyObject {
 ///
 /// The session is `.playAndRecord` with `.defaultToSpeaker` and no other option (user decision 2026-12-20,
 /// replacing `.playback`): `.playback` follows an idle Bluetooth route, so the sound could vanish into earbuds
-/// in their case, while this pair keeps the speaker. Birdi never records and never touches the audio input.
+/// in their case, while this pair keeps the speaker. On top of that the output is forced to the speaker unless
+/// wired headphones are connected, again after every route change (AUD-02). Birdi never records, never touches
+/// the audio input and never sets the system volume.
 @MainActor
 final class SystemAudioPlayer: AudioPlaying {
     private var player: AVAudioPlayer?
+    private var observers: [any NSObjectProtocol] = []
+    /// True while the loop should be sounding, so a route change that paused it starts it again.
+    private var wantsPlayback = false
     var onInterruption: ((AudioInterruption) -> Void)?
 
     var volume: Float = 0 {
@@ -49,29 +54,41 @@ final class SystemAudioPlayer: AudioPlaying {
     var isPlaying: Bool { player?.isPlaying ?? false }
 
     func prepare(fileURL: URL) throws {
+        let next = try AVAudioPlayer(contentsOf: fileURL)
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
         try session.setActive(true)
-        let next = try AVAudioPlayer(contentsOf: fileURL)
         next.numberOfLoops = -1
         next.volume = volume
         next.prepareToPlay()
         player = next
+        applyRoute()
+        observeSession()
     }
 
     func play() -> Bool {
-        player?.play() ?? false
+        // Activating fails during a phone call, which is how a resume that came too early is refused.
+        guard let player, (try? AVAudioSession.sharedInstance().setActive(true)) != nil else { return false }
+        applyRoute()
+        wantsPlayback = player.play()
+        return wantsPlayback
     }
 
     func pause() {
+        wantsPlayback = false
         player?.pause()
     }
 
     func stop() {
+        wantsPlayback = false
+        for observer in observers {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        observers = []
         guard player != nil else { return }
         player?.stop()
         player = nil
-        try? AVAudioSession.sharedInstance().setActive(false)
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
     func fadeOut(over seconds: TimeInterval) {
@@ -80,6 +97,69 @@ final class SystemAudioPlayer: AudioPlaying {
 
     func outputVolume() -> Float {
         AVAudioSession.sharedInstance().outputVolume
+    }
+
+    private func observeSession() {
+        guard observers.isEmpty else { return }
+        let session = AVAudioSession.sharedInstance()
+        let center = NotificationCenter.default
+        // The legacy interruption notification: its iOS 27 replacement does not compile with Xcode 26.
+        let interruptions = center.addObserver(
+            forName: AVAudioSession.interruptionNotification, object: session, queue: .main
+        ) { [weak self] note in
+            let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            MainActor.assumeIsolated { self?.interrupted(type: type) }
+        }
+        let routeChanges = center.addObserver(
+            forName: AVAudioSession.routeChangeNotification, object: session, queue: .main
+        ) { [weak self] note in
+            let reason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+            MainActor.assumeIsolated { self?.routeChanged(reason: reason) }
+        }
+        observers = [interruptions, routeChanges]
+    }
+
+    private func interrupted(type: UInt?) {
+        switch type.flatMap(AVAudioSession.InterruptionType.init(rawValue:)) {
+        case .began?:
+            wantsPlayback = false
+            onInterruption?(.began)
+        case .ended?:
+            onInterruption?(.ended)
+        default:
+            break
+        }
+    }
+
+    private func routeChanged(reason: UInt?) {
+        // Birdi's own override is reported as a route change too; answering it would never end.
+        guard wantsPlayback, reason != AVAudioSession.RouteChangeReason.override.rawValue else { return }
+        applyRoute()
+        if player?.isPlaying == false {
+            player?.play()
+        }
+    }
+
+    private func applyRoute() {
+        let session = AVAudioSession.sharedInstance()
+        let outputs = session.currentRoute.outputs.map { AudioPortKind($0.portType) }
+        let toSpeaker = AudioRoutePolicy.shouldOverrideToSpeaker(outputs: outputs)
+        try? session.overrideOutputAudioPort(toSpeaker ? .speaker : .none)
+    }
+}
+
+extension AudioPortKind {
+    fileprivate init(_ port: AVAudioSession.Port) {
+        switch port {
+        case .builtInSpeaker: self = .builtInSpeaker
+        case .builtInReceiver: self = .builtInReceiver
+        // USB-C earphones report as USB audio, and they are wired headphones.
+        case .headphones, .usbAudio: self = .wiredHeadphones
+        case .bluetoothA2DP, .bluetoothHFP, .bluetoothLE: self = .bluetooth
+        case .airPlay: self = .airPlay
+        case .carAudio: self = .carAudio
+        default: self = .other
+        }
     }
 }
 
@@ -154,9 +234,16 @@ final class FakeAudio: AudioPlaying {
 }
 
 /// Drives one player through one wake window: silent start at the window start, up the sunrise's curve, a short
-/// fade at the alarm time (D-13, D-14). It reads no clock; every call is told what time it is.
+/// fade at the alarm time (D-13, D-14), and a pause for a phone call that lifts only before the alarm time
+/// (AUD-03, D-16). It reads no clock; every call is told what time it is.
 @MainActor
 final class PreAlarmAudioController {
+    /// How often a paused sound is tried again when the system never says the interruption ended.
+    static let retrySeconds: TimeInterval = 5
+
+    /// True while the sound should be playing and the system will not let it.
+    private(set) var isInterrupted = false
+
     private let player: any AudioPlaying
     private let fileURL: URL
     private let window: WakeWindow
@@ -164,6 +251,8 @@ final class PreAlarmAudioController {
     private var isPrepared = false
     /// When playback started, for the soft start. Nil until it has.
     private var playbackStartedAt: Date?
+    /// When playback was last tried or interrupted, for the retry.
+    private var lastAttemptAt: Date?
     private var isFadingOut = false
     /// True once it is over for good.
     private var isStopped = false
@@ -180,10 +269,32 @@ final class PreAlarmAudioController {
         guard !isStopped else { return }
         if now >= window.fireDate {
             fadeOut(now: now)
+        } else if isInterrupted {
+            retry(now: now)
         } else if playbackStartedAt != nil {
             setVolume(at: now)
         } else if now >= window.start {
             start(now: now)
+        }
+    }
+
+    /// Follows the system's interruption notices. From the alarm time there is nothing left to pause or resume,
+    /// so either notice ends playback for good.
+    func handle(_ interruption: AudioInterruption, now: Date) {
+        guard !isStopped, isPrepared else { return }
+        guard AudioResumePolicy.shouldResume(now: now, fireDate: window.fireDate) else {
+            stop()
+            return
+        }
+        switch interruption {
+        case .began:
+            isInterrupted = true
+            lastAttemptAt = now
+            player.pause()
+        case .ended:
+            if isInterrupted || !player.isPlaying {
+                start(now: now)
+            }
         }
     }
 
@@ -196,27 +307,38 @@ final class PreAlarmAudioController {
     func stop() {
         guard !isStopped else { return }
         isStopped = true
+        isInterrupted = false
         player.onInterruption = nil
         player.stop()
     }
 
+    /// Starts or restarts playback, with a fresh soft start. A refusal (the window opening during a call) counts
+    /// as an interruption, so it is tried again and Bedside Mode survives the call going to the background.
     private func start(now: Date) {
+        lastAttemptAt = now
         if !isPrepared {
-            guard (try? player.prepare(fileURL: fileURL)) != nil else { return }
+            guard (try? player.prepare(fileURL: fileURL)) != nil else {
+                isInterrupted = true
+                return
+            }
             isPrepared = true
         }
         playbackStartedAt = now
         // The volume is set first, so the sound never starts at full.
         setVolume(at: now)
-        if !player.play() {
-            playbackStartedAt = nil
-        }
+        isInterrupted = !player.play()
+    }
+
+    private func retry(now: Date) {
+        // A clock that moved backwards (elapsed below 0) tries at once instead of waiting for it to catch up.
+        if let lastAttemptAt, (0..<Self.retrySeconds).contains(now.timeIntervalSince(lastAttemptAt)) { return }
+        start(now: now)
     }
 
     /// From the alarm time nothing starts. A playing sound fades over what is left of the second, then stops.
     private func fadeOut(now: Date) {
         let end = window.fireDate.addingTimeInterval(AudioLevel.fadeOutSeconds)
-        guard playbackStartedAt != nil, now < end else {
+        guard playbackStartedAt != nil, !isInterrupted, now < end else {
             stop()
             return
         }

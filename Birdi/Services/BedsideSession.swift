@@ -78,6 +78,9 @@ final class BedsideSession {
     let fireDate: Date
     /// True from a successful `enter()` until `exit(_:)`.
     private(set) var isActive = false
+    /// True while Birdi is in the background for a phone call: the screen is given back, the session and its
+    /// paused sound stay (AUD-03).
+    private(set) var isSuspended = false
     /// True while a tap has the clock brightened with the alarm time and the exit hint (D-06).
     private(set) var isPeeking = false
     /// True while the I'm Up button is shown. A tap inside the I'm Up window reveals it, and it hides again
@@ -108,6 +111,8 @@ final class BedsideSession {
     @ObservationIgnored private var sunriseEngine: SunriseEngine?
     /// The pre-alarm sound, nil when the alarm has none (D-16).
     @ObservationIgnored private var audio: PreAlarmAudioController?
+    /// True once a ringing alarm stopped the sound.
+    @ObservationIgnored private var isAudioSilenced = false
     /// The loop that calls `tick()` once a second. Cancelled by `exit(_:)`.
     @ObservationIgnored private var tickTask: Task<Void, Never>?
 
@@ -131,15 +136,34 @@ final class BedsideSession {
     /// is no foreground screen to read, because a brightness that cannot be read cannot be given back.
     func enter() -> Bool {
         guard !isActive else { return true }
+        guard takeScreen() else { return false }
+        isActive = true
+        startSunrise()
+        return true
+    }
+
+    /// Saves the brightness the person has, dims to the target and keeps the screen on. False, changing nothing,
+    /// when there is no foreground screen to read.
+    private func takeScreen() -> Bool {
         let screen = environment.screen
         guard let current = screen.brightness else { return false }
         savedBrightness = current
         defaults.set(current, forKey: Self.savedBrightnessKey)
         applyBrightness(targetBrightness)
         screen.isIdleTimerDisabled = true
-        isActive = true
-        startSunrise()
         return true
+    }
+
+    /// Gives back the saved brightness exactly (no floor) and lets the screen lock again. Nothing saved means
+    /// nothing to set, so a second call leaves the brightness alone.
+    private func restoreScreen() {
+        let screen = environment.screen
+        if let saved = savedBrightness ?? defaults.object(forKey: Self.savedBrightnessKey) as? Double {
+            screen.setBrightness(saved)
+        }
+        screen.isIdleTimerDisabled = false
+        savedBrightness = nil
+        defaults.removeObject(forKey: Self.savedBrightnessKey)
     }
 
     // MARK: Sunrise (SUN-01)
@@ -184,14 +208,60 @@ final class BedsideSession {
             let fileName = services.catalog.loopFileName(for: soundID),
             let url = Bundle.main.url(forResource: fileName, withExtension: nil)
         else { return }
+        let player = environment.makeAudioPlayer()
+        player.onInterruption = { [weak self] interruption in self?.audioInterrupted(interruption) }
         audio = PreAlarmAudioController(
-            player: environment.makeAudioPlayer(), fileURL: url, window: window,
-            maxVolume: alarm.audio.preAlarmMaxVolume)
+            player: player, fileURL: url, window: window, maxVolume: alarm.audio.preAlarmMaxVolume)
+    }
+
+    /// True while a call (or another interruption) holds the sound back.
+    var isAudioInterrupted: Bool { audio?.isInterrupted ?? false }
+
+    /// A call that ends while Birdi is not on screen does not bring the sound back out there: the tick loop
+    /// `resume()` restarts tries again.
+    private func audioInterrupted(_ interruption: AudioInterruption) {
+        guard let services, !(isSuspended && interruption == .ended) else { return }
+        audio?.handle(interruption, now: services.scheduler.now())
     }
 
     /// An alarm is ringing: the sound stops at once, the session stays (D-14).
     func stopAudio() {
+        isAudioSilenced = true
         audio?.alarmBegan()
+    }
+
+    /// The alarm that silenced the sound was not the one this session waits for, and it has stopped ringing: the
+    /// sound can come back for this session's own window. Does nothing when nothing silenced it.
+    func restartAudio() {
+        guard isActive, isAudioSilenced, let alarm = alarm(), let window = sunriseEngine?.window else { return }
+        isAudioSilenced = false
+        startAudio(alarm: alarm, window: window)
+    }
+
+    // MARK: Background during a call (AUD-03)
+
+    /// Gives the screen back as an exit does, but keeps the session and its paused sound for `resume()`.
+    func suspend() {
+        guard isActive, !isSuspended else { return }
+        isSuspended = true
+        tickTask?.cancel()
+        tickTask = nil
+        isPeeking = false
+        isImUpRevealed = false
+        // A peek or reveal still waiting belongs to the screen that was just given back.
+        peekGeneration += 1
+        revealGeneration += 1
+        restoreScreen()
+    }
+
+    /// Takes the screen again, saving the brightness the person has now, and restarts the tick loop.
+    func resume() {
+        guard isActive, isSuspended, takeScreen() else { return }
+        isSuspended = false
+        tick()
+        if sunriseEngine != nil {
+            startTickLoop()
+        }
     }
 
     /// Recomputes the sunrise from the scheduler's clock and applies it. Nothing is accumulated between ticks,
@@ -200,7 +270,7 @@ final class BedsideSession {
     /// The brightness is set on every tick even when it did not change. iOS Auto-Brightness moves the hardware
     /// value on its own, and setting it again each second puts the ramp back within a second (SUN-02, D-09).
     func tick() {
-        guard isActive, let sunriseEngine, let services else { return }
+        guard isActive, !isSuspended, let sunriseEngine, let services else { return }
         let now = services.scheduler.now()
         let output = sunriseEngine.update(now: now)
         if frame != output.frame { frame = output.frame }
@@ -244,7 +314,7 @@ final class BedsideSession {
     /// without touching the screen, so a late end never raises brightness over a newer peek or over the
     /// brightness `exit(_:)` gave back (T-02-11).
     func peek() {
-        guard isActive else { return }
+        guard isActive, !isSuspended else { return }
         peekGeneration += 1
         let generation = peekGeneration
         isPeeking = true
@@ -284,7 +354,7 @@ final class BedsideSession {
     /// Shows the I'm Up button for about 5 seconds, the first of two steps (a second tap on the labeled button
     /// acts), so a half-asleep tap cannot turn the alarm off (T-02-10). Does nothing outside the window.
     func revealImUp() {
-        guard isActive, isImUpAvailable else { return }
+        guard isActive, !isSuspended, isImUpAvailable else { return }
         revealGeneration += 1
         let generation = revealGeneration
         isImUpRevealed = true
@@ -320,13 +390,8 @@ final class BedsideSession {
         audio = nil
         isPeeking = false
         isImUpRevealed = false
-        let screen = environment.screen
-        if let saved = savedBrightness ?? defaults.object(forKey: Self.savedBrightnessKey) as? Double {
-            screen.setBrightness(saved)
-        }
-        screen.isIdleTimerDisabled = false
-        savedBrightness = nil
-        defaults.removeObject(forKey: Self.savedBrightnessKey)
+        // A suspended session already gave the screen back, so this leaves the brightness alone.
+        restoreScreen()
         onExit(reason)
     }
 
