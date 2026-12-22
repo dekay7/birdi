@@ -40,23 +40,44 @@ final class UIKitScreen: ScreenControlling {
     }
 }
 
-/// In-memory screen used by tests and previews. It records every brightness it was given.
+/// In-memory screen used by tests and previews. It records every brightness it was given, and like the real
+/// screen it can only be read and written while Birdi is in the foreground.
 @MainActor
 final class FakeScreen: ScreenControlling {
-    var brightness: Double?
+    /// What the panel shows, whether or not Birdi can reach it.
+    var deviceBrightness: Double
+    /// False plays Birdi off the foreground: nothing to read, and a write does not reach the panel.
+    var isForeground = true
     var isIdleTimerDisabled = false
     private(set) var setCalls: [Double] = []
 
+    /// The panel's value in the foreground, nil otherwise. Setting a value plays the person choosing it with
+    /// Birdi in the foreground, and setting nil takes Birdi off the foreground.
+    var brightness: Double? {
+        get { isForeground ? deviceBrightness : nil }
+        set {
+            if let newValue {
+                deviceBrightness = newValue
+                isForeground = true
+            } else {
+                isForeground = false
+            }
+        }
+    }
+
     init(brightness: Double? = 0.5) {
-        self.brightness = brightness
+        deviceBrightness = brightness ?? 0.5
+        isForeground = brightness != nil
     }
 
     func setBrightness(_ value: Double) {
         setCalls.append(value)
-        brightness = value
+        guard isForeground else { return }
+        deviceBrightness = value
     }
 
     // MARK: Test controls
-    // `brightness` and `isIdleTimerDisabled` are settable above, so a test can play "no foreground screen"
-    // (nil) or a brightness the user chose, and read what Bedside Mode did through `setCalls`.
+    // `deviceBrightness`, `isForeground`, `brightness` and `isIdleTimerDisabled` are settable above, so a test
+    // can leave Birdi, change the brightness as the person would, and read what Bedside Mode did through
+    // `setCalls`.
 }

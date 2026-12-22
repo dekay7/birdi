@@ -26,11 +26,29 @@ final class BedsideCoordinatorTests: XCTestCase {
         var savedBrightness: Double? {
             defaults.object(forKey: BedsideSession.savedBrightnessKey) as? Double
         }
+
+        /// The person swipes home or switches apps. The screen is no longer Birdi's to write when the scene
+        /// phases arrive.
+        func leave() {
+            screen.isForeground = false
+            coordinator.handleScenePhase(.inactive)
+            coordinator.handleScenePhase(.background)
+        }
+
+        /// The person opens Birdi again.
+        func comeBack() {
+            coordinator.handleScenePhase(.inactive)
+            screen.isForeground = true
+            coordinator.handleScenePhase(.active)
+        }
     }
 
-    private func makeRig(brightness: Double? = 0.6, notifier: FakeWakeUpCheckNotifier? = nil) -> Rig {
+    /// `defaults` from an earlier rig stands for the same phone after a relaunch.
+    private func makeRig(
+        brightness: Double? = 0.6, notifier: FakeWakeUpCheckNotifier? = nil, defaults: UserDefaults? = nil
+    ) -> Rig {
         let screen = FakeScreen(brightness: brightness)
-        let defaults = UserDefaults(suiteName: "birdi.tests.\(UUID().uuidString)")!
+        let defaults = defaults ?? UserDefaults(suiteName: "birdi.tests.\(UUID().uuidString)")!
         // Monday 2026-12-21 12:00 in New York, like the scheduler harness, so the default alarm's next
         // occurrence is Tuesday 07:00.
         let calendar = SchedulerHarness.newCalendar()
@@ -87,30 +105,88 @@ final class BedsideCoordinatorTests: XCTestCase {
         XCTAssertNil(rig.savedBrightness)
     }
 
-    func testTheBackgroundEndsBedsideModeAndRestoresTheScreen() {
+    func testLeavingBirdiEndsBedsideModeAndTheNextOpenRestoresTheBrightness() {
         let rig = makeRig(brightness: 0.6)
         XCTAssertTrue(start(rig))
 
-        rig.coordinator.handleScenePhase(.background)
+        rig.leave()
 
         XCTAssertNil(rig.coordinator.route)
         XCTAssertNil(rig.coordinator.session)
-        XCTAssertEqual(rig.screen.brightness, 0.6)
         XCTAssertFalse(rig.screen.isIdleTimerDisabled)
+        XCTAssertEqual(rig.screen.setCalls.last, 0.6, "the restore is still tried")
+        XCTAssertEqual(rig.screen.deviceBrightness, 0, "a write off the foreground does not reach the screen")
+        XCTAssertEqual(rig.savedBrightness, 0.6, "kept until a restore is confirmed")
+
+        rig.comeBack()
+
+        XCTAssertEqual(rig.screen.deviceBrightness, 0.6)
         XCTAssertNil(rig.savedBrightness)
+    }
+
+    func testAnAlarmStoppedWhileTheSceneIsInactiveRestoresTheBrightnessAtTheNextActive() async throws {
+        let rig = makeRig(brightness: 0.6)
+        let entry = try await scheduleAndObserve(rig)
+        defer { rig.services.scheduler.stopObserving() }
+        XCTAssertTrue(rig.coordinator.start(alarmID: entry.occurrence.alarmID, fireDate: entry.occurrence.fireDate))
+        rig.clock.now = rig.tuesday7
+        rig.engine.setState(.alerting, for: entry.alarmKitID)
+        await rig.engine.emitLiveAlarms()
+        let began = await waitUntil { rig.coordinator.ringingAlarmID == entry.alarmKitID }
+        XCTAssertTrue(began, "the ring was not noticed")
+
+        // AlarmKit's banner takes the foreground, and Stop is tapped on it.
+        rig.screen.isForeground = false
+        rig.coordinator.handleScenePhase(.inactive)
+        await rig.engine.cancel(id: entry.alarmKitID)
+        await rig.engine.emitLiveAlarms()
+        let closed = await waitUntil { rig.coordinator.session == nil }
+        XCTAssertTrue(closed, "Bedside Mode stayed on after the alarm stopped")
+        XCTAssertEqual(rig.savedBrightness, 0.6)
+
+        rig.screen.isForeground = true
+        rig.coordinator.handleScenePhase(.active)
+
+        XCTAssertEqual(rig.screen.deviceBrightness, 0.6)
+        XCTAssertNil(rig.savedBrightness)
+    }
+
+    func testARunKilledAfterGoingToTheBackgroundRestoresTheBrightnessAfterARelaunch() {
+        let first = makeRig(brightness: 0.6)
+        XCTAssertTrue(start(first))
+        first.leave()
+
+        // iOS kills Birdi. The next launch has the same defaults and a screen that is still dark.
+        let next = makeRig(brightness: 0, defaults: first.defaults)
+        next.screen.isForeground = false
+        next.coordinator.recoverIfNeeded()
+
+        XCTAssertEqual(next.screen.deviceBrightness, 0)
+        XCTAssertEqual(next.savedBrightness, 0.6, "no foreground screen yet, so the value is kept")
+
+        next.screen.isForeground = true
+        next.coordinator.handleScenePhase(.active)
+
+        XCTAssertEqual(next.screen.deviceBrightness, 0.6)
+        XCTAssertNil(next.savedBrightness)
     }
 
     func testAnInactiveSceneKeepsBedsideModeRunning() {
         let rig = makeRig(brightness: 0.6)
         XCTAssertTrue(start(rig))
 
+        rig.screen.isForeground = false
         rig.coordinator.handleScenePhase(.inactive)
 
         XCTAssertEqual(rig.coordinator.route, .bedside)
         XCTAssertEqual(rig.coordinator.session?.isActive, true)
-        XCTAssertEqual(rig.screen.brightness, 0)
+        XCTAssertEqual(rig.screen.deviceBrightness, 0)
         XCTAssertTrue(rig.screen.isIdleTimerDisabled)
         XCTAssertEqual(rig.savedBrightness, 0.6)
+
+        let calls = rig.screen.setCalls
+        rig.coordinator.session?.peek()
+        XCTAssertEqual(rig.screen.setCalls, calls, "a peek off the foreground writes nothing")
     }
 
     func testTheSceneBecomingActiveRestoresABrightnessAKilledRunLeftBehind() {

@@ -424,12 +424,31 @@ final class AudioEngineTests: XCTestCase {
         let services: AppServices
         let players: Players
         let screen: FakeScreen
+        let defaults: UserDefaults
         let clock: TestClock
         let fireDate: Date
         /// The scheduled AlarmKit id of the 07:00 alarm Bedside Mode waits for.
         let targetID: UUID
 
         var coordinator: BedsideCoordinator { services.bedside }
+        var savedBrightness: Double? {
+            defaults.object(forKey: BedsideSession.savedBrightnessKey) as? Double
+        }
+
+        /// The person swipes home or switches apps. The screen is no longer Birdi's to write when the scene
+        /// phases arrive.
+        func leave() {
+            screen.isForeground = false
+            coordinator.handleScenePhase(.inactive)
+            coordinator.handleScenePhase(.background)
+        }
+
+        /// The person opens Birdi again.
+        func comeBack() {
+            coordinator.handleScenePhase(.inactive)
+            screen.isForeground = true
+            coordinator.handleScenePhase(.active)
+        }
     }
 
     /// The default 07:00 alarm, scheduled, with Bedside Mode started for it ten minutes before it rings and the
@@ -466,8 +485,8 @@ final class AudioEngineTests: XCTestCase {
         XCTAssertTrue(services.bedside.start(alarmID: entry.occurrence.alarmID, fireDate: fireDate))
         services.bedside.session?.tick()
         return CoordinatorRig(
-            services: services, players: players, screen: screen, clock: clock, fireDate: fireDate,
-            targetID: entry.alarmKitID)
+            services: services, players: players, screen: screen, defaults: defaults, clock: clock,
+            fireDate: fireDate, targetID: entry.alarmKitID)
     }
 
     /// Another scheduled alarm of Birdi's, so its ring counts and it is not the Bedside target.
@@ -551,25 +570,52 @@ final class AudioEngineTests: XCTestCase {
         let rig = try await makeCoordinatorRig()
         let player = try XCTUnwrap(rig.players.all.first)
         player.emit(.began)
-        rig.coordinator.handleScenePhase(.background)
+        rig.leave()
 
         rig.clock.now = rig.fireDate
-        rig.coordinator.handleScenePhase(.active)
+        rig.comeBack()
 
         XCTAssertNil(rig.coordinator.session)
         XCTAssertNil(rig.coordinator.route)
-        XCTAssertEqual(rig.screen.brightness, 0.6)
+        XCTAssertEqual(rig.screen.deviceBrightness, 0.6)
+        XCTAssertNil(rig.savedBrightness)
         XCTAssertFalse(player.isPlaying)
     }
 
     func testTheBackgroundWithNoCallStillEndsBedsideMode() async throws {
         let rig = try await makeCoordinatorRig()
 
-        rig.coordinator.handleScenePhase(.background)
+        rig.leave()
 
         XCTAssertNil(rig.coordinator.session)
         XCTAssertNil(rig.coordinator.route)
-        XCTAssertEqual(rig.screen.brightness, 0.6)
+
+        rig.comeBack()
+
+        XCTAssertEqual(rig.screen.deviceBrightness, 0.6)
+        XCTAssertNil(rig.savedBrightness)
+    }
+
+    func testAnAlarmStoppedDuringACallInTheBackgroundRestoresTheBrightnessAtTheNextOpen() async throws {
+        let rig = try await makeCoordinatorRig()
+        let player = try XCTUnwrap(rig.players.all.first)
+        player.emit(.began)
+        rig.leave()
+        XCTAssertEqual(rig.coordinator.session?.isSuspended, true)
+
+        // The alarm rings and is stopped while Birdi is still in the background.
+        rig.clock.now = rig.fireDate
+        ring(rig, rig.targetID)
+        ring(rig)
+
+        XCTAssertNil(rig.coordinator.session)
+        XCTAssertNil(rig.coordinator.route)
+        XCTAssertEqual(rig.savedBrightness, 0.6, "kept until a restore is confirmed")
+
+        rig.comeBack()
+
+        XCTAssertEqual(rig.screen.deviceBrightness, 0.6)
+        XCTAssertNil(rig.savedBrightness)
     }
 
     /// The seconds the tick loop asked to wait, one per pass.
