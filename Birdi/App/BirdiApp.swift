@@ -37,8 +37,8 @@ struct BirdiApp: App {
         }
         .onChange(of: scenePhase) { _, phase in
             lifecycle.handleScenePhase(phase)
-            // The background ends Bedside Mode and gives the screen back. An inactive scene (a call banner,
-            // Control Center) leaves it running.
+            // The background ends Bedside Mode and gives the screen back, or during a call only suspends it
+            // (D-24). An inactive scene (a call banner, Control Center) leaves it running.
             services.bedside.handleScenePhase(phase)
         }
         // SCHED-04: iOS runs this about once a day when it chooses to. The handler tops the window up and

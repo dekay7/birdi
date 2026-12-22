@@ -216,16 +216,19 @@ final class BedsideCoordinator {
     // MARK: Scene phase and recovery
 
     /// What the scene does to Bedside Mode. Going to the background ends it, so a phone left in another app
-    /// never keeps a black, wake-locked screen (user decision D4). The one exception is a phone call holding the
-    /// pre-alarm sound back: the session is suspended, which gives the screen back the same way, and it resumes
-    /// if Birdi returns before the alarm time (AUD-03). A scene that only turns inactive keeps it running: an
+    /// never keeps a black, wake-locked screen (user decision D4). The one exception is a phone call: while one
+    /// is active, at any time of night and with or without pre-alarm sound, or while an interruption holds the
+    /// sound back, the session is suspended, which gives the screen back the same way, and it resumes if Birdi
+    /// returns before the alarm time (D-24, AUD-03). A scene that only turns inactive keeps it running: an
     /// incoming call banner, Control Center and Notification Center all make the scene inactive, and Bedside
     /// Mode must survive them. Nothing is restored on inactive (D-23). A scene becoming active with no session
     /// finishes a restore that was not confirmed, from an exit off the foreground or from a killed run.
     func handleScenePhase(_ phase: ScenePhase) {
         switch phase {
         case .background:
-            if let session, session.isSuspended || session.isAudioInterrupted {
+            if let session,
+                session.isSuspended || session.isAudioInterrupted || environment.calls.hasActiveCall
+            {
                 session.suspend()
             } else {
                 exitBedside(.background)
