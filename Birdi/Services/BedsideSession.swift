@@ -153,13 +153,16 @@ final class BedsideSession {
         return true
     }
 
-    /// Saves the brightness the person has, dims to the target and keeps the screen on. False, changing nothing,
-    /// when there is no foreground screen to read.
+    /// Saves the brightness to give back, dims to the target and keeps the screen on. A value already saved, in
+    /// memory or in the defaults, has not been confirmed as restored, so it wins over the current reading, which
+    /// may still be Bedside Mode's own dim one (D-23). False, changing nothing, when there is no foreground
+    /// screen to read.
     private func takeScreen() -> Bool {
         let screen = environment.screen
         guard let current = screen.capture() else { return false }
-        savedBrightness = current
-        defaults.set(current, forKey: Self.savedBrightnessKey)
+        let original = savedBrightness ?? (defaults.object(forKey: Self.savedBrightnessKey) as? Double) ?? current
+        savedBrightness = original
+        defaults.set(original, forKey: Self.savedBrightnessKey)
         applyBrightness(targetBrightness)
         screen.isIdleTimerDisabled = true
         return true
@@ -277,7 +280,9 @@ final class BedsideSession {
         restoreScreen()
     }
 
-    /// Takes the screen again, saving the brightness the person has now, and restarts the tick loop.
+    /// Takes the screen again and restarts the tick loop. A brightness from before the suspend that was not
+    /// confirmed as restored is still the one to give back; only after a confirmed restore is the current one
+    /// saved.
     func resume() {
         guard isActive, isSuspended, takeScreen() else { return }
         isSuspended = false
