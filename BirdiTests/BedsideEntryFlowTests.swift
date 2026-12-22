@@ -31,7 +31,9 @@ final class BedsideEntryFlowTests: XCTestCase {
 
     /// The whole app graph on `defaults`, with the clock on Monday 2026-12-21 12:00 in New York. Calling it a
     /// second time on the same defaults stands for a relaunch.
-    private func makeRig(defaults: UserDefaults? = nil, volume: Float = 0.5) -> Rig {
+    private func makeRig(
+        defaults: UserDefaults? = nil, volume: Float = 0.5, authorization: EngineAuthorization = .authorized
+    ) -> Rig {
         let defaults = defaults ?? makeDefaults()
         let screen = FakeScreen(brightness: 0.6)
         let battery = FakeBattery()
@@ -41,7 +43,7 @@ final class BedsideEntryFlowTests: XCTestCase {
         let calendar = SchedulerHarness.newCalendar()
         let clock = TestClock(calendar.date(from: DateComponents(year: 2026, month: 12, day: 21, hour: 12))!)
         let services = AppServices.make(
-            engine: FakeAlarmEngine(),
+            engine: FakeAlarmEngine(authorization: authorization),
             inMemory: true,
             defaults: defaults,
             isPad: false,
@@ -290,5 +292,110 @@ final class BedsideEntryFlowTests: XCTestCase {
             XCTAssertNotNil(rig.coordinator.session)
             rig.coordinator.exitBedside(.swipeUp)
         }
+    }
+
+    // MARK: The alarm changing under Bedside Mode (T-02-28)
+
+    /// Bedside Mode for the scheduled 07:00 alarm, entered on Monday noon.
+    private func enterForScheduledAlarm(_ rig: Rig) async throws -> (WakeAlarm, BedsideSession) {
+        let alarm = await addAlarm(rig)
+        return (alarm, try enterBedside(rig, alarm))
+    }
+
+    private func assertEndedBecauseTheAlarmChanged(
+        _ rig: Rig, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        XCTAssertNil(rig.coordinator.session, file: file, line: line)
+        XCTAssertNil(rig.coordinator.route, file: file, line: line)
+        XCTAssertEqual(rig.screen.brightness, 0.6, file: file, line: line)
+        XCTAssertFalse(rig.screen.isIdleTimerDisabled, file: file, line: line)
+        XCTAssertEqual(rig.coordinator.notice, .alarmChanged, file: file, line: line)
+    }
+
+    func testDeletingTheAlarmEndsBedsideModeAndLeavesTheChangedNotice() async throws {
+        let rig = makeRig()
+        let (alarm, session) = try await enterForScheduledAlarm(rig)
+
+        await rig.services.library.delete(alarm)
+        session.tick()
+
+        assertEndedBecauseTheAlarmChanged(rig)
+        XCTAssertEqual(makeRig(defaults: rig.defaults).coordinator.notice, .alarmChanged)
+    }
+
+    func testTurningTheAlarmOffEndsBedsideMode() async throws {
+        let rig = makeRig()
+        let (alarm, session) = try await enterForScheduledAlarm(rig)
+
+        await rig.services.library.setEnabled(alarm, false)
+        session.tick()
+
+        assertEndedBecauseTheAlarmChanged(rig)
+    }
+
+    func testMovingTheAlarmToAnotherTimeEndsBedsideMode() async throws {
+        let rig = makeRig()
+        let (alarm, session) = try await enterForScheduledAlarm(rig)
+
+        var draft = AlarmDraft.newAlarm()
+        draft.hour = 8
+        await rig.services.library.update(alarm, with: draft)
+        session.tick()
+
+        assertEndedBecauseTheAlarmChanged(rig)
+    }
+
+    func testAResyncThatKeepsTheOccurrenceKeepsBedsideMode() async throws {
+        let rig = makeRig()
+        let (alarm, session) = try await enterForScheduledAlarm(rig)
+
+        var draft = AlarmDraft.newAlarm()
+        draft.label = "Work"
+        await rig.services.library.update(alarm, with: draft)
+        session.tick()
+
+        XCTAssertTrue(session.isActive)
+        XCTAssertNil(rig.coordinator.notice)
+        rig.coordinator.exitBedside(.swipeUp)
+    }
+
+    func testImUpFromTheBedsideScreenLeavesNoNotice() async throws {
+        let rig = makeRig()
+        let (_, session) = try await enterForScheduledAlarm(rig)
+        rig.clock.now = rig.fireDate.addingTimeInterval(-300)
+
+        await session.imUp()
+        session.tick()
+
+        XCTAssertNil(rig.coordinator.session)
+        XCTAssertNil(rig.coordinator.notice)
+    }
+
+    func testFromTheAlarmTimeOnAMissingOccurrenceChangesNothing() async throws {
+        let rig = makeRig()
+        let (alarm, session) = try await enterForScheduledAlarm(rig)
+        await rig.services.library.delete(alarm)
+
+        for seconds in [0.0, 1, 60] {
+            rig.clock.now = rig.fireDate.addingTimeInterval(seconds)
+            session.tick()
+        }
+
+        XCTAssertTrue(session.isActive)
+        XCTAssertNil(rig.coordinator.notice)
+        rig.coordinator.exitBedside(.swipeUp)
+    }
+
+    /// Without permission nothing is ever scheduled, so nothing was removed and Home's banner already says why.
+    func testAnAlarmThatWasNeverScheduledDoesNotCountAsChanged() async throws {
+        let rig = makeRig(authorization: .denied)
+        let (_, session) = try await enterForScheduledAlarm(rig)
+        XCTAssertTrue(rig.services.scheduler.scheduledEntries().isEmpty)
+
+        session.tick()
+
+        XCTAssertTrue(session.isActive)
+        XCTAssertNil(rig.coordinator.notice)
+        rig.coordinator.exitBedside(.swipeUp)
     }
 }
