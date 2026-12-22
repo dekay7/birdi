@@ -72,6 +72,10 @@ final class AlarmScheduler {
     /// Called with the live alarms on every AlarmKit update, before the debounce below, so the recorder can
     /// notice an alarm that is alerting even when the resync it triggers runs later.
     @ObservationIgnored var liveObserver: (([LiveAlarm]) -> Void)?
+    /// A second hook on the same live stream, for Bedside Mode to notice its alarm ringing and stopping
+    /// (D-12). The recorder owns `liveObserver`, so this is separate rather than shared. It runs right after
+    /// `liveObserver` and before the debounce, so the entry of a ringing alarm is still in `scheduledEntries()`.
+    @ObservationIgnored var ringObserver: (([LiveAlarm]) -> Void)?
     /// Called at the end of every pass with the entries the pass left in the store, so the Wake-Up Check
     /// notifications can follow the check alarms (plan 01-14). It runs inside the pass, so it must not call
     /// `resyncAll` and wait for it.
@@ -186,6 +190,7 @@ final class AlarmScheduler {
                 var pending: Task<Void, Never>?
                 for await live in liveStream {
                     self?.liveObserver?(live)
+                    self?.ringObserver?(live)
                     pending?.cancel()
                     guard let delay = self?.liveAlarmDebounce else { return }
                     pending = Task { [weak self] in

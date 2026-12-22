@@ -1,3 +1,4 @@
+import BirdiCore
 import Foundation
 import Observation
 import SwiftUI
@@ -25,10 +26,18 @@ final class BedsideCoordinator {
     private(set) var route: BedsideRoute?
     /// The running session, or nil.
     private(set) var session: BedsideSession?
+    /// The AlarmKit id of the alarm that is ringing now, or nil. Set when a followed alarm starts alerting and
+    /// cleared when it stops, whether or not Bedside Mode is running (plan 02-08 reads it).
+    private(set) var ringingAlarmID: UUID?
+    /// The AlarmKit id of the alarm the running session waits for, or nil. It is cached from the scheduler's
+    /// entries at start and refreshed while the occurrence is still scheduled, because a resync can re-create
+    /// the AlarmKit alarm under a new id.
+    private(set) var bedsideTargetID: UUID?
 
     @ObservationIgnored private weak var services: AppServices?
     @ObservationIgnored private let environment: BedsideEnvironment
     @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private var ringTracker = RingTracker()
 
     init(services: AppServices, environment: BedsideEnvironment, defaults: UserDefaults) {
         self.services = services
@@ -54,6 +63,7 @@ final class BedsideCoordinator {
         )
         guard next.enter() else { return false }
         session = next
+        bedsideTargetID = scheduledTargetID(alarmID: alarmID, fireDate: fireDate)
         route = .bedside
         return true
     }
@@ -94,8 +104,62 @@ final class BedsideCoordinator {
         BedsideSession.recoverSavedBrightness(screen: environment.screen, defaults: defaults)
     }
 
+    // MARK: The alarm ringing and stopping (ACT-04, D-12)
+
+    /// Follows AlarmKit's live alarms. The scheduler calls it on every update through `ringObserver`.
+    ///
+    /// It watches Birdi's own scheduled alarms and nothing else: the AlarmKit Lab's alarms are taken out, and
+    /// an id that is not a target never produces an event (T-02-12). When the alarm Bedside Mode waits for
+    /// stops ringing, however it was stopped (Birdi, AlarmKit's banner, the Lock Screen), Bedside Mode ends
+    /// and gives the screen back. An alarm that vanishes after its fire time without Birdi ever seeing it
+    /// alert counts as stopped too, so a missed update cannot strand a black, wake-locked screen (T-02-13).
+    func handleLive(_ live: [LiveAlarm]) {
+        guard let services else { return }
+        let entries = services.scheduler.scheduledEntries()
+        if let session, let current = Self.primaryID(in: entries, alarmID: session.alarmID, fireDate: session.fireDate) {
+            bedsideTargetID = current
+        }
+
+        var targets: [UUID: Date] = [:]
+        for entry in entries where !services.labRegistry.ids.contains(entry.alarmKitID) {
+            targets[entry.alarmKitID] = entry.occurrence.fireDate
+        }
+        if let session, let target = bedsideTargetID, targets[target] == nil,
+            !services.labRegistry.ids.contains(target)
+        {
+            targets[target] = session.fireDate
+        }
+
+        for event in ringTracker.ingest(live, targets: targets, now: services.scheduler.now()) {
+            switch event {
+            case .began(let id):
+                ringingAlarmID = id
+            case .ended(let id):
+                if ringingAlarmID == id {
+                    ringingAlarmID = nil
+                }
+                if id == bedsideTargetID, session != nil {
+                    exitBedside(.alarmStopped)
+                }
+            }
+        }
+    }
+
+    /// The AlarmKit id of the primary entry for this occurrence, if the scheduler holds one.
+    private func scheduledTargetID(alarmID: UUID, fireDate: Date) -> UUID? {
+        guard let services else { return nil }
+        return Self.primaryID(in: services.scheduler.scheduledEntries(), alarmID: alarmID, fireDate: fireDate)
+    }
+
+    private static func primaryID(in entries: [ScheduledOccurrence], alarmID: UUID, fireDate: Date) -> UUID? {
+        entries.first {
+            $0.occurrence.kind == .primary && $0.occurrence.alarmID == alarmID && $0.occurrence.fireDate == fireDate
+        }?.alarmKitID
+    }
+
     private func sessionEnded() {
         session = nil
         route = nil
+        bedsideTargetID = nil
     }
 }

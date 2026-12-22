@@ -204,11 +204,15 @@ final class AppServices {
             defaults: defaults
         )
         // Nil means a fake screen, so the test host never dims or keeps awake the real one.
-        services.bedside = BedsideCoordinator(
+        let bedside = BedsideCoordinator(
             services: services,
             environment: bedsideEnvironment ?? .fake(screen: FakeScreen()),
             defaults: defaults
         )
+        services.bedside = bedside
+        // Bedside Mode follows its own alarm ringing and stopping on the stream the scheduler already reads.
+        // The recorder keeps `liveObserver`, so this is a second hook, not a second subscription (D-12).
+        scheduler.ringObserver = { [weak bedside] live in bedside?.handleLive(live) }
         return services
     }
 
