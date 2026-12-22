@@ -36,4 +36,22 @@ struct BedsideTextTests {
         #expect(BedsideText.startButtonHint == "Dims the screen and keeps it on until your alarm.")
         #expect(BedsideText.ringOffHint == "Turn on Ring Alarms on This Device to use Bedside Mode.")
     }
+
+    @Test("the peek line names the real alarm time in the calendar's zone")
+    func alarmAtNamesTheAlarmTime() {
+        let fire = makeDate(ny, 2026, 12, 22, 6, 30)
+        #expect(plain(BedsideText.alarmAt(fire, calendar: ny, locale: enUS)) == "Alarm at 6:30 AM")
+        let evening = makeDate(ny, 2026, 12, 22, 18, 5)
+        #expect(plain(BedsideText.alarmAt(evening, calendar: ny, locale: enUS)) == "Alarm at 6:05 PM")
+    }
+
+    @Test("the peek and I'm Up words are the documented ones with no em dash")
+    func peekWords() {
+        #expect(BedsideText.exitHint == "Swipe up to exit")
+        #expect(BedsideText.imUpTitle == "I'm Up (Turn Off Alarm)")
+        #expect(BedsideText.showImUpActionName == "Show I'm Up")
+        let dash = "\u{2014}"
+        #expect(!BedsideText.exitHint.contains(dash))
+        #expect(!BedsideText.imUpTitle.contains(dash))
+    }
 }

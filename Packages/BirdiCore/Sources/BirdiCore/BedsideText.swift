@@ -13,6 +13,18 @@ public enum BedsideText {
     /// The VoiceOver action that leaves Bedside Mode.
     public static let exitActionName = "Exit Bedside Mode"
 
+    /// The second peek line (placeholder until the GREEN commit).
+    public static let exitHint = ""
+    /// The label of the I'm Up button on the Bedside screen (placeholder until the GREEN commit).
+    public static let imUpTitle = ""
+    /// The VoiceOver action that reveals the I'm Up button (placeholder until the GREEN commit).
+    public static let showImUpActionName = ""
+
+    /// The first peek line (placeholder until the GREEN commit).
+    public static func alarmAt(_ fireDate: Date, calendar: Calendar, locale: Locale) -> String {
+        ""
+    }
+
     /// What VoiceOver reads for the clock: "Bedside clock, 2:15 AM". The time is shown in the calendar's
     /// zone and the given locale.
     public static func clockAccessibilityLabel(time: Date, calendar: Calendar, locale: Locale) -> String {
