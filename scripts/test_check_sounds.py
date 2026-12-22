@@ -486,5 +486,131 @@ class CheckSoundsTests(unittest.TestCase):
         )
 
 
+def loop_entry(sound_id, **overrides):
+    """A valid loop entry: an .m4a recording credited to a Freesound page."""
+    value = entry(
+        sound_id,
+        file=f"{sound_id}.m4a",
+        kind="loop",
+        author="Some Recordist",
+        sourceURL="https://freesound.org/people/some/sounds/1/",
+    )
+    value.update(overrides)
+    return value
+
+
+def final_entries():
+    """The complete library: five loops, two tones, one spike file."""
+    return (
+        [entry(i) for i in check_sounds.FINAL_TONE_IDS]
+        + [loop_entry(i) for i in check_sounds.FINAL_LOOP_IDS]
+        + [entry("spike_be_20s", file="spike_be_20s.caf", kind="spike")]
+    )
+
+
+def reported_ids(violations):
+    return sorted(label for label, _message in violations)
+
+
+class FinalLibraryTests(unittest.TestCase):
+    """The final library rule (SND-01, D-19): five loops and two tones must all be present and well-formed."""
+
+    def test_the_final_ids_are_the_five_loops_and_the_two_tones(self):
+        self.assertEqual(
+            check_sounds.FINAL_LOOP_IDS,
+            ("gentle_birds", "soft_rain", "ocean_waves", "forest_stream", "morning_forest"),
+        )
+        self.assertEqual(check_sounds.FINAL_TONE_IDS, ("crisp_chime", "soft_bell"))
+
+    def test_a_complete_manifest_reports_nothing(self):
+        self.assertEqual(check_sounds.final_library_violations(final_entries()), [])
+
+    def test_a_missing_loop_is_reported_by_id(self):
+        entries = [e for e in final_entries() if e["id"] != "morning_forest"]
+        violations = check_sounds.final_library_violations(entries)
+        self.assertEqual(reported_ids(violations), ["id:morning_forest"])
+        self.assertIn("morning_forest", violations[0][1])
+
+    def test_a_missing_tone_is_reported_by_id(self):
+        entries = [e for e in final_entries() if e["id"] != "soft_bell"]
+        violations = check_sounds.final_library_violations(entries)
+        self.assertEqual(reported_ids(violations), ["id:soft_bell"])
+        self.assertIn("soft_bell", violations[0][1])
+
+    def test_a_loop_listed_as_a_tone_or_as_a_caf_is_reported(self):
+        for overrides in ({"kind": "tone"}, {"file": "soft_rain.caf"}, {"kind": "tone", "file": "soft_rain.caf"}):
+            with self.subTest(overrides=overrides):
+                entries = [loop_entry("soft_rain", **overrides) if e["id"] == "soft_rain" else e for e in final_entries()]
+                violations = check_sounds.final_library_violations(entries)
+                self.assertEqual(reported_ids(violations), ["id:soft_rain"])
+
+    def test_a_tone_listed_as_a_loop_or_as_an_m4a_is_reported(self):
+        for overrides in ({"kind": "loop"}, {"file": "crisp_chime.m4a"}, {"kind": "spike"}):
+            with self.subTest(overrides=overrides):
+                entries = [entry("crisp_chime", **overrides) if e["id"] == "crisp_chime" else e for e in final_entries()]
+                violations = check_sounds.final_library_violations(entries)
+                self.assertEqual(reported_ids(violations), ["id:crisp_chime"])
+
+    def test_every_missing_id_is_reported_and_extra_entries_are_ignored(self):
+        violations = check_sounds.final_library_violations([entry("spike_be_20s", file="spike_be_20s.caf", kind="spike")])
+        self.assertEqual(
+            reported_ids(violations),
+            sorted("id:" + i for i in check_sounds.FINAL_LOOP_IDS + check_sounds.FINAL_TONE_IDS),
+        )
+
+    def test_entries_that_are_not_well_formed_do_not_crash_the_rule(self):
+        entries = final_entries() + [{"id": 7}, {"file": None}, {}]
+        self.assertEqual(check_sounds.final_library_violations(entries), [])
+
+
+class FinalLibraryFlagTests(unittest.TestCase):
+    """`--sounds-dir` alone keeps the older, looser run; the default run and `--require-final-library` enforce the rule."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self._tmp.name)
+        self.addCleanup(self._tmp.cleanup)
+
+    def run_with(self, *extra):
+        result = subprocess.run(
+            [sys.executable, CHECKER, "--sounds-dir", str(self.dir), *extra],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+        )
+        return result.returncode, result.stdout + result.stderr
+
+    def test_a_partial_library_passes_with_sounds_dir_alone(self):
+        build_dir(self.dir, [entry()])
+        code, out = self.run_with()
+        self.assertEqual(code, 0, out)
+
+    def test_a_partial_library_fails_with_require_final_library(self):
+        build_dir(self.dir, [entry()])
+        code, out = self.run_with("--require-final-library")
+        self.assertEqual(code, 1, out)
+        self.assertIn("morning_forest", out)
+        self.assertIn("soft_bell", out)
+
+    def test_a_complete_library_passes_with_require_final_library(self):
+        build_dir(self.dir, final_entries())
+        code, out = self.run_with("--require-final-library")
+        self.assertEqual(code, 0, out)
+        self.assertIn("sounds.json OK: 8 sounds", out)
+
+    def test_the_default_run_enforces_the_rule(self):
+        # Without --sounds-dir the checker reads the shipped folder, so point that default at a partial library.
+        build_dir(self.dir, [entry()])
+        original = check_sounds.DEFAULT_SOUNDS_DIR
+        check_sounds.DEFAULT_SOUNDS_DIR = self.dir
+        self.addCleanup(setattr, check_sounds, "DEFAULT_SOUNDS_DIR", original)
+        self.assertEqual(check_sounds.main([]), 1)
+
+    def test_the_shipped_library_is_complete(self):
+        result = subprocess.run([sys.executable, CHECKER], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue(result.stdout.startswith("sounds.json OK:"), result.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
