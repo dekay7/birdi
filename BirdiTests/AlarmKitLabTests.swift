@@ -372,6 +372,6 @@ final class AlarmKitLabTests: XCTestCase {
             XCTAssertEqual(catalog.alarmToneFileName(for: spike.id), spike.file)
         }
         // They are not tones, so they never show up in the tone picker.
-        XCTAssertEqual(catalog.tones.count, 4)
+        XCTAssertEqual(catalog.tones.count, 2)
     }
 }

@@ -131,7 +131,7 @@ final class AppServicesTests: XCTestCase {
 
     func testBundledCatalogLoadsTheShippedTones() {
         let catalog = AppServices.bundledCatalog()
-        XCTAssertEqual(catalog.tones.count, 4)
+        XCTAssertEqual(catalog.tones.count, 2)
         XCTAssertNotNil(catalog.alarmToneFileName(for: "crisp_chime"))
     }
 
