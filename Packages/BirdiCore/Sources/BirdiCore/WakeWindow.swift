@@ -57,7 +57,30 @@ public struct LightThrottle: Equatable, Sendable {
     /// Seconds between two updates while ramping.
     public static let interval: TimeInterval = 12
 
+    private var lastSent: Date?
+    private var sentFinal = false
+
     public init() {}
 
-    public mutating func shouldSend(at now: Date, phase: WakePhase) -> Bool { false }
+    /// Whether this tick should send an update. Call it once per tick: asking records the send.
+    public mutating func shouldSend(at now: Date, phase: WakePhase) -> Bool {
+        switch phase {
+        case .waiting:
+            return false
+        case .ramping:
+            // A clock that moved backwards (elapsed below 0) sends at once instead of stalling the lights.
+            if let lastSent {
+                let elapsed = now.timeIntervalSince(lastSent)
+                if elapsed >= 0 && elapsed < Self.interval { return false }
+            }
+            lastSent = now
+            return true
+        case .finished:
+            // The one final update at the alarm time, even right after a ramping send.
+            guard !sentFinal else { return false }
+            sentFinal = true
+            lastSent = now
+            return true
+        }
+    }
 }

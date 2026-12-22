@@ -11,6 +11,15 @@ public protocol LightControlService: Sendable {
     func beginSunrise(duration: TimeInterval, accessoryIDs: [UUID]) async throws
     /// Stops a running sunrise ramp.
     func cancelSunrise() async
+    /// Sets the lights to one point on the sunrise: `brightness` 0...1 at `kelvin` degrees. Bedside Mode calls it
+    /// about every 12 seconds while the sunrise runs, then once more at the alarm time. Phase 5 implements it
+    /// for HomeKit; a backend that does not implement it gets the default below, which does nothing.
+    func apply(brightness: Double, kelvin: Double, accessoryIDs: [UUID]) async throws
+}
+
+extension LightControlService {
+    /// Does nothing, so a light backend written before `apply` existed keeps compiling.
+    public func apply(brightness: Double, kelvin: Double, accessoryIDs: [UUID]) async throws {}
 }
 
 /// Used until Phase 5: reports itself unavailable and does nothing.
@@ -24,4 +33,6 @@ public struct NoOpLightControlService: LightControlService {
     public func beginSunrise(duration: TimeInterval, accessoryIDs: [UUID]) async throws {}
 
     public func cancelSunrise() async {}
+
+    public func apply(brightness: Double, kelvin: Double, accessoryIDs: [UUID]) async throws {}
 }

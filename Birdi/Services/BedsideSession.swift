@@ -14,6 +14,9 @@ struct BedsideEnvironment {
     /// How the one second tick waits. The default and the fake wait an hour, so a unit test never sees a tick it
     /// did not ask for: tests call `tick()` themselves, and the peek tests' gated `sleep` never sees tick waits.
     var tickSleep: WakeUpPromptCoordinator.Sleeper = BedsideEnvironment.hourSleep
+    /// Where the sunrise's light updates go. The no-op until Phase 5 adds HomeKit, so no HomeKit code is on the
+    /// alarm path (SUN-03).
+    var light: any LightControlService = NoOpLightControlService()
 
     /// A wait that is cancelled with the tick loop, never reached in a test.
     nonisolated static let hourSleep: WakeUpPromptCoordinator.Sleeper = { _ in
@@ -25,7 +28,8 @@ struct BedsideEnvironment {
         BedsideEnvironment(
             screen: UIKitScreen(),
             sleep: WakeUpPromptCoordinator.systemSleep,
-            tickSleep: WakeUpPromptCoordinator.systemSleep
+            tickSleep: WakeUpPromptCoordinator.systemSleep,
+            light: NoOpLightControlService()
         )
     }
 
@@ -171,6 +175,16 @@ final class BedsideSession {
         if clockOpacity != clock { clockOpacity = clock }
         rampBrightness = output.screenBrightness ?? 0
         applyBrightness(targetBrightness)
+        if let command = output.light { send(command) }
+    }
+
+    /// Hands one light update to the light service without waiting for it. Errors are ignored on purpose: lights
+    /// must never delay the screen or the alarm, so a slow or failing light backend can only miss a step (T-02-18).
+    private func send(_ command: LightCommand) {
+        Task { [weak self] in
+            _ = try? await self?.environment.light.apply(
+                brightness: command.brightness, kelvin: command.kelvin, accessoryIDs: command.accessoryIDs)
+        }
     }
 
     // MARK: Brightness

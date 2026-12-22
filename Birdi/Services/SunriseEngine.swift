@@ -28,6 +28,7 @@ struct SunriseOutput: Equatable {
 final class SunriseEngine {
     let window: WakeWindow
     private let sunrise: SunriseConfig
+    private var throttle = LightThrottle()
 
     init(window: WakeWindow, sunrise: SunriseConfig) {
         self.window = window
@@ -35,12 +36,25 @@ final class SunriseEngine {
     }
 
     func update(now: Date) -> SunriseOutput {
-        // Screen: the ramp runs only when sunrise is on and the screen sunrise is on. Otherwise the screen stays
-        // black with the dim clock.
-        guard window.phase(at: now) != .waiting, sunrise.isEnabled, sunrise.useScreenSunrise else {
+        let phase = window.phase(at: now)
+        // With sunrise off, or before the window, nothing ramps: not the screen and not the lights.
+        guard phase != .waiting, sunrise.isEnabled else {
             return SunriseOutput(screenBrightness: 0, frame: nil, light: nil)
         }
         let frame = SunriseCurve.frame(at: window.progress(at: now))
-        return SunriseOutput(screenBrightness: frame.brightness, frame: frame, light: nil)
+
+        // Lights: throttled, and independent of the screen sunrise setting (SUN-03, D-09).
+        var command: LightCommand?
+        if throttle.shouldSend(at: now, phase: phase) {
+            command = LightCommand(
+                brightness: frame.brightness, kelvin: frame.kelvin, accessoryIDs: sunrise.homeKitAccessoryIDs)
+        }
+
+        // Screen: the wash runs only when the screen sunrise is on. Otherwise the screen stays black with the dim
+        // clock.
+        guard sunrise.useScreenSunrise else {
+            return SunriseOutput(screenBrightness: 0, frame: nil, light: command)
+        }
+        return SunriseOutput(screenBrightness: frame.brightness, frame: frame, light: command)
     }
 }
