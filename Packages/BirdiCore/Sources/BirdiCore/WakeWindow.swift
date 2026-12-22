@@ -18,11 +18,24 @@ public struct WakeWindow: Equatable, Sendable {
         self.fireDate = fireDate
     }
 
+    /// The window for an occurrence firing at `fireDate`. It starts where the I'm Up window starts: the sunrise
+    /// duration before the alarm when sunrise is on, else the fixed 30 minutes (research decision D5), so the
+    /// pre-alarm audio can use the same window with sunrise off.
     public init(fireDate: Date, spec: AlarmSpec) {
-        self.init(start: fireDate, fireDate: fireDate)
+        self.init(start: imUpWindowStart(fireDate: fireDate, spec: spec), fireDate: fireDate)
     }
 
-    public func progress(at now: Date) -> Double { -1 }
+    /// 0 at and before the start, 1 at and after the alarm, linear in between.
+    public func progress(at now: Date) -> Double {
+        let length = fireDate.timeIntervalSince(start)
+        guard length > 0 else { return now >= fireDate ? 1 : 0 }
+        return min(max(now.timeIntervalSince(start) / length, 0), 1)
+    }
 
-    public func phase(at now: Date) -> WakePhase { .finished }
+    /// Waiting before the start, ramping from the start until the alarm, finished from the alarm on.
+    public func phase(at now: Date) -> WakePhase {
+        if now < start { return .waiting }
+        if now < fireDate { return .ramping }
+        return .finished
+    }
 }

@@ -45,6 +45,7 @@ struct BedsideView: View {
         ZStack {
             ZStack {
                 Color.black
+                sunriseWash
                 TimelineView(.everyMinute) { context in
                     driftingClock(at: context.date)
                 }
@@ -91,6 +92,24 @@ struct BedsideView: View {
         } else {
             session.peek()
         }
+    }
+
+    // MARK: Sunrise wash
+
+    /// One flat color over the black, no horizon and no gradient (D-01). Its color and strength come from the
+    /// session's frame, which the one second tick refreshes. A one second linear animation joins the ticks, so
+    /// the screen warms continuously instead of stepping.
+    private var sunriseWash: some View {
+        let frame = session.frame
+        return Color(
+            red: (frame?.color.red ?? 0) / 255,
+            green: (frame?.color.green ?? 0) / 255,
+            blue: (frame?.color.blue ?? 0) / 255
+        )
+        .opacity(isShown ? (frame?.washOpacity ?? 0) : 0)
+        .animation(.linear(duration: 1), value: frame)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     // MARK: Clock and peek lines

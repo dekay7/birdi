@@ -11,16 +11,28 @@ struct BedsideEnvironment {
     var screen: any ScreenControlling
     /// How timers wait for a moment to arrive. Tests inject one they control.
     var sleep: WakeUpPromptCoordinator.Sleeper
+    /// How the one second tick waits. The default and the fake wait an hour, so a unit test never sees a tick it
+    /// did not ask for: tests call `tick()` themselves, and the peek tests' gated `sleep` never sees tick waits.
+    var tickSleep: WakeUpPromptCoordinator.Sleeper = BedsideEnvironment.hourSleep
+
+    /// A wait that is cancelled with the tick loop, never reached in a test.
+    nonisolated static let hourSleep: WakeUpPromptCoordinator.Sleeper = { _ in
+        try? await Task.sleep(for: .seconds(3600))
+    }
 
     @MainActor
     static func live() -> BedsideEnvironment {
-        BedsideEnvironment(screen: UIKitScreen(), sleep: WakeUpPromptCoordinator.systemSleep)
+        BedsideEnvironment(
+            screen: UIKitScreen(),
+            sleep: WakeUpPromptCoordinator.systemSleep,
+            tickSleep: WakeUpPromptCoordinator.systemSleep
+        )
     }
 
-    /// The fake screen and a sleeper that returns at once.
+    /// The fake screen, a sleeper that returns at once and a tick that never fires on its own.
     @MainActor
     static func fake(screen: FakeScreen) -> BedsideEnvironment {
-        BedsideEnvironment(screen: screen, sleep: { _ in })
+        BedsideEnvironment(screen: screen, sleep: { _ in }, tickSleep: BedsideEnvironment.hourSleep)
     }
 }
 
@@ -67,6 +79,9 @@ final class BedsideSession {
     /// True from the moment the person taps I'm Up until it is refused or the session ends, so a check that
     /// the alarm changed under Bedside Mode can tell the person's own I'm Up from someone else's change.
     @ObservationIgnored private(set) var isEndingByUser = false
+    /// The sunrise wash for this moment, set by `tick()`. Nil while waiting for the window, and when the screen
+    /// sunrise is off, so the screen stays black.
+    private(set) var frame: SunriseFrame?
 
     @ObservationIgnored private(set) weak var services: AppServices?
     @ObservationIgnored private let environment: BedsideEnvironment
@@ -78,6 +93,11 @@ final class BedsideSession {
     @ObservationIgnored private var peekGeneration = 0
     /// The same for the I'm Up reveal.
     @ObservationIgnored private var revealGeneration = 0
+    /// The ramp's brightness from the last tick, 0 until the window opens.
+    @ObservationIgnored private var rampBrightness = 0.0
+    @ObservationIgnored private var sunriseEngine: SunriseEngine?
+    /// The loop that calls `tick()` once a second. Cancelled by `exit(_:)`.
+    @ObservationIgnored private var tickTask: Task<Void, Never>?
 
     init(
         alarmID: UUID,
@@ -106,14 +126,51 @@ final class BedsideSession {
         applyBrightness(targetBrightness)
         screen.isIdleTimerDisabled = true
         isActive = true
+        startSunrise()
         return true
+    }
+
+    // MARK: Sunrise (SUN-01)
+
+    /// Builds the wake window and the engine from the stored alarm and starts the one second loop. A session with
+    /// no alarm behind it (no services, or the alarm is gone) has no sunrise and stays black.
+    private func startSunrise() {
+        guard let alarm = alarm() else { return }
+        sunriseEngine = SunriseEngine(window: WakeWindow(fireDate: fireDate, spec: alarm.spec), sunrise: alarm.sunrise)
+        let sleep = environment.tickSleep
+        tickTask = Task { [weak self] in
+            while !Task.isCancelled {
+                // `self` is only held for the tick itself, not across the wait.
+                guard self?.runLoopTick() == true else { return }
+                await sleep(1)
+            }
+        }
+    }
+
+    /// One pass of the loop. False once the session is over, which ends the loop.
+    private func runLoopTick() -> Bool {
+        guard isActive else { return false }
+        tick()
+        return true
+    }
+
+    /// Recomputes the sunrise from the scheduler's clock and applies it. Nothing is accumulated between ticks,
+    /// so a late or repeated tick lands on the right value.
+    func tick() {
+        guard isActive, let sunriseEngine, let services else { return }
+        let output = sunriseEngine.update(now: services.scheduler.now())
+        if frame != output.frame { frame = output.frame }
+        rampBrightness = output.screenBrightness ?? 0
+        applyBrightness(targetBrightness)
     }
 
     // MARK: Brightness
 
-    /// The brightness the screen returns to when a peek ends: 0 while waiting for the sunrise. A later plan
-    /// replaces this with the ramp value, so the peek ending needs no other change.
-    private var targetBrightness: Double { 0 }
+    /// The brightness the screen should be at: the ramp's value (0 while waiting for the sunrise). A peek lifts
+    /// it to at least 0.10, and when the ramp is already brighter the ramp wins.
+    private var targetBrightness: Double {
+        isPeeking ? max(rampBrightness, Self.peekBrightness) : rampBrightness
+    }
 
     /// The one place Bedside Mode sets the brightness while it runs, so the sunrise ramp is added here and
     /// nowhere else. Giving the user's own brightness back stays in `exit(_:)`.
@@ -134,7 +191,7 @@ final class BedsideSession {
         peekGeneration += 1
         let generation = peekGeneration
         isPeeking = true
-        applyBrightness(Self.peekBrightness)
+        applyBrightness(targetBrightness)
         let sleep = environment.sleep
         Task { [weak self] in
             await sleep(Self.peekSeconds)
@@ -200,6 +257,8 @@ final class BedsideSession {
     func exit(_ reason: BedsideExitReason) {
         guard isActive else { return }
         isActive = false
+        tickTask?.cancel()
+        tickTask = nil
         isPeeking = false
         isImUpRevealed = false
         let screen = environment.screen
