@@ -75,6 +75,11 @@ public struct AlarmDraft: Codable, Hashable, Sendable {
         if audio.primaryAlarmSoundID.isEmpty {
             copy.audio.primaryAlarmSoundID = AlarmDraft.defaultToneID
         }
+        // nil means "no pre-alarm sound" and stays. Any other id must be a shipped loop; an alarm saved with a
+        // loop that left the library later gets the default instead of a picker with nothing selected.
+        if let loopID = audio.preAlarmSoundID, !PreAlarmLoop.ids.contains(loopID) {
+            copy.audio.preAlarmSoundID = AudioConfig().preAlarmSoundID
+        }
 
         copy.wakeUpCheckDelayMinutes = WakeUpCheckTiming.normalizedDelay(wakeUpCheckDelayMinutes)
         copy.heavySleeper.targetCount = max(heavySleeper.targetCount, 1)

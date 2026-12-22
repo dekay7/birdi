@@ -122,11 +122,11 @@ struct AlarmDraftTests {
         #expect(draft.validated().audio.primaryAlarmSoundID == "soft_bell")
     }
 
-    /// light_wind was dropped from the library (plan 02-06). An alarm saved with it, or with any other id that is
-    /// no longer a loop, opens with the default pre-alarm sound instead of a picker with nothing selected.
+    /// A loop can leave the library after an alarm was saved with it (three sounds were dropped in plan 02-06). Such an
+    /// alarm opens with the default pre-alarm sound instead of a picker with nothing selected.
     @Test func aPreAlarmSoundThatIsNoLongerALoopBecomesTheDefault() {
         var draft = AlarmDraft.newAlarm()
-        draft.audio.preAlarmSoundID = "light_wind"
+        draft.audio.preAlarmSoundID = "retired_loop"
         #expect(draft.validated().audio.preAlarmSoundID == "gentle_birds")
         draft.audio.preAlarmSoundID = ""
         #expect(draft.validated().audio.preAlarmSoundID == "gentle_birds")

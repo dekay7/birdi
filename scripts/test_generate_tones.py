@@ -14,7 +14,6 @@ ROOT = Path(__file__).resolve().parent.parent
 GENERATOR = "scripts/generate_tones.py"
 SOUNDS_DIR = ROOT / "Birdi" / "Resources" / "Sounds"
 TONE_IDS = ["crisp_chime", "soft_bell"]
-DROPPED_IDS = ["light_wind", "bright_birdsong", "rising_tone"]
 MAX_SECONDS = 25.0
 SPIKE_FILES = ["spike_be_20s.caf", "spike_le_20s.caf", "spike_be_45s.caf", "spike_pcm_20s.wav"]
 SPIKE_IDS = ["spike_be_20s", "spike_le_20s", "spike_be_45s", "spike_pcm_20s"]
@@ -165,22 +164,18 @@ class GenerateTonesTests(unittest.TestCase):
             self.assertEqual(sound["file"], f"{sound['id']}.caf")
             self.assertEqual(sound["license"], "CC0-1.0")
 
-    def test_dropped_tones_are_gone_from_the_manifest_and_the_sounds_folder(self):
-        # The user dropped these three sounds (plan 02-06): no entry, no file, no voice.
-        manifest = json.loads((SOUNDS_DIR / "sounds.json").read_text())
-        listed = {s["id"] for s in manifest["sounds"]}
-        for dropped in DROPPED_IDS:
-            with self.subTest(dropped=dropped):
-                self.assertNotIn(dropped, listed)
-                self.assertFalse((SOUNDS_DIR / f"{dropped}.caf").exists())
-                self.assertFalse((SOUNDS_DIR / f"{dropped}.m4a").exists())
+    def test_sounds_folder_holds_only_the_two_tones_the_loops_and_the_spike_files(self):
+        # The library is two generated tones plus the loops and spike files; no other .caf may linger.
+        cafs = sorted(p.name for p in SOUNDS_DIR.glob("*.caf"))
+        self.assertEqual(cafs, sorted([f"{i}.caf" for i in TONE_IDS] + [f for f in SPIKE_FILES if f.endswith(".caf")]))
 
-    def test_generator_has_no_voice_for_a_dropped_tone(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            for dropped in DROPPED_IDS:
-                with self.subTest(dropped=dropped):
-                    self.assertEqual(generate(tmp, "--only", dropped).returncode, 2)
-            self.assertEqual(list(Path(tmp).iterdir()), [])
+    def test_generator_has_exactly_the_two_tone_voices(self):
+        sys.path.insert(0, str(ROOT / "scripts"))
+        try:
+            import generate_tones
+        finally:
+            sys.path.pop(0)
+        self.assertEqual(sorted(generate_tones.VOICES), sorted(TONE_IDS))
 
     def test_manifest_lists_the_four_spike_variants_as_generated_cc0(self):
         manifest = json.loads((SOUNDS_DIR / "sounds.json").read_text())

@@ -104,9 +104,9 @@ public struct SoundCatalog: Sendable, Equatable {
     }
 }
 
-/// Pre-alarm soundscape loops locked in DEC-05. The files arrive in Phase 2; Phase 1 lists the ids and stores the choice.
+/// Pre-alarm soundscape loops (DEC-05): five shipped recordings, in picker order.
 public enum PreAlarmLoop {
-    public static let ids = ["gentle_birds", "soft_rain", "ocean_waves", "forest_stream", "morning_forest", "light_wind"]
+    public static let ids = ["gentle_birds", "soft_rain", "ocean_waves", "forest_stream", "morning_forest"]
 
     /// "morning_forest" becomes "Morning Forest".
     public static func title(for id: String) -> String {

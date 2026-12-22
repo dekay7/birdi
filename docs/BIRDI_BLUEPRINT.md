@@ -238,8 +238,8 @@ All sounds are Creative Commons, sourced from Freesound and similar libraries. v
 
 | Kind | IDs | Format | Notes |
 |---|---|---|---|
-| Pre-alarm loops (Bedside Mode, `AudioEngine`) | `gentle_birds`, `soft_rain`, `ocean_waves`, `forest_stream`, `morning_forest`, `light_wind` | `.m4a` (AAC), seamless 1 to 3 min loops | Faded in by `AudioEngine` up to `preAlarmMaxVolume`. |
-| Alarm tones (`AlarmKit`) | `crisp_chime`, `bright_birdsong`, `soft_bell`, `rising_tone` | `.caf`, bundled in the app | Exact length and location limits confirmed in the Phase 1 spike. |
+| Pre-alarm loops (Bedside Mode, `AudioEngine`) | `gentle_birds`, `soft_rain`, `ocean_waves`, `forest_stream`, `morning_forest` | `.m4a` (AAC), seamless 1 to 3 min loops | Faded in by `AudioEngine` up to `preAlarmMaxVolume`. |
+| Alarm tones (`AlarmKit`) | `crisp_chime`, `soft_bell` | `.caf`, bundled in the app | Exact length and location limits confirmed in the Phase 1 spike. |
 
 **License rules:**
 * **Allowed:** CC0, CC BY (attribution required).

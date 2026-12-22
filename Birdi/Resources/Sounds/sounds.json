@@ -11,28 +11,10 @@
       "license": "CC0-1.0"
     },
     {
-      "id": "bright_birdsong",
-      "file": "bright_birdsong.caf",
-      "kind": "tone",
-      "title": "Bright Birdsong",
-      "author": "Birdi project (generated)",
-      "sourceURL": "generated:scripts/generate_tones.py",
-      "license": "CC0-1.0"
-    },
-    {
       "id": "soft_bell",
       "file": "soft_bell.caf",
       "kind": "tone",
       "title": "Soft Bell",
-      "author": "Birdi project (generated)",
-      "sourceURL": "generated:scripts/generate_tones.py",
-      "license": "CC0-1.0"
-    },
-    {
-      "id": "rising_tone",
-      "file": "rising_tone.caf",
-      "kind": "tone",
-      "title": "Rising Tone",
       "author": "Birdi project (generated)",
       "sourceURL": "generated:scripts/generate_tones.py",
       "license": "CC0-1.0"

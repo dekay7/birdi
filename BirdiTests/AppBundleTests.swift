@@ -22,7 +22,7 @@ final class AppBundleTests: XCTestCase {
     func testEveryToneInTheManifestResolvesInTheBundle() throws {
         let manifestURL = try XCTUnwrap(appBundle.url(forResource: "sounds", withExtension: "json"))
         let catalog = try SoundCatalog.decode(Data(contentsOf: manifestURL))
-        XCTAssertEqual(catalog.tones.count, 4)
+        XCTAssertEqual(catalog.tones.count, 2)
         for tone in catalog.tones {
             let name = (tone.file as NSString).deletingPathExtension
             let ext = (tone.file as NSString).pathExtension
