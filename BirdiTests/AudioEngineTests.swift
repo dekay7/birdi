@@ -132,6 +132,98 @@ final class AudioEngineTests: XCTestCase {
         XCTAssertEqual(player.playCount, 1)
     }
 
+    // MARK: Calls and other interruptions (AUD-03, D-16)
+
+    func testACallPausesTheSoundAndItResumesSoftlyWhenTheCallEndsBeforeTheAlarm() {
+        let player = FakeAudio()
+        let controller = makeController(player)
+        controller.update(now: at(-600))
+
+        controller.handle(.began, now: at(-500))
+        controller.update(now: at(-499))
+
+        XCTAssertTrue(controller.isInterrupted)
+        XCTAssertFalse(player.isPlaying)
+        XCTAssertEqual(player.calls.last, .pause)
+
+        controller.handle(.ended, now: at(-300))
+
+        XCTAssertFalse(controller.isInterrupted)
+        XCTAssertTrue(player.isPlaying)
+        XCTAssertEqual(player.volume, 0, "a fresh soft start")
+        controller.update(now: at(-299))
+        XCTAssertEqual(player.volume, level(-299, started: -300), accuracy: 1e-6)
+        XCTAssertEqual(player.playCount, 2)
+    }
+
+    func testACallThatEndsAfterTheAlarmStopsTheSoundForGood() {
+        let player = FakeAudio()
+        let controller = makeController(player)
+        controller.update(now: at(-600))
+        controller.handle(.began, now: at(-500))
+
+        controller.handle(.ended, now: at(0))
+        controller.update(now: at(-100))
+
+        XCTAssertFalse(controller.isInterrupted)
+        XCTAssertEqual(player.calls.last, .stop)
+        XCTAssertEqual(player.playCount, 1)
+    }
+
+    func testACallStillOnAtTheAlarmTimeNeverPlaysAgain() {
+        let player = FakeAudio()
+        let controller = makeController(player)
+        controller.update(now: at(-600))
+        controller.handle(.began, now: at(-500))
+
+        controller.update(now: at(0))
+        controller.update(now: at(10))
+
+        XCTAssertFalse(controller.isInterrupted)
+        XCTAssertEqual(player.calls.last, .stop)
+        XCTAssertEqual(player.playCount, 1)
+    }
+
+    func testWithNoEndNoticeThePlayerIsTriedAgainEveryFiveSeconds() {
+        let player = FakeAudio()
+        let controller = makeController(player)
+        controller.update(now: at(-600))
+        controller.handle(.began, now: at(-500))
+        player.playResult = false
+
+        controller.update(now: at(-496))
+        XCTAssertEqual(player.playCount, 1, "not yet five seconds")
+        controller.update(now: at(-495))
+        XCTAssertEqual(player.playCount, 2)
+        XCTAssertTrue(controller.isInterrupted, "refused, so it keeps waiting")
+        controller.update(now: at(-491))
+        XCTAssertEqual(player.playCount, 2)
+
+        player.playResult = true
+        controller.update(now: at(-490))
+
+        XCTAssertEqual(player.playCount, 3)
+        XCTAssertFalse(controller.isInterrupted)
+        XCTAssertTrue(player.isPlaying)
+    }
+
+    func testAStartTheSystemRefusesIsTreatedLikeAnInterruption() {
+        let player = FakeAudio()
+        player.playResult = false
+        let controller = makeController(player)
+
+        controller.update(now: at(-1200))
+        XCTAssertTrue(controller.isInterrupted)
+
+        player.playResult = true
+        controller.update(now: at(-1199))
+        XCTAssertEqual(player.playCount, 1, "not every second")
+        controller.update(now: at(-1195))
+
+        XCTAssertFalse(controller.isInterrupted)
+        XCTAssertTrue(player.isPlaying)
+    }
+
     // MARK: The Bedside session
 
     /// Every player the session asked for.
@@ -144,9 +236,15 @@ final class AudioEngineTests: XCTestCase {
         /// Held so the session's weak reference stays alive.
         let services: AppServices
         let players: Players
+        let screen: FakeScreen
+        let defaults: UserDefaults
         let clock: TestClock
         let fireDate: Date
         let session: BedsideSession
+
+        var savedBrightness: Double? {
+            defaults.object(forKey: BedsideSession.savedBrightnessKey) as? Double
+        }
     }
 
     /// An in-memory session for the default 07:00 alarm, entered. The window is 06:40 to 07:00. The clock is
@@ -161,8 +259,9 @@ final class AudioEngineTests: XCTestCase {
         let clock = TestClock(calendar.date(from: DateComponents(year: 2026, month: 12, day: 21, hour: 12))!)
         let defaults = UserDefaults(suiteName: "birdi.tests.\(UUID().uuidString)")!
         let players = Players()
+        let screen = FakeScreen(brightness: 0.6)
         var environment = BedsideEnvironment(
-            screen: FakeScreen(brightness: 0.6), sleep: BedsideEnvironment.hourSleep, tickSleep: tickSleep)
+            screen: screen, sleep: BedsideEnvironment.hourSleep, tickSleep: tickSleep)
         environment.makeAudioPlayer = {
             let player = FakeAudio()
             players.all.append(player)
@@ -192,7 +291,9 @@ final class AudioEngineTests: XCTestCase {
             onExit: { _ in }
         )
         _ = session.enter()
-        return SessionRig(services: services, players: players, clock: clock, fireDate: fireDate, session: session)
+        return SessionRig(
+            services: services, players: players, screen: screen, defaults: defaults, clock: clock,
+            fireDate: fireDate, session: session)
     }
 
     private func tick(_ rig: SessionRig, secondsBefore: Double) {
@@ -249,6 +350,224 @@ final class AudioEngineTests: XCTestCase {
         XCTAssertFalse(player.isPlaying)
         XCTAssertEqual(player.playCount, 1)
         XCTAssertTrue(rig.session.isActive)
+    }
+
+    // MARK: Suspending for a call (AUD-03)
+
+    func testSuspendingGivesTheScreenBackAndResumingTakesItAgain() async throws {
+        let rig = await makeSessionRig()
+        let player = try XCTUnwrap(rig.players.all.first)
+        tick(rig, secondsBefore: 600)
+        player.emit(.began)
+        XCTAssertTrue(rig.session.isAudioInterrupted)
+
+        rig.session.suspend()
+
+        XCTAssertTrue(rig.session.isSuspended)
+        XCTAssertTrue(rig.session.isActive)
+        XCTAssertEqual(rig.screen.brightness, 0.6)
+        XCTAssertFalse(rig.screen.isIdleTimerDisabled)
+        XCTAssertNil(rig.savedBrightness)
+        let calls = rig.screen.setCalls
+        tick(rig, secondsBefore: 500)
+        rig.session.peek()
+        XCTAssertEqual(rig.screen.setCalls, calls, "a suspended session leaves the screen alone")
+
+        // The brightness the person has now is the one to give back later.
+        rig.screen.brightness = 0.8
+        rig.clock.now = rig.fireDate.addingTimeInterval(-400)
+        rig.session.resume()
+
+        XCTAssertFalse(rig.session.isSuspended)
+        XCTAssertEqual(rig.savedBrightness, 0.8)
+        XCTAssertEqual(rig.screen.brightness ?? -1, SunriseCurve.eased(2.0 / 3), accuracy: 1e-9)
+        XCTAssertTrue(rig.screen.isIdleTimerDisabled)
+        XCTAssertTrue(player.isPlaying, "the end notice never came, so the resumed tick tries again")
+
+        rig.session.exit(.swipeUp)
+        XCTAssertEqual(rig.screen.brightness, 0.8)
+    }
+
+    func testACallEndingWhileSuspendedDoesNotPlayUntilResumed() async throws {
+        let rig = await makeSessionRig()
+        let player = try XCTUnwrap(rig.players.all.first)
+        tick(rig, secondsBefore: 600)
+        player.emit(.began)
+        rig.session.suspend()
+
+        player.emit(.ended)
+
+        XCTAssertFalse(player.isPlaying)
+        XCTAssertEqual(player.playCount, 1)
+        rig.session.exit(.background)
+    }
+
+    func testExitingASuspendedSessionLeavesTheScreenAsThePersonHasIt() async throws {
+        let rig = await makeSessionRig()
+        let player = try XCTUnwrap(rig.players.all.first)
+        tick(rig, secondsBefore: 600)
+        player.emit(.began)
+        rig.session.suspend()
+        rig.screen.brightness = 0.9
+
+        rig.session.exit(.background)
+
+        XCTAssertEqual(rig.screen.brightness, 0.9)
+        XCTAssertEqual(player.calls.last, .stop)
+    }
+
+    // MARK: The coordinator (D-14, D-16)
+
+    private struct CoordinatorRig {
+        let services: AppServices
+        let players: Players
+        let screen: FakeScreen
+        let clock: TestClock
+        let fireDate: Date
+        /// The scheduled AlarmKit id of the 07:00 alarm Bedside Mode waits for.
+        let targetID: UUID
+
+        var coordinator: BedsideCoordinator { services.bedside }
+    }
+
+    /// The default 07:00 alarm, scheduled, with Bedside Mode started for it ten minutes before it rings and the
+    /// sound playing. The ring updates are handed to the coordinator directly.
+    private func makeCoordinatorRig() async throws -> CoordinatorRig {
+        let calendar = SchedulerHarness.newCalendar()
+        let fireDate = calendar.date(from: DateComponents(year: 2026, month: 12, day: 22, hour: 7))!
+        let clock = TestClock(calendar.date(from: DateComponents(year: 2026, month: 12, day: 21, hour: 12))!)
+        let defaults = UserDefaults(suiteName: "birdi.tests.\(UUID().uuidString)")!
+        let screen = FakeScreen(brightness: 0.6)
+        let players = Players()
+        var environment = BedsideEnvironment.fake(screen: screen)
+        environment.makeAudioPlayer = {
+            let player = FakeAudio()
+            players.all.append(player)
+            return player
+        }
+        let services = AppServices.make(
+            engine: FakeAlarmEngine(),
+            inMemory: true,
+            defaults: defaults,
+            isPad: false,
+            bedsideEnvironment: environment,
+            now: { clock.now },
+            calendar: { calendar }
+        )
+        await services.library.create(AlarmDraft.newAlarm())
+        await services.scheduler.resyncAll(reason: .launch)
+        let entry = try XCTUnwrap(
+            services.scheduler.scheduledEntries().first {
+                $0.occurrence.kind == .primary && $0.occurrence.fireDate == fireDate
+            })
+        clock.now = fireDate.addingTimeInterval(-600)
+        XCTAssertTrue(services.bedside.start(alarmID: entry.occurrence.alarmID, fireDate: fireDate))
+        services.bedside.session?.tick()
+        return CoordinatorRig(
+            services: services, players: players, screen: screen, clock: clock, fireDate: fireDate,
+            targetID: entry.alarmKitID)
+    }
+
+    /// Another scheduled alarm of Birdi's, so its ring counts and it is not the Bedside target.
+    private func otherAlarmID(_ rig: CoordinatorRig) throws -> UUID {
+        try XCTUnwrap(
+            rig.services.scheduler.scheduledEntries().first {
+                $0.alarmKitID != rig.targetID && $0.occurrence.kind == .primary
+            }
+        ).alarmKitID
+    }
+
+    private func ring(_ rig: CoordinatorRig, _ ids: UUID...) {
+        rig.coordinator.handleLive(ids.map { LiveAlarm(id: $0, state: .alerting) })
+    }
+
+    func testAnyBirdiAlarmStartingToRingStopsTheSoundAtOnce() async throws {
+        let rig = try await makeCoordinatorRig()
+        let player = try XCTUnwrap(rig.players.all.first)
+        XCTAssertTrue(player.isPlaying)
+
+        ring(rig, try otherAlarmID(rig))
+
+        XCTAssertFalse(player.isPlaying)
+        XCTAssertEqual(player.calls.last, .stop)
+        rig.coordinator.exitBedside(.swipeUp)
+    }
+
+    func testTheSoundComesBackAfterAnotherAlarmsRingIsOver() async throws {
+        let rig = try await makeCoordinatorRig()
+        let other = try otherAlarmID(rig)
+        ring(rig, other)
+        rig.coordinator.session?.tick()
+        XCTAssertEqual(rig.players.all.count, 1, "nothing new while it rings")
+
+        ring(rig)
+        rig.coordinator.session?.tick()
+
+        XCTAssertEqual(rig.players.all.count, 2)
+        XCTAssertTrue(rig.players.all[1].isPlaying)
+        rig.coordinator.exitBedside(.swipeUp)
+    }
+
+    func testBedsideModeStartedDuringARingPlaysNothing() async throws {
+        let rig = try await makeCoordinatorRig()
+        let alarmID = try XCTUnwrap(rig.coordinator.session?.alarmID)
+        rig.coordinator.exitBedside(.swipeUp)
+        ring(rig, try otherAlarmID(rig))
+
+        XCTAssertTrue(rig.coordinator.start(alarmID: alarmID, fireDate: rig.fireDate))
+        rig.coordinator.session?.tick()
+
+        XCTAssertEqual(rig.players.all.last?.playCount, 0)
+        rig.coordinator.exitBedside(.swipeUp)
+    }
+
+    func testTheBackgroundDuringACallSuspendsAndReturningBeforeTheAlarmResumes() async throws {
+        let rig = try await makeCoordinatorRig()
+        let player = try XCTUnwrap(rig.players.all.first)
+        player.emit(.began)
+
+        rig.coordinator.handleScenePhase(.inactive)
+        rig.coordinator.handleScenePhase(.background)
+        rig.coordinator.handleScenePhase(.background)
+
+        XCTAssertEqual(rig.coordinator.route, .bedside)
+        XCTAssertEqual(rig.coordinator.session?.isSuspended, true)
+        XCTAssertEqual(rig.screen.brightness, 0.6)
+        XCTAssertFalse(rig.screen.isIdleTimerDisabled)
+
+        rig.clock.now = rig.fireDate.addingTimeInterval(-300)
+        rig.coordinator.handleScenePhase(.active)
+
+        XCTAssertEqual(rig.coordinator.session?.isSuspended, false)
+        XCTAssertTrue(rig.screen.isIdleTimerDisabled)
+        XCTAssertTrue(player.isPlaying)
+        rig.coordinator.exitBedside(.swipeUp)
+        XCTAssertEqual(rig.screen.brightness, 0.6)
+    }
+
+    func testReturningAtOrAfterTheAlarmTimeEndsBedsideMode() async throws {
+        let rig = try await makeCoordinatorRig()
+        let player = try XCTUnwrap(rig.players.all.first)
+        player.emit(.began)
+        rig.coordinator.handleScenePhase(.background)
+
+        rig.clock.now = rig.fireDate
+        rig.coordinator.handleScenePhase(.active)
+
+        XCTAssertNil(rig.coordinator.session)
+        XCTAssertNil(rig.coordinator.route)
+        XCTAssertEqual(rig.screen.brightness, 0.6)
+        XCTAssertFalse(player.isPlaying)
+    }
+
+    func testTheBackgroundWithNoCallStillEndsBedsideMode() async throws {
+        let rig = try await makeCoordinatorRig()
+
+        rig.coordinator.handleScenePhase(.background)
+
+        XCTAssertNil(rig.coordinator.session)
+        XCTAssertNil(rig.coordinator.route)
+        XCTAssertEqual(rig.screen.brightness, 0.6)
     }
 
     /// The seconds the tick loop asked to wait, one per pass.

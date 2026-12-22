@@ -60,3 +60,24 @@ struct AudioLevelTests {
         #expect(volume(at: 0, maxVolume: .nan) == 0)
     }
 }
+
+@Suite("Pre-alarm audio route and resume rules (AUD-02, AUD-03)")
+struct AudioPolicyTests {
+    @Test(arguments: [
+        [AudioPortKind.bluetooth], [.builtInReceiver], [.builtInSpeaker], [.airPlay], [.carAudio], [.other], [],
+    ])
+    func everythingButWiredHeadphonesGoesToTheSpeaker(outputs: [AudioPortKind]) {
+        #expect(AudioRoutePolicy.shouldOverrideToSpeaker(outputs: outputs))
+    }
+
+    @Test(arguments: [[AudioPortKind.wiredHeadphones], [.bluetooth, .wiredHeadphones]])
+    func wiredHeadphonesKeepTheSound(outputs: [AudioPortKind]) {
+        #expect(!AudioRoutePolicy.shouldOverrideToSpeaker(outputs: outputs))
+    }
+
+    @Test func playbackResumesOnlyBeforeTheAlarmTime() {
+        #expect(AudioResumePolicy.shouldResume(now: at(-1), fireDate: alarmTime))
+        #expect(!AudioResumePolicy.shouldResume(now: at(0), fireDate: alarmTime))
+        #expect(!AudioResumePolicy.shouldResume(now: at(60), fireDate: alarmTime))
+    }
+}
