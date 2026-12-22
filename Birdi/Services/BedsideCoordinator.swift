@@ -39,6 +39,12 @@ enum BedsideRoute: Identifiable, Equatable {
 @MainActor
 @Observable
 final class BedsideCoordinator {
+    /// Where the Home notice is kept, so someone who finds the phone locked in the morning still sees why.
+    static let noticeKey = "birdi.bedside.notice"
+
+    /// Why Bedside Mode ended on its own, for the banner on Alarms Home, or nil. It stays until the person
+    /// dismisses it or starts Bedside Mode again, also across a relaunch.
+    private(set) var notice: BedsideNotice?
     /// The cover to show, or nil. Set when a session starts and ends, when a followed alarm starts and stops
     /// ringing, and by Slide to Wake. Always assigned through `setRoute(_:)`.
     private(set) var route: BedsideRoute?
@@ -61,6 +67,8 @@ final class BedsideCoordinator {
         self.services = services
         self.environment = environment
         self.defaults = defaults
+        // A stored value that does not decode counts as no notice.
+        self.notice = defaults.string(forKey: Self.noticeKey).flatMap(BedsideNotice.init(rawValue:))
     }
 
     /// Enters Bedside Mode at once, even when the alarm is hours away (D-04). Returns false when it did not
@@ -77,9 +85,10 @@ final class BedsideCoordinator {
             services: services,
             environment: environment,
             defaults: defaults,
-            onExit: { [weak self] _ in self?.sessionEnded() }
+            onExit: { [weak self] reason in self?.sessionEnded(reason) }
         )
         guard next.enter() else { return false }
+        setNotice(nil)
         // Started under a ring that is already showing: no sound over AlarmKit's tone (D-14).
         if ringingAlarmID != nil {
             next.stopAudio()
@@ -91,6 +100,20 @@ final class BedsideCoordinator {
             setRoute(.bedside)
         }
         return true
+    }
+
+    /// Takes the Home banner down for good.
+    func dismissNotice() {
+        setNotice(nil)
+    }
+
+    private func setNotice(_ value: BedsideNotice?) {
+        notice = value
+        if let value {
+            defaults.set(value.rawValue, forKey: Self.noticeKey)
+        } else {
+            defaults.removeObject(forKey: Self.noticeKey)
+        }
     }
 
     /// Ends Bedside Mode for `reason`. The session restores the screen and calls back to clear the route.
@@ -270,9 +293,13 @@ final class BedsideCoordinator {
         }?.alarmKitID
     }
 
-    /// The session's end clears its own cover. An Active Alarm that is showing stays: it closes by Slide to
-    /// Wake, when the ring ends, or when the system takes the cover down.
-    private func sessionEnded() {
+    /// The session's end clears its own cover and, when Bedside Mode ended on its own, leaves a notice on Home
+    /// saying why (T-02-28). An Active Alarm that is showing stays: it closes by Slide to Wake, when the ring
+    /// ends, or when the system takes the cover down.
+    private func sessionEnded(_ reason: BedsideExitReason) {
+        if reason == .lowBattery {
+            setNotice(.pausedForBattery)
+        }
         session = nil
         bedsideTargetID = nil
         if route == .bedside {

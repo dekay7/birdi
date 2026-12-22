@@ -19,6 +19,8 @@ struct BedsideEnvironment {
     var light: any LightControlService = NoOpLightControlService()
     /// Makes the player for one session's pre-alarm sound. The default is silent, so only the live app plays.
     var makeAudioPlayer: @MainActor () -> any AudioPlaying = { FakeAudio() }
+    /// The battery Bedside Mode watches. The default tells nothing, so only the live app reads the device.
+    var battery: any BatteryMonitoring = FakeBattery()
 
     /// A wait that is cancelled with the tick loop, never reached in a test.
     nonisolated static let hourSleep: WakeUpPromptCoordinator.Sleeper = { _ in
@@ -32,7 +34,8 @@ struct BedsideEnvironment {
             sleep: WakeUpPromptCoordinator.systemSleep,
             tickSleep: WakeUpPromptCoordinator.systemSleep,
             light: NoOpLightControlService(),
-            makeAudioPlayer: { SystemAudioPlayer() }
+            makeAudioPlayer: { SystemAudioPlayer() },
+            battery: UIDeviceBattery()
         )
     }
 
@@ -138,6 +141,7 @@ final class BedsideSession {
         guard !isActive else { return true }
         guard takeScreen() else { return false }
         isActive = true
+        environment.battery.start()
         startSunrise()
         return true
     }
@@ -259,18 +263,25 @@ final class BedsideSession {
         guard isActive, isSuspended, takeScreen() else { return }
         isSuspended = false
         tick()
-        if sunriseEngine != nil {
+        // The tick can end the session, for a battery that ran low during the call.
+        if isActive, sunriseEngine != nil {
             startTickLoop()
         }
     }
 
-    /// Recomputes the sunrise from the scheduler's clock and applies it. Nothing is accumulated between ticks,
-    /// so a late or repeated tick lands on the right value.
+    /// First ends Bedside Mode when the battery is too low to keep the screen on (BED-03). Otherwise recomputes
+    /// the sunrise from the scheduler's clock and applies it. Nothing is accumulated between ticks, so a late or
+    /// repeated tick lands on the right value.
     ///
     /// The brightness is set on every tick even when it did not change. iOS Auto-Brightness moves the hardware
     /// value on its own, and setting it again each second puts the ramp back within a second (SUN-02, D-09).
     func tick() {
-        guard isActive, !isSuspended, let sunriseEngine, let services else { return }
+        guard isActive, !isSuspended else { return }
+        if BatteryGuard.isLow(environment.battery.read()) {
+            exit(.lowBattery)
+            return
+        }
+        guard let sunriseEngine, let services else { return }
         let now = services.scheduler.now()
         let output = sunriseEngine.update(now: now)
         if frame != output.frame { frame = output.frame }
@@ -388,6 +399,7 @@ final class BedsideSession {
         tickTask = nil
         audio?.stop()
         audio = nil
+        environment.battery.stop()
         isPeeking = false
         isImUpRevealed = false
         // A suspended session already gave the screen back, so this leaves the brightness alone.

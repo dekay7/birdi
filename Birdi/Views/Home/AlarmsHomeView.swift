@@ -38,6 +38,7 @@ struct AlarmsHomeView: View {
                 ScheduleStatusBanner()
                 WakeUpCheckNoticesView()
                 TimeZoneNoticeView()
+                BedsideNoticeView()
             }
         }
         .navigationTitle("Alarms")
