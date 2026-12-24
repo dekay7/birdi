@@ -50,7 +50,7 @@ Project-level decisions DEC-01 to DEC-14 in `.planning/PROJECT.md` and the Phase
 - **D-22:** The Alarm Editor's current Bedside copy ("arrives in a later update") must change to say plainly that sunrise and the pre-alarm sound play only while Bedside Mode is on (`BedsideModeCopy` in `SunriseAudioSections.swift`).
 
 ### Gap closure (decided 2026-12-22, after verification)
-- **D-23:** If iOS does not accept a brightness write while Birdi is in the background, the user's brightness is restored the next time Birdi is opened. Birdi does not restore on `.inactive`. The saved value is kept until a restore is confirmed (BED-02).
+- **D-23 (amended 2026-12-24):** Whenever Birdi stops being active during Bedside Mode, with or without a call, it writes the old brightness at once and dims again when it is active. Only the brightness is written, so auto-lock is not disturbed. Control Center, Notification Center and a call banner therefore brighten the screen until they close, which the user accepted. If iOS does not accept the write, the brightness is restored the next time Birdi is active without Bedside Mode, and the saved value is kept until then (BED-02).
 - **D-24:** A phone call never ends Bedside Mode, at any time of night, with or without pre-alarm sound. The user can minimize the call and stay in Bedside Mode. While a call is active, leaving Birdi suspends the session instead of ending it, and it resumes on return before the alarm time. No Home notice is needed for this.
 
 ### Claude's Discretion

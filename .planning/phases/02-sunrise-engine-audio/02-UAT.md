@@ -17,7 +17,7 @@ expected: Black screen, dim red clock, old brightness and auto-lock back after s
 result: pass
 
 ### 2. (02-01) Not blocking, done by the user on a deployed build: in Bedside Mode pull down Control Center and close it (Bedside stays), then go Home (brightness comes back).
-expected: Bedside Mode survives Control Center. Under D-23 the brightness comes back at once or at the next open.
+expected: Bedside Mode survives Control Center. The screen brightens while Control Center is open and dims when it closes. Going Home brings the old brightness back at once.
 result: issue
 reported: "the brightness comes back but not fully to what was before entering bedside mode"
 severity: minor
