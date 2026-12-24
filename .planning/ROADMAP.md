@@ -204,11 +204,3 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 **Deferred at:** 2026-12-22 during /gsd-verify-work 2 session completion
 **Follow-ups:**
 - [ ] Test 5: for some reason the alarm volumes have been less than that of the backgriund noise, which is fine but is the alarm volume separate? we might have to include a slider for this in the app (deferred 2026-12-22)
-
-### Phase 999.3: Follow-up — Phase 02 deferred UAT follow-up: Test 19 (BACKLOG)
-
-**Goal:** Resolve the UAT checkpoint deferred during Phase 02 verification
-**Source phase:** 02
-**Deferred at:** 2026-12-24 during /gsd-verify-work 2 session completion
-**Follow-ups:**
-- [ ] Test 19: The pre alarm sound did not play during the call with it minimized, unfortunately, but after hanging up, it resumed. (deferred 2026-12-24)

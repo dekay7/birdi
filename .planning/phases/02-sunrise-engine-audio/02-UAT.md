@@ -3,7 +3,7 @@ status: diagnosed
 phase: 02-sunrise-engine-audio
 source: [02-VERIFICATION.md]
 started: 2026-12-22T19:18:00Z
-updated: 2026-12-24T22:41:58Z
+updated: 2026-12-24T22:43:35Z
 ---
 
 ## Current Test
@@ -159,7 +159,7 @@ blocked: 1
     - path: "Birdi/Services/BedsideCoordinator.swift"
     - path: "Birdi/Services/BedsideSession.swift"
   missing:
-    - "Restore that takes effect when leaving during a call; needs a D-23 decision"
+    - "User approved: restore the brightness when Birdi stops being active while a call is active or has interrupted the sound, dim again on return (amends D-23). Confirm on device"
   debug_session: ".planning/debug/brightness-not-restored-on-leave.md"
 
 - gap_id: G-02-20
@@ -174,8 +174,21 @@ blocked: 1
     - path: "Birdi/App/BirdiApp.swift"
     - path: "Birdi/Views/Home/AlarmsHomeView.swift"
   missing:
-    - "Present the Active Alarm above open sheets, or close them"
+    - "User chose: show the Active Alarm on top of whatever is open, keeping unsaved edits"
   debug_session: ".planning/debug/active-alarm-view-missing-under-sheets.md"
+
+- gap_id: G-02-19
+  truth: "The pre-alarm sound keeps playing during a phone call."
+  status: failed
+  reason: "User reported: I actually want the background sound to play even during the call. Yes, I like your brightness fix though."
+  severity: major
+  test: 19
+  root_cause: "Not a defect in the build: AUD-03 and D-16 specify that a call pauses the loop. The user changed this on 2026-12-24. Whether iOS lets Birdi play during a call is unproven and needs a device test."
+  artifacts:
+    - path: "Birdi/Services/AudioEngine.swift"
+  missing:
+    - "Try to keep the loop playing during a call; verify on device; amend AUD-03 and D-16"
+  debug_session: ""
 
 ## Deferred Follow-Ups
 
@@ -185,6 +198,3 @@ blocked: 1
 - test: 5
   idea: "for some reason the alarm volumes have been less than that of the backgriund noise, which is fine but is the alarm volume separate? we might have to include a slider for this in the app"
   deferred_at: 2026-12-22
-- test: 19
-  idea: "The pre alarm sound did not play during the call with it minimized, unfortunately, but after hanging up, it resumed."
-  deferred_at: 2026-12-24
