@@ -533,15 +533,15 @@ No candidate was found for `bright_birdsong` or `rising_tone` (searches returned
 | A14 | Audio window when sunrise is off equals the 30 minute I'm Up window (D5) | Decision D5 | User may prefer no audio when sunrise is off |
 | A15 | Low-volume threshold `< 0.05` | Pattern 7 | Cosmetic |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **AUD-02 wording (D1).** What we know: `.playback` + speaker override is undocumented. Unclear: how Bluetooth earbuds behave on the user's iOS 27.2.1 phone with `.playAndRecord`. Recommendation: plan a device checkpoint plus the fallback; ask the user to approve the requirement edit.
-2. **Audio when sunrise is off (D5).** Recommendation: 30 minute window; confirm.
-3. **Audio background mode.** If the phone locks (side button) in Bedside Mode, audio stops and the sunrise cannot run; the Settings copy covers it (D-20). Adding `UIBackgroundModes: audio` would keep audio but conflicts with the intent of DEC-03 and adds App Review surface. Recommendation: do not add in Phase 2; log as a deferred idea.
-4. **Wake-Up Check follow-up alarm ringing in the foreground.** Show the Active Alarm view too? Recommendation: yes for any Birdi-scheduled alerting alarm (primary or check), titled with the alarm label; Phase 3 refines.
-5. **Entry below 15% battery unplugged.** Recommendation: refuse entry with the paused message rather than enter and exit instantly.
-6. **Active Alarm view on iPad / landscape.** iPad supports all orientations [VERIFIED: project.yml UISupportedInterfaceOrientations~ipad]; the view should be a `ScrollView`-safe layout like `WakeUpPromptView`.
-7. **TestFlight device checklist** (nothing here can be proven on Linux or the simulator): Bluetooth routing, loop seam, brightness restore after force quit, call interruption and resume, alarm ring over a playing loop, swipe-up gesture vs home indicator, Auto-Brightness fight, Guided Access copy, replaced-tone ring test.
+1. **AUD-02 wording (D1).** What we know: `.playback` + speaker override is undocumented. Unclear: how Bluetooth earbuds behave on the user's iOS 27.2.1 phone with `.playAndRecord`. Recommendation: plan a device checkpoint plus the fallback; ask the user to approve the requirement edit. RESOLVED: the user approved `.playAndRecord` with `.defaultToSpeaker`, see D1 in "User Decisions on Research Findings (2026-12-20)" below. With earbuds in their case the sound came from the speaker (02-UAT.md test 14).
+2. **Audio when sunrise is off (D5).** Recommendation: 30 minute window; confirm. RESOLVED: 30 minutes, see D5 in "User Decisions on Research Findings (2026-12-20)" below.
+3. **Audio background mode.** If the phone locks (side button) in Bedside Mode, audio stops and the sunrise cannot run; the Settings copy covers it (D-20). Adding `UIBackgroundModes: audio` would keep audio but conflicts with the intent of DEC-03 and adds App Review surface. Recommendation: do not add in Phase 2; log as a deferred idea. RESOLVED: not added, accepted as recommended in "User Decisions on Research Findings (2026-12-20)" below. Guard 14 enforces it.
+4. **Wake-Up Check follow-up alarm ringing in the foreground.** Show the Active Alarm view too? Recommendation: yes for any Birdi-scheduled alerting alarm (primary or check), titled with the alarm label; Phase 3 refines. RESOLVED: yes, accepted as recommended in "User Decisions on Research Findings (2026-12-20)" below.
+5. **Entry below 15% battery unplugged.** Recommendation: refuse entry with the paused message rather than enter and exit instantly. RESOLVED: entry is refused, accepted as recommended in "User Decisions on Research Findings (2026-12-20)" below.
+6. **Active Alarm view on iPad / landscape.** iPad supports all orientations [VERIFIED: project.yml UISupportedInterfaceOrientations~ipad]; the view should be a `ScrollView`-safe layout like `WakeUpPromptView`. RESOLVED: a `ScrollView` with the content capped at 480pt, set in the approved 02-UI-SPEC.md section 5 and built in 02-08.
+7. **TestFlight device checklist** (nothing here can be proven on Linux or the simulator): Bluetooth routing, loop seam, brightness restore after force quit, call interruption and resume, alarm ring over a playing loop, swipe-up gesture vs home indicator, Auto-Brightness fight, Guided Access copy, replaced-tone ring test. RESOLVED: this is a checklist, not a question. The device checks went into the plan summaries, and their results are in 02-UAT.md. Two items have no result there and are still to be checked on a phone: brightness restore after a force quit (02-01-SUMMARY.md) and the Guided Access wording (02-02-SUMMARY.md).
 
 ## Environment Availability
 
