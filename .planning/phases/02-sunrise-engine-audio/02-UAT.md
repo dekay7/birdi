@@ -3,7 +3,7 @@ status: diagnosed
 phase: 02-sunrise-engine-audio
 source: [02-VERIFICATION.md]
 started: 2026-12-22T19:18:00Z
-updated: 2026-12-24T22:38:09Z
+updated: 2026-12-24T22:41:58Z
 ---
 
 ## Current Test
@@ -93,10 +93,10 @@ result: pass
 
 ### 19. (02-12) Not blocking, on the same build: set incoming calls to Full Screen in the iPhone's Phone settings and repeat. Answer on the full-screen call view, minimize it and go back to Birdi. Bedside Mode is still on. Note whether the call screen was bright enough to use, and whether a pre-alarm sound ever played over a call.
 expected: Bedside Mode is still on and no sound plays over the call.
-result: issue
-reported: "when the birdi app is open and in bedside mode, for some reason, whenever I answer the call, it doesn't show in the dynamic island like I'd expect (with the duration of the call and the phone icon, instead it just shows the yellow mic icon and doesn't indicate that I am on a call."
-severity: minor
+result: pass
 note: "Listed expectations met. The call screen was bright enough to use for me at least. The pre alarm sound did not play during the call with it minimized, unfortunately, but after hanging up, it resumed."
+reported: "when the birdi app is open and in bedside mode, for some reason, whenever I answer the call, it doesn't show in the dynamic island like I'd expect (with the duration of the call and the phone icon, instead it just shows the yellow mic icon and doesn't indicate that I am on a call."
+decision: "Leave it: the user accepts that Bedside Mode does not show calls in the Dynamic Island. See .planning/debug/call-not-shown-in-dynamic-island.md"
 
 ### 20. Open the alarm editor, then Settings, and let an alarm ring while each sheet is up.
 expected: The Active Alarm view appears.
@@ -126,8 +126,8 @@ result: pass
 ## Summary
 
 total: 24
-passed: 16
-issues: 4
+passed: 17
+issues: 3
 pending: 0
 skipped: 3
 blocked: 1
@@ -161,19 +161,6 @@ blocked: 1
   missing:
     - "Restore that takes effect when leaving during a call; needs a D-23 decision"
   debug_session: ".planning/debug/brightness-not-restored-on-leave.md"
-
-- gap_id: G-02-19
-  truth: "An answered call shows in the Dynamic Island with its duration while Bedside Mode is on."
-  status: failed
-  reason: "User reported: when the birdi app is open and in bedside mode, for some reason, whenever I answer the call, it doesn't show in the dynamic island like I'd expect (with the duration of the call and the phone icon, instead it just shows the yellow mic icon and doesn't indicate that I am on a call."
-  severity: minor
-  test: 19
-  root_cause: "Probable, not device-confirmed: BedsideView hides the status bar and persistent system overlays, which appears to blank Dynamic Island activities."
-  artifacts:
-    - path: "Birdi/Views/Bedside/BedsideView.swift"
-  missing:
-    - "Product decision and device check"
-  debug_session: ".planning/debug/call-not-shown-in-dynamic-island.md"
 
 - gap_id: G-02-20
   truth: "The Active Alarm view appears."

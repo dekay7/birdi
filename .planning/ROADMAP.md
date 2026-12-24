@@ -186,3 +186,29 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 | 4. Briefing, Watch & Portability | 0/TBD | Not started | - |
 | 5. Paid Entitlements & Ecosystem | 0/TBD | Not started | - |
 | 6. UX Curation & Polish | 0/TBD | Not started | - |
+
+## Backlog
+
+### Phase 999.1: Follow-up — Phase 02 deferred UAT follow-up: Test 1 (BACKLOG)
+
+**Goal:** Resolve the UAT checkpoint deferred during Phase 02 verification
+**Source phase:** 02
+**Deferred at:** 2026-12-22 during /gsd-verify-work 2 session completion
+**Follow-ups:**
+- [ ] Test 1: swiping up makes the bedside mode go away, but when it goes away it goes down which is the opposite direction of the swipe. can we fix this later? (deferred 2026-12-22)
+
+### Phase 999.2: Follow-up — Phase 02 deferred UAT follow-up: Test 5 (BACKLOG)
+
+**Goal:** Resolve the UAT checkpoint deferred during Phase 02 verification
+**Source phase:** 02
+**Deferred at:** 2026-12-22 during /gsd-verify-work 2 session completion
+**Follow-ups:**
+- [ ] Test 5: for some reason the alarm volumes have been less than that of the backgriund noise, which is fine but is the alarm volume separate? we might have to include a slider for this in the app (deferred 2026-12-22)
+
+### Phase 999.3: Follow-up — Phase 02 deferred UAT follow-up: Test 19 (BACKLOG)
+
+**Goal:** Resolve the UAT checkpoint deferred during Phase 02 verification
+**Source phase:** 02
+**Deferred at:** 2026-12-24 during /gsd-verify-work 2 session completion
+**Follow-ups:**
+- [ ] Test 19: The pre alarm sound did not play during the call with it minimized, unfortunately, but after hanging up, it resumed. (deferred 2026-12-24)
