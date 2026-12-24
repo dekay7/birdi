@@ -145,7 +145,8 @@ blocked: 1
     - path: "Birdi/Services/BedsideSession.swift"
     - path: "Birdi/Services/ScreenControlling.swift"
   missing:
-    - "Device check with Auto-Brightness off"
+    - "User approved: restore the brightness whenever Birdi stops being active, with or without a call, and dim again on return. Accepted: Control Center brightens the screen. Confirm on device"
+    - "User added: even without a call, brightness was not properly restored until Birdi was opened again"
   debug_session: ".planning/debug/brightness-partially-restored.md"
 
 - gap_id: G-02-17
