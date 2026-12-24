@@ -67,6 +67,9 @@ final class FakeScreen: ScreenControlling {
     /// False plays Birdi off the foreground: nothing to read, and a write does not reach the panel.
     var isForeground = true
     var isIdleTimerDisabled = false
+    /// True plays iOS taking a write while Birdi is visible but not active: off the foreground the write reaches
+    /// the panel, and it still is not reported as made in the foreground. Only a device shows whether iOS does.
+    var takesInactiveWrites = false
     private(set) var setCalls: [Double] = []
 
     /// The panel's value in the foreground, nil otherwise. Setting a value plays the person choosing it with
@@ -95,13 +98,14 @@ final class FakeScreen: ScreenControlling {
     @discardableResult
     func setBrightness(_ value: Double) -> Bool {
         setCalls.append(value)
-        guard isForeground else { return false }
-        deviceBrightness = value
-        return true
+        if isForeground || takesInactiveWrites {
+            deviceBrightness = value
+        }
+        return isForeground
     }
 
     // MARK: Test controls
-    // `deviceBrightness`, `isForeground`, `brightness` and `isIdleTimerDisabled` are settable above, so a test
-    // can leave Birdi, change the brightness as the person would, and read what Bedside Mode did through
-    // `setCalls`.
+    // `deviceBrightness`, `isForeground`, `brightness`, `takesInactiveWrites` and `isIdleTimerDisabled` are
+    // settable above, so a test can leave Birdi, change the brightness as the person would, and read what Bedside
+    // Mode did through `setCalls`.
 }

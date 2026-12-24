@@ -198,6 +198,63 @@ final class BedsideCoordinatorTests: XCTestCase {
         XCTAssertEqual(rig.screen.setCalls, calls, "a peek off the foreground writes nothing")
     }
 
+    func testLeavingTheActiveStateGivesTheBrightnessBackAndReturningDimsAgain() {
+        let rig = makeRig(brightness: 0.6)
+        XCTAssertTrue(start(rig))
+
+        rig.screen.isForeground = false
+        rig.screen.takesInactiveWrites = true
+        rig.coordinator.handleScenePhase(.inactive)
+
+        XCTAssertEqual(rig.screen.deviceBrightness, 0.6, "the brightness is back before the background")
+        XCTAssertEqual(rig.coordinator.session?.isActive, true)
+        XCTAssertEqual(rig.coordinator.session?.isSuspended, false)
+        XCTAssertTrue(rig.screen.isIdleTimerDisabled)
+        XCTAssertEqual(rig.savedBrightness, 0.6)
+
+        rig.screen.isForeground = true
+        rig.coordinator.handleScenePhase(.active)
+
+        XCTAssertEqual(rig.screen.deviceBrightness, 0)
+        XCTAssertEqual(rig.savedBrightness, 0.6)
+
+        rig.coordinator.exitBedside(.swipeUp)
+
+        XCTAssertEqual(rig.screen.deviceBrightness, 0.6)
+        XCTAssertNil(rig.savedBrightness)
+    }
+
+    func testLeavingDuringACallGivesTheBrightnessBackBeforeTheBackground() async throws {
+        let rig = makeRig(brightness: 0.6)
+        let entry = try await scheduleAndObserve(rig)
+        defer { rig.services.scheduler.stopObserving() }
+        // Halfway through the 20 minute sunrise.
+        rig.clock.now = rig.tuesday7.addingTimeInterval(-600)
+        XCTAssertTrue(rig.coordinator.start(alarmID: entry.occurrence.alarmID, fireDate: entry.occurrence.fireDate))
+        rig.coordinator.session?.tick()
+        rig.calls.hasActiveCall = true
+
+        rig.screen.isForeground = false
+        rig.screen.takesInactiveWrites = true
+        rig.coordinator.handleScenePhase(.inactive)
+
+        XCTAssertEqual(rig.screen.deviceBrightness, 0.6, "the brightness is back before the background")
+
+        rig.screen.takesInactiveWrites = false
+        rig.coordinator.handleScenePhase(.background)
+
+        XCTAssertEqual(rig.coordinator.session?.isSuspended, true)
+        XCTAssertEqual(rig.screen.deviceBrightness, 0.6)
+
+        rig.comeBack()
+
+        XCTAssertEqual(rig.screen.deviceBrightness, SunriseCurve.eased(0.5), accuracy: 1e-9)
+
+        rig.coordinator.exitBedside(.swipeUp)
+
+        XCTAssertEqual(rig.screen.deviceBrightness, 0.6)
+    }
+
     func testTheSceneBecomingActiveRestoresABrightnessAKilledRunLeftBehind() {
         let rig = makeRig(brightness: 0)
         rig.defaults.set(0.7, forKey: BedsideSession.savedBrightnessKey)
