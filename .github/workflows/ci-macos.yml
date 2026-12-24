@@ -15,6 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The app build and tests. The package tests run in their own job so they do not delay build errors here.
   ios:
     runs-on: macos-26
     timeout-minutes: 45
@@ -78,29 +79,6 @@ jobs:
           echo "Simulator: $SIM_NAME"
           echo "SIM_NAME=$SIM_NAME" >> "$GITHUB_ENV"
 
-      - name: BirdiCore tests on macOS
-        run: swift test --package-path Packages/BirdiCore
-
-      - name: BirdiShared tests on the iOS simulator
-        working-directory: Packages/BirdiShared
-        run: |
-          mkdir -p ../../build
-          xcodebuild test \
-            -scheme BirdiShared \
-            -destination "platform=iOS Simulator,name=$SIM_NAME" \
-            -derivedDataPath ../../build/DerivedDataShared \
-            -resultBundlePath ../../build/BirdiShared.xcresult
-
-      - name: BirdiShared zero-test guard
-        run: |
-          xcrun xcresulttool get test-results summary --path build/BirdiShared.xcresult > build/shared-summary.json
-          python3 -c '
-          import json
-          total = json.load(open("build/shared-summary.json")).get("totalTestCount") or 0
-          print("BirdiShared tests run:", total)
-          raise SystemExit(0 if total > 0 else "BirdiShared test result bundle reports zero tests")
-          '
-
       - name: Build and test the app
         run: |
           xcodebuild test \
@@ -138,8 +116,70 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: xcresult
-          path: |
-            build/Birdi.xcresult
-            build/BirdiShared.xcresult
+          path: build/Birdi.xcresult
+          if-no-files-found: ignore
+          retention-days: 7
+
+  packages:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Select Xcode 26
+        run: |
+          XCODE_APP="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -n 1)"
+          echo "Using $XCODE_APP"
+          sudo xcode-select -s "$XCODE_APP"
+          xcodebuild -version
+
+      - name: Choose the simulator
+        run: |
+          SIM_NAME="$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)
+          names = set()
+          for runtime, devices in data["devices"].items():
+              if "iOS" not in runtime:
+                  continue
+              for d in devices:
+                  if d.get("isAvailable", True) and d["name"].startswith("iPhone"):
+                      names.add(d["name"])
+          if not names:
+              sys.exit("no available iPhone simulator")
+          print("iPhone 17" if "iPhone 17" in names else sorted(names)[0])
+          ')"
+          echo "Simulator: $SIM_NAME"
+          echo "SIM_NAME=$SIM_NAME" >> "$GITHUB_ENV"
+
+      - name: BirdiCore tests on macOS
+        run: swift test --package-path Packages/BirdiCore
+
+      - name: BirdiShared tests on the iOS simulator
+        working-directory: Packages/BirdiShared
+        run: |
+          mkdir -p ../../build
+          xcodebuild test \
+            -scheme BirdiShared \
+            -destination "platform=iOS Simulator,name=$SIM_NAME" \
+            -derivedDataPath ../../build/DerivedDataShared \
+            -resultBundlePath ../../build/BirdiShared.xcresult
+
+      - name: BirdiShared zero-test guard
+        run: |
+          xcrun xcresulttool get test-results summary --path build/BirdiShared.xcresult > build/shared-summary.json
+          python3 -c '
+          import json
+          total = json.load(open("build/shared-summary.json")).get("totalTestCount") or 0
+          print("BirdiShared tests run:", total)
+          raise SystemExit(0 if total > 0 else "BirdiShared test result bundle reports zero tests")
+          '
+
+      - name: Upload test results on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xcresult-packages
+          path: build/BirdiShared.xcresult
           if-no-files-found: ignore
           retention-days: 7
