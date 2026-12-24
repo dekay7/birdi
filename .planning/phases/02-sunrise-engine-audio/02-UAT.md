@@ -1,9 +1,9 @@
 ---
-status: partial
+status: diagnosed
 phase: 02-sunrise-engine-audio
 source: [02-VERIFICATION.md]
 started: 2026-12-22T19:18:00Z
-updated: 2026-12-24T22:25:44.618Z
+updated: 2026-12-24T22:38:09Z
 ---
 
 ## Current Test
@@ -140,8 +140,13 @@ blocked: 1
   reason: "User reported: the brightness comes back but not fully to what was before entering bedside mode"
   severity: minor
   test: 2
-  artifacts: []
-  missing: []
+  root_cause: "Inconclusive. Birdi writes the saved level once, at .background. Most likely iOS does not fully apply that write (or Auto-Brightness moves it); needs a device check."
+  artifacts:
+    - path: "Birdi/Services/BedsideSession.swift"
+    - path: "Birdi/Services/ScreenControlling.swift"
+  missing:
+    - "Device check with Auto-Brightness off"
+  debug_session: ".planning/debug/brightness-partially-restored.md"
 
 - gap_id: G-02-17
   truth: "The old brightness is back at once or at the next open."
@@ -149,8 +154,13 @@ blocked: 1
   reason: "User reported: im on a facetime call right now with the alarm running in the background. [...] also, the brightness does not reset when i leave the app during the bedside sunrise mode. it inly resets if i reopen the birdi app and dismiss the sunrise screen"
   severity: major
   test: 17
-  artifacts: []
-  missing: []
+  root_cause: "During a call Bedside Mode is suspended, not ended. The single restore write at .background did not take effect, and reopening resumes and dims again (D-24), skipping the D-23 restore."
+  artifacts:
+    - path: "Birdi/Services/BedsideCoordinator.swift"
+    - path: "Birdi/Services/BedsideSession.swift"
+  missing:
+    - "Restore that takes effect when leaving during a call; needs a D-23 decision"
+  debug_session: ".planning/debug/brightness-not-restored-on-leave.md"
 
 - gap_id: G-02-19
   truth: "An answered call shows in the Dynamic Island with its duration while Bedside Mode is on."
@@ -158,8 +168,12 @@ blocked: 1
   reason: "User reported: when the birdi app is open and in bedside mode, for some reason, whenever I answer the call, it doesn't show in the dynamic island like I'd expect (with the duration of the call and the phone icon, instead it just shows the yellow mic icon and doesn't indicate that I am on a call."
   severity: minor
   test: 19
-  artifacts: []
-  missing: []
+  root_cause: "Probable, not device-confirmed: BedsideView hides the status bar and persistent system overlays, which appears to blank Dynamic Island activities."
+  artifacts:
+    - path: "Birdi/Views/Bedside/BedsideView.swift"
+  missing:
+    - "Product decision and device check"
+  debug_session: ".planning/debug/call-not-shown-in-dynamic-island.md"
 
 - gap_id: G-02-20
   truth: "The Active Alarm view appears."
@@ -167,8 +181,14 @@ blocked: 1
   reason: "User reported: active alarm screen did not show up in the alarm editor. the alarm screen did not show up in the settings."
   severity: major
   test: 20
-  artifacts: []
-  missing: []
+  root_cause: "The Active Alarm fullScreenCover is attached at the app root, so it is not presented while a Home sheet (editor or Settings) is up (review finding WR-07)."
+  artifacts:
+    - path: "Birdi/Views/Bedside/BedsideCover.swift"
+    - path: "Birdi/App/BirdiApp.swift"
+    - path: "Birdi/Views/Home/AlarmsHomeView.swift"
+  missing:
+    - "Present the Active Alarm above open sheets, or close them"
+  debug_session: ".planning/debug/active-alarm-view-missing-under-sheets.md"
 
 ## Deferred Follow-Ups
 
