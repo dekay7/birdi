@@ -221,8 +221,9 @@ final class BedsideCoordinator {
     /// sound back, the session is suspended, which gives the screen back the same way, and it resumes if Birdi
     /// returns before the alarm time (D-24, AUD-03). A scene that only turns inactive keeps it running: an
     /// incoming call banner, Control Center and Notification Center all make the scene inactive, and Bedside
-    /// Mode must survive them. Nothing is restored on inactive (D-23). A scene becoming active with no session
-    /// finishes a restore that was not confirmed, from an exit off the foreground or from a killed run.
+    /// Mode must survive them. The brightness alone is given back there, call or no call, and the screen dims
+    /// again when the scene is active (D-23). A scene becoming active with no session finishes a restore that
+    /// was not confirmed, from an exit off the foreground or from a killed run.
     func handleScenePhase(_ phase: ScenePhase) {
         switch phase {
         case .background:
@@ -233,13 +234,19 @@ final class BedsideCoordinator {
             } else {
                 exitBedside(.background)
             }
+        case .inactive:
+            session?.lendBrightness()
         case .active:
             if let session {
-                resumeIfSuspended(session)
+                if session.isSuspended {
+                    resumeIfSuspended(session)
+                } else {
+                    session.takeBrightnessBack()
+                }
             } else {
                 recoverIfNeeded()
             }
-        default:
+        @unknown default:
             break
         }
     }

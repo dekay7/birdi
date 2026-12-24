@@ -70,6 +70,8 @@ enum BedsideExitReason: Equatable {
 /// brightness the user had is saved to `UserDefaults` at entry and removed only once a restore is confirmed,
 /// that is, written while Birdi was in the foreground. An exit off the foreground, or Birdi being killed while
 /// Bedside Mode is on, leaves it behind for `recoverSavedBrightness` to restore at the next open (D-08, D-23).
+/// While Birdi is not active the saved brightness is lent back to the screen: `lendBrightness()` writes it and
+/// `takeBrightnessBack()` dims again, and the session goes on in between (D-23).
 ///
 /// It holds `services` weakly, like `WakeUpPromptCoordinator`, so later plans can read the alarm, the clock
 /// and the library through it. Entering and exiting use only the screen and the defaults.
@@ -116,6 +118,8 @@ final class BedsideSession {
     @ObservationIgnored private var peekGeneration = 0
     /// The same for the I'm Up reveal.
     @ObservationIgnored private var revealGeneration = 0
+    /// True from `lendBrightness()` until Birdi is active again, the session is suspended or it ends.
+    @ObservationIgnored private var isBrightnessLent = false
     /// The ramp's brightness from the last tick, 0 until the window opens.
     @ObservationIgnored private var rampBrightness = 0.0
     @ObservationIgnored private var sunriseEngine: SunriseEngine?
@@ -274,6 +278,7 @@ final class BedsideSession {
     func suspend() {
         guard isActive, !isSuspended else { return }
         isSuspended = true
+        isBrightnessLent = false
         tickTask?.cancel()
         tickTask = nil
         isPeeking = false
@@ -356,6 +361,25 @@ final class BedsideSession {
         }
     }
 
+    // MARK: Leaving the active state (D-23)
+
+    /// Writes the saved brightness back while Birdi is still on screen but not active, because a write at the
+    /// background can be too late. Only the brightness changes: the session keeps running, auto-lock stays off
+    /// and the saved value is kept, since nothing here confirms that iOS took the write.
+    func lendBrightness() {
+        guard isActive, !isSuspended, let savedBrightness else { return }
+        isBrightnessLent = true
+        environment.screen.setBrightness(savedBrightness)
+    }
+
+    /// Dims again after `lendBrightness()`, at once. Does nothing when nothing is lent. If the screen cannot be
+    /// read yet, the next tick writes the value.
+    func takeBrightnessBack() {
+        guard isBrightnessLent else { return }
+        isBrightnessLent = false
+        applyBrightness(targetBrightness)
+    }
+
     // MARK: Brightness
 
     /// The brightness the screen should be at: the ramp's value (0 while waiting for the sunrise). A peek lifts
@@ -364,11 +388,13 @@ final class BedsideSession {
         isPeeking ? max(rampBrightness, Self.peekBrightness) : rampBrightness
     }
 
-    /// The one place Bedside Mode sets the brightness while it runs, so the sunrise ramp is added here and
-    /// nowhere else. Giving the user's own brightness back stays in `restoreScreen()`. It writes only in the
-    /// foreground: otherwise the one second tick would undo a brightness the person sets in Control Center.
+    /// The one place Bedside Mode sets its own brightness while it runs, so the sunrise ramp is added here and
+    /// nowhere else. Giving the user's own brightness back stays in `restoreScreen()` and `lendBrightness()`. It
+    /// writes only in the foreground and never while the brightness is lent: otherwise the one second tick would
+    /// undo the brightness that was just given back. The lent check does not depend on iOS having changed the
+    /// scene state by the time SwiftUI reports the phase.
     private func applyBrightness(_ value: Double) {
-        guard environment.screen.brightness != nil else { return }
+        guard !isBrightnessLent, environment.screen.brightness != nil else { return }
         environment.screen.setBrightness(value)
     }
 
@@ -456,6 +482,7 @@ final class BedsideSession {
     func exit(_ reason: BedsideExitReason) {
         guard isActive else { return }
         isActive = false
+        isBrightnessLent = false
         tickTask?.cancel()
         tickTask = nil
         audio?.stop()
