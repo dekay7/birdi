@@ -94,7 +94,7 @@ Plans:
   2. In Bedside Mode during the sunrise window (10, 15, 20 or 30 minutes) the screen ramps from 1800K to 5500K and from 0% to 100% brightness with an I'm Up button, the chosen pre-alarm loop fades in up to the alarm's max volume through the speaker, a phone call pauses it and it resumes if the call ends before the alarm time, and outside Bedside Mode nothing plays or ramps while the Alarm Editor says so plainly
   3. When an alarm fires while Birdi is open, the user sees a full-screen Active Alarm view with Slide to Wake, and dismissing it restores the pre-Bedside brightness
   4. The 5 pre-alarm loops and 2 alarm tones are real CC0 or CC BY recordings, the CI license check passes with them, Settings, About, Acknowledgements credits each one, and Settings explains the Guided Access tip and keeping the phone uncovered
-**Plans:** 12/15 plans executed (10 waves)
+**Plans:** 13/15 plans executed (10 waves)
 Plans:
 **Wave 1**
 - [x] 02-01-PLAN.md: Bedside Mode tracer: card button, black cover with dim clock, swipe-up exit, brightness and auto-lock saved and restored, background exit, crash recovery, guard 13
@@ -123,7 +123,7 @@ Plans:
 - [x] 02-12-PLAN.md: gap closure from a user request: a phone call at any time of night suspends Bedside Mode instead of ending it, with or without a pre-alarm sound (D-24)
 
 **Wave 8** *(blocked on Wave 7 completion)*
-- [ ] 02-13-PLAN.md: gap closure from UAT: the old brightness comes back as soon as Birdi stops being active in Bedside Mode, with or without a call, and the screen dims again on return (G-02-2, G-02-17)
+- [x] 02-13-PLAN.md: gap closure from UAT: the old brightness comes back as soon as Birdi stops being active in Bedside Mode, with or without a call, and the screen dims again on return (G-02-2, G-02-17)
 
 **Wave 9** *(blocked on Wave 8 completion)*
 - [ ] 02-14-PLAN.md: gap closure from UAT: the Active Alarm shows on top of an open alarm editor, Settings or anything else in Birdi, and unsaved edits stay (G-02-20)
@@ -190,7 +190,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Core Alarm Engine & Local Data | 20/20 | Complete (human checks skipped, see 01-UAT.md) | 2026-12-20 |
-| 2. Sunrise Engine & Audio | 12/15 | In Progress | - |
+| 2. Sunrise Engine & Audio | 13/15 | In Progress | - |
 | 3. Heavy Sleeper Challenges | 0/TBD | Not started | - |
 | 4. Briefing, Watch & Portability | 0/TBD | Not started | - |
 | 5. Paid Entitlements & Ecosystem | 0/TBD | Not started | - |

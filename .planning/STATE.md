@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 current_phase: 02
 current_phase_name: Sunrise Engine & Audio
-status: verifying
-stopped_at: Completed 02-12-PLAN.md
-last_updated: "2026-12-22T19:09:32.370Z"
-last_activity: 2026-12-22
+status: executing
+stopped_at: Completed 02-13-PLAN.md
+last_updated: "2026-12-24T23:58:23.638Z"
+last_activity: 2026-12-24
 last_activity_desc: Phase 02 execution started
-state_head: 2295b2bac71054262037317f2f49594dd8cbedbf
+state_head: 440e346d3aa6777d6d02e007fa67eac5d5ac42bc
 progress:
   total_phases: 6
   completed_phases: 1
-  total_plans: 32
-  completed_plans: 32
+  total_plans: 35
+  completed_plans: 33
   percent: 17
 ---
 
@@ -28,9 +28,9 @@ See: .planning/PROJECT.md (updated 2026-12-17)
 ## Current Position
 
 Phase: 02 (Sunrise Engine & Audio) — EXECUTING
-Plan: 12 of 12
-Status: Phase complete — ready for verification
-Last activity: 2026-12-22 — Phase 02 execution started
+Plan: 14 of 15
+Status: Ready to execute
+Last activity: 2026-12-24 — Phase 02 execution started
 
 Progress: [██░░░░░░░░] 17%
 
@@ -88,6 +88,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 02 P10 | 45min | 3 tasks | 11 files |
 | Phase 02 P11 | 45 min | 2 tasks | 5 files |
 | Phase 02 P12 | 29 min | 2 tasks | 6 files |
+| Phase 02 P13 | 49 min | 2 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -167,6 +168,8 @@ Recent decisions affecting current work:
 - [Phase 02]: 02-11: a saved value that is not yet confirmed wins over the current reading on enter and resume, so the dimmed value is never saved as the person's
 - [Phase 02]: 02-12: an active call, or an interrupted sound, suspends Bedside Mode in the background; isAudioInterrupted stays for interruptions that are not calls (D-24)
 - [Phase 02]: 02-12: CallKit is imported only in CallObserver.swift and only one Bool leaves it; the mainland China App Store limit is in PROJECT.md
+- [Phase 02]: 02-13: Birdi writes the saved brightness on .inactive, call or no call, and writes none of its own until the scene is active again (D-23 amended 2026-12-24)
+- [Phase 02]: 02-13: lending changes the brightness only; the saved value and the auto-lock setting stay as they are
 
 ### Pending Todos
 
@@ -188,6 +191,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-12-22T19:09:32.224Z
-Stopped at: Completed 02-12-PLAN.md
+Last session: 2026-12-24T23:58:23.493Z
+Stopped at: Completed 02-13-PLAN.md
 Resume file: None
