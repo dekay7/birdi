@@ -189,7 +189,8 @@ final class BedsideCoordinatorTests: XCTestCase {
 
         XCTAssertEqual(rig.coordinator.route, .bedside)
         XCTAssertEqual(rig.coordinator.session?.isActive, true)
-        XCTAssertEqual(rig.screen.deviceBrightness, 0)
+        XCTAssertEqual(rig.screen.setCalls.last, 0.6, "the brightness is given back")
+        XCTAssertEqual(rig.screen.deviceBrightness, 0, "this screen drops a write off the foreground")
         XCTAssertTrue(rig.screen.isIdleTimerDisabled)
         XCTAssertEqual(rig.savedBrightness, 0.6)
 
@@ -418,6 +419,51 @@ final class BedsideCoordinatorTests: XCTestCase {
 
         XCTAssertEqual(rig.screen.deviceBrightness, 0.6)
         XCTAssertNil(rig.savedBrightness)
+    }
+
+    // MARK: The tick and the lent brightness (D-23, D-24)
+
+    func testATickWhileTheSceneIsInactiveLeavesTheBrightnessAlone() async throws {
+        let rig = makeRig(brightness: 0.6)
+        let entry = try await scheduleAndObserve(rig)
+        defer { rig.services.scheduler.stopObserving() }
+        rig.clock.now = rig.tuesday7.addingTimeInterval(-600)
+        XCTAssertTrue(rig.coordinator.start(alarmID: entry.occurrence.alarmID, fireDate: entry.occurrence.fireDate))
+        rig.coordinator.session?.tick()
+        XCTAssertEqual(rig.screen.deviceBrightness, SunriseCurve.eased(0.5), accuracy: 1e-9)
+
+        // The scene phase can arrive while the screen still counts as foreground.
+        rig.coordinator.handleScenePhase(.inactive)
+        XCTAssertEqual(rig.screen.deviceBrightness, 0.6)
+
+        let calls = rig.screen.setCalls
+        rig.coordinator.session?.tick()
+
+        XCTAssertEqual(rig.screen.setCalls, calls, "the tick must not undo the restore")
+
+        rig.coordinator.handleScenePhase(.active)
+
+        XCTAssertEqual(rig.screen.deviceBrightness, SunriseCurve.eased(0.5), accuracy: 1e-9)
+        rig.coordinator.exitBedside(.swipeUp)
+    }
+
+    func testACallWithBirdiOpenKeepsTheScreenDim() async throws {
+        let rig = makeRig(brightness: 0.6)
+        let entry = try await scheduleAndObserve(rig)
+        defer { rig.services.scheduler.stopObserving() }
+        rig.clock.now = rig.tuesday7.addingTimeInterval(-600)
+        XCTAssertTrue(rig.coordinator.start(alarmID: entry.occurrence.alarmID, fireDate: entry.occurrence.fireDate))
+        rig.coordinator.session?.tick()
+        XCTAssertEqual(rig.screen.deviceBrightness, SunriseCurve.eased(0.5), accuracy: 1e-9)
+
+        // A minimized call: Birdi stays active, so no scene phase arrives.
+        rig.calls.hasActiveCall = true
+        rig.clock.now = rig.tuesday7.addingTimeInterval(-300)
+        rig.coordinator.session?.tick()
+
+        XCTAssertEqual(rig.screen.deviceBrightness, SunriseCurve.eased(0.75), accuracy: 1e-9)
+        XCTAssertFalse(rig.screen.setCalls.contains(0.6), "the old brightness is never written")
+        rig.coordinator.exitBedside(.swipeUp)
     }
 
     // MARK: The alarm stops ringing (ACT-04, D-12)
