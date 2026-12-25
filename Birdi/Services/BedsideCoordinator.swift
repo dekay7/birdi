@@ -17,7 +17,8 @@ struct ActiveAlarmInfo: Equatable {
     var kind: OccurrenceKind
 }
 
-/// What the root Bedside cover shows. One cover swaps between the two, so a second cover is never stacked.
+/// What has Birdi's screen: Bedside Mode, or a ringing alarm. The Active Alarm is shown in a window of its own
+/// (`ActiveAlarmWindow`), above the Bedside cover and everything else.
 enum BedsideRoute: Identifiable, Equatable {
     case bedside
     case activeAlarm(ActiveAlarmInfo)
@@ -30,12 +31,13 @@ enum BedsideRoute: Identifiable, Equatable {
     }
 }
 
-/// Starts and ends Bedside Mode, and owns the one session. The root cover follows `route` (BED-01).
+/// Starts and ends Bedside Mode, and owns the one session. The root cover follows `session`, and the Active
+/// Alarm window follows `route` (BED-01, ACT-04).
 ///
 /// Like `WakeUpPromptCoordinator`, it holds `services` weakly. The session reports its own end through
 /// `onExit`, and that is the only place that clears `session`, so a swipe, the app going to the background and a
 /// dismissal by the system all end in the same state. The same goes for a `.bedside` route; an Active Alarm
-/// route is cleared by Slide to Wake, by the ring ending, and by the system taking the cover down.
+/// route is cleared by Slide to Wake and by the ring ending, not by anything that happens to the Bedside cover.
 @MainActor
 @Observable
 final class BedsideCoordinator {
@@ -48,7 +50,7 @@ final class BedsideCoordinator {
     /// The entry alert to show, or nil. Set by `requestStart` when something has to be said before Bedside Mode
     /// starts (D-07, D-15).
     private(set) var entryAlert: BedsideEntryGate?
-    /// The cover to show, or nil. Set when a session starts and ends, when a followed alarm starts and stops
+    /// What has the screen, or nil. Set when a session starts and ends, when a followed alarm starts and stops
     /// ringing, and by Slide to Wake. Always assigned through `setRoute(_:)`.
     private(set) var route: BedsideRoute?
     /// The running session, or nil.
@@ -193,11 +195,15 @@ final class BedsideCoordinator {
         }
     }
 
-    /// The system took the cover down (the binding's setter got nil). That ends Bedside Mode like a swipe up,
-    /// and clears whichever route was showing, so a dismissed Active Alarm never lingers as a stale route.
+    /// The system took the Bedside cover down (the binding's setter got nil). That ends a running session like a
+    /// swipe up. An Active Alarm stays, because it is not in that cover: SwiftUI can also call this when a
+    /// session ended by itself, for a low battery for example, while another alarm still rings. So this never
+    /// goes through `exitBedside` without a session, which would clear any route.
     func coverDismissed() {
-        exitBedside(.swipeUp)
-        setRoute(nil)
+        session?.exit(.swipeUp)
+        if route == .bedside {
+            setRoute(nil)
+        }
     }
 
     /// The alarm the Active Alarm view shows, or nil when the route is anything else.
@@ -206,8 +212,8 @@ final class BedsideCoordinator {
         return nil
     }
 
-    /// The one place `route` is assigned. The "Are you up?" prompt waits while any cover is showing and
-    /// appears once it closes (research decision D6, T-02-21).
+    /// The one place `route` is assigned. The "Are you up?" prompt waits while Bedside Mode or the Active Alarm
+    /// is showing and appears once it closes (research decision D6, T-02-21).
     private func setRoute(_ next: BedsideRoute?) {
         route = next
         services?.wakeUpPrompts.setCoverBlocked(next != nil)
@@ -313,8 +319,8 @@ final class BedsideCoordinator {
                 }
                 // Whoever stopped it (Birdi, AlarmKit's banner, the Lock Screen), the view closes without
                 // waiting for the slide (D-12). If Bedside Mode is still running, because the alarm that rang
-                // was not the one it waits for, its screen comes back: a dimmed phone that cannot lock is
-                // never left with no cover.
+                // was not the one it waits for, the route goes back to it: a dimmed phone that cannot lock
+                // is never left with no screen.
                 if activeAlarmInfo?.alarmKitID == id {
                     setRoute(session == nil ? nil : .bedside)
                 }
@@ -322,7 +328,7 @@ final class BedsideCoordinator {
         }
     }
 
-    /// A followed alarm started ringing: the cover switches to the Active Alarm, in Bedside Mode or not (D-10).
+    /// A followed alarm started ringing: the Active Alarm takes the screen, in Bedside Mode or not (D-10).
     /// The session, if there is one, keeps running underneath. An alarm Birdi cannot describe (no scheduled
     /// entry, and it is not the Bedside target either) is still tracked but opens nothing.
     private func showActiveAlarm(for id: UUID, entries: [ScheduledOccurrence]) {
@@ -349,7 +355,7 @@ final class BedsideCoordinator {
     }
 
     /// Slide to Wake was completed (D-11, BED-02): stop the ring through AlarmKit, give the screen back and
-    /// close the cover. It only ever stops the alarm the route carries, which came from a Birdi alarm that was
+    /// close the Active Alarm and Bedside Mode. It only ever stops the alarm the route carries, which came from a Birdi alarm that was
     /// seen alerting (T-02-20). Called with no Active Alarm showing, it does nothing.
     func slideToWake() async {
         guard let services, let info = activeAlarmInfo else { return }
@@ -372,9 +378,9 @@ final class BedsideCoordinator {
         }?.alarmKitID
     }
 
-    /// The session's end clears its own cover and, when Bedside Mode ended on its own, leaves a notice on Home
-    /// saying why (T-02-28). An Active Alarm that is showing stays: it closes by Slide to Wake, when the ring
-    /// ends, or when the system takes the cover down.
+    /// The session's end clears its own route and, when Bedside Mode ended on its own, leaves a notice on Home
+    /// saying why (T-02-28). An Active Alarm that is showing stays: it closes by Slide to Wake or when the ring
+    /// ends.
     private func sessionEnded(_ reason: BedsideExitReason) {
         switch reason {
         case .lowBattery: setNotice(.pausedForBattery)
