@@ -235,8 +235,10 @@ final class BedsideSession {
         guard let services, let url = Self.preAlarmSoundURL(for: alarm, catalog: services.catalog) else { return }
         let player = environment.makeAudioPlayer()
         player.onInterruption = { [weak self] interruption in self?.audioInterrupted(interruption) }
+        let calls = environment.calls
         audio = PreAlarmAudioController(
-            player: player, fileURL: url, window: window, maxVolume: alarm.audio.preAlarmMaxVolume)
+            player: player, fileURL: url, window: window, maxVolume: alarm.audio.preAlarmMaxVolume,
+            isCallActive: { calls.hasActiveCall })
     }
 
     /// The bundled file of the alarm's chosen loop, or nil when it has none or it is not in the app.

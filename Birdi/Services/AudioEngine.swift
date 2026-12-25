@@ -4,7 +4,8 @@ import Foundation
 
 // The pre-alarm sound of Bedside Mode (AUD-01, AUD-02, AUD-03). This is the only file in the app that plays
 // audio or configures the audio session. Everything above it talks to `AudioPlaying`, so the whole behavior runs
-// in CI against `FakeAudio` without playing anything.
+// in CI against `FakeAudio` without playing anything. During a phone call the sound uses a second session setup
+// that mixes with the call; iOS may still refuse it, and then the sound stays paused (D-16).
 
 /// What the system says about Birdi's audio being interrupted, by a phone call for example.
 enum AudioInterruption: Equatable {
@@ -38,11 +39,17 @@ protocol AudioPlaying: AnyObject {
 
 /// The real player.
 ///
-/// The session is `.playAndRecord` with `.defaultToSpeaker` and no other option (user decision 2026-12-20,
-/// replacing `.playback`): `.playback` follows an idle Bluetooth route, so the sound could vanish into earbuds
-/// in their case, while this pair keeps the speaker. On top of that the output is forced to the speaker unless
-/// wired headphones are connected, again after every route change (AUD-02). Birdi never records, never touches
-/// the audio input and never sets the system volume.
+/// Outside a call the session is `.playAndRecord` with `.defaultToSpeaker` and no other option (user decision
+/// 2026-12-20, replacing `.playback`): `.playback` follows an idle Bluetooth route, so the sound could vanish
+/// into earbuds in their case, while this pair keeps the speaker. On top of that the output is forced to the
+/// speaker unless wired headphones are connected, again after every route change (AUD-02).
+///
+/// During a call (`sharesWithCall`) the session is `.playback` with `.mixWithOthers` and the output is left alone
+/// (user decision 2026-12-24). iOS does not let an app activate `.playAndRecord` while another app hosts a call,
+/// and a session that does not mix cannot be activated over it either. The call keeps its audio and its output:
+/// one held at the ear must not jump to the speaker (D-16).
+///
+/// Birdi never records, never touches the audio input and never sets the system volume.
 @MainActor
 final class SystemAudioPlayer: AudioPlaying {
     private var player: AVAudioPlayer?
@@ -63,9 +70,7 @@ final class SystemAudioPlayer: AudioPlaying {
 
     func prepare(fileURL: URL) throws {
         let next = try AVAudioPlayer(contentsOf: fileURL)
-        let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
-        try session.setActive(true)
+        try activateSession()
         next.numberOfLoops = -1
         next.volume = volume
         next.prepareToPlay()
@@ -75,8 +80,9 @@ final class SystemAudioPlayer: AudioPlaying {
     }
 
     func play() -> Bool {
-        // Activating fails during a phone call, which is how a resume that came too early is refused.
-        guard let player, (try? AVAudioSession.sharedInstance().setActive(true)) != nil else { return false }
+        // A failed activation is how iOS refuses: the sound stays paused and is tried again, during a call that
+        // gives no room for it as well as after a resume that came too early.
+        guard let player, (try? activateSession()) != nil else { return false }
         applyRoute()
         wantsPlayback = player.play()
         return wantsPlayback
@@ -111,6 +117,18 @@ final class SystemAudioPlayer: AudioPlaying {
     /// nor activates the session, so nothing that is playing is touched.
     static func currentOutputVolume() -> Float {
         AVAudioSession.sharedInstance().outputVolume
+    }
+
+    /// Sets the category for the moment and activates it. Each `setCategory` call stays on one line, which
+    /// `scripts/check_guards.sh` relies on to allow mixing with `.playback` only.
+    private func activateSession() throws {
+        let session = AVAudioSession.sharedInstance()
+        if sharesWithCall {
+            try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+        } else {
+            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
+        }
+        try session.setActive(true)
     }
 
     private func observeSession() {
@@ -155,6 +173,8 @@ final class SystemAudioPlayer: AudioPlaying {
     }
 
     private func applyRoute() {
+        // While the sound shares with a call, the call owns the output, also across a route change.
+        guard !sharesWithCall else { return }
         let session = AVAudioSession.sharedInstance()
         let outputs = session.currentRoute.outputs.map { AudioPortKind($0.portType) }
         let toSpeaker = AudioRoutePolicy.shouldOverrideToSpeaker(outputs: outputs)
@@ -259,8 +279,9 @@ final class FakeAudio: AudioPlaying {
 }
 
 /// Drives one player through one wake window: silent start at the window start, up the sunrise's curve, a short
-/// fade at the alarm time (D-13, D-14), and a pause for a phone call that lifts only before the alarm time
-/// (AUD-03, D-16). It reads no clock; every call is told what time it is.
+/// fade at the alarm time (D-13, D-14). An interruption, such as a phone call coming in, pauses the sound, and it
+/// is tried again only before the alarm time: during the call in a session that shares with it, and if iOS refuses
+/// that, after the call (AUD-03, D-16). It reads no clock; every call is told what time it is.
 @MainActor
 final class PreAlarmAudioController {
     /// How often a paused sound is tried again when the system never says the interruption ended.
@@ -281,6 +302,8 @@ final class PreAlarmAudioController {
     private var playbackStartedAt: Date?
     /// When playback was last tried or interrupted, for the retry.
     private var lastAttemptAt: Date?
+    /// Whether a call was active when playback was last tried, so the session in use is that of a shared sound.
+    private var sharesWithCall = false
     private var isFadingOut = false
     /// True once it is over for good.
     private var isStopped = false
@@ -307,7 +330,12 @@ final class PreAlarmAudioController {
         } else if isInterrupted {
             retry(now: now)
         } else if playbackStartedAt != nil {
-            setVolume(at: now)
+            if isCallActive() == sharesWithCall {
+                setVolume(at: now)
+            } else {
+                // A call began or ended with the sound playing: start it again in the session for that.
+                start(now: now)
+            }
         } else if now >= window.start {
             start(now: now)
         }
@@ -350,10 +378,13 @@ final class PreAlarmAudioController {
         player.stop()
     }
 
-    /// Starts or restarts playback, with a fresh soft start. A refusal (the window opening during a call) counts
-    /// as an interruption, so it is tried again and Bedside Mode survives the call going to the background.
+    /// Starts or restarts playback, with a fresh soft start, sharing the session when a call is active. A refusal
+    /// (iOS giving the sound no room during a call) counts as an interruption, so it is tried again and Bedside
+    /// Mode survives the call going to the background.
     private func start(now: Date) {
         lastAttemptAt = now
+        sharesWithCall = isCallActive()
+        player.sharesWithCall = sharesWithCall
         if !isPrepared {
             guard (try? player.prepare(fileURL: fileURL)) != nil else {
                 isInterrupted = true
