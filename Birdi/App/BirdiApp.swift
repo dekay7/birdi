@@ -19,6 +19,9 @@ struct BirdiApp: App {
             .wakeUpPromptCover(services.wakeUpPrompts)
             // The Bedside Mode screen, one cover at the root like the prompt above (BED-01).
             .bedsideCover(services.bedside)
+            // The Active Alarm is not a cover: it has a window of its own above the sheets, covers and alerts
+            // shown from here, so a ring is never hidden behind one of them (ACT-04, G-02-20).
+            .activeAlarmWindow(services.bedside)
             .environment(services)
             .modelContainer(services.container)
             .task {
