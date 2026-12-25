@@ -734,7 +734,7 @@ final class BedsideCoordinatorTests: XCTestCase {
         XCTAssertEqual(info.fireDate, rig.tuesday7.addingTimeInterval(6 * 60))
     }
 
-    func testTheSystemTakingTheCoverDownClearsTheActiveAlarmAndEndsBedsideMode() async throws {
+    func testTheSystemTakingTheCoverDownEndsBedsideModeAndKeepsTheActiveAlarm() async throws {
         let rig = makeRig(brightness: 0.6)
         let entry = try await scheduleAndObserve(rig)
         defer { rig.services.scheduler.stopObserving() }
@@ -744,13 +744,24 @@ final class BedsideCoordinatorTests: XCTestCase {
         await rig.engine.emitLiveAlarms()
         let shown = await waitUntil { self.activeAlarmInfo(rig) != nil }
         XCTAssertTrue(shown)
+        let ringing = rig.coordinator.route
 
         rig.coordinator.coverDismissed()
 
-        XCTAssertNil(rig.coordinator.route)
         XCTAssertNil(rig.coordinator.session)
         XCTAssertEqual(rig.screen.brightness, 0.6)
         XCTAssertFalse(rig.screen.isIdleTimerDisabled)
+        XCTAssertEqual(rig.coordinator.route, ringing, "the Active Alarm is not in that cover")
+
+        // SwiftUI can also call it once the session is already gone.
+        rig.coordinator.coverDismissed()
+
+        XCTAssertEqual(rig.coordinator.route, ringing)
+
+        await rig.engine.cancel(id: entry.alarmKitID)
+        await rig.engine.emitLiveAlarms()
+        let closed = await waitUntil { rig.coordinator.route == nil }
+        XCTAssertTrue(closed, "the Active Alarm stayed after the ring ended")
     }
 
     func testTheAreYouUpPromptWaitsWhileAnyCoverIsShowing() async throws {

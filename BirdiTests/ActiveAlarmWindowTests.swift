@@ -177,4 +177,33 @@ final class ActiveAlarmWindowTests: XCTestCase {
         let rig = makeRig()
         try await assertTheActiveAlarmShowsAbove({ SettingsView() }, rig: rig)
     }
+
+    func testARingInBedsideModeShowsTheActiveAlarmAboveTheBedsideCover() async throws {
+        let rig = makeRig()
+        let entry = try await scheduleAndObserve(rig)
+        let window = try showOnScreen(
+            Color.gray.bedsideCover(rig.services.bedside).activeAlarmWindow(rig.services.bedside), rig: rig)
+        let scene = try XCTUnwrap(window.windowScene)
+        XCTAssertTrue(rig.coordinator.start(alarmID: entry.occurrence.alarmID, fireDate: entry.occurrence.fireDate))
+        let cover = try await presented(in: window)
+
+        await ring(rig, entry)
+
+        let shown = await waitUntil(timeout: Self.presentationTimeout) {
+            !Self.activeAlarmWindows(on: scene).isEmpty
+        }
+        XCTAssertTrue(shown, "the Active Alarm window did not appear")
+        let alarmWindow = try XCTUnwrap(Self.activeAlarmWindows(on: scene).first)
+        XCTAssertGreaterThan(alarmWindow.windowLevel, window.windowLevel)
+        assertStillPresented(cover, in: window)
+
+        await rig.coordinator.slideToWake()
+
+        let gone = await waitUntil(timeout: Self.presentationTimeout) {
+            Self.activeAlarmWindows(on: scene).isEmpty && window.rootViewController?.presentedViewController == nil
+        }
+        XCTAssertTrue(gone, "the Active Alarm or the Bedside cover stayed after the slide")
+        XCTAssertEqual(rig.engine.stoppedIDs, [entry.alarmKitID])
+        XCTAssertEqual(rig.screen.brightness, 0.6)
+    }
 }
