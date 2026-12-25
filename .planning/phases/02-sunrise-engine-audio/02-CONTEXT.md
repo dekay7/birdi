@@ -37,7 +37,7 @@ Project-level decisions DEC-01 to DEC-14 in `.planning/PROJECT.md` and the Phase
 - **D-13:** The loop starts at the window start, silent, and fades in on the same eased curve as the brightness, reaching the alarm's `preAlarmMaxVolume` exactly at T=0. Light and sound wake the user together.
 - **D-14:** At T=0 the loop is cut with a very short fade-out of about 1 second as AlarmKit starts ringing, so the two sounds do not overlap.
 - **D-15:** Playback volume is the alarm's max volume scaled by the device's own volume. Birdi never changes system volume. Audio goes to the speaker unless wired headphones are connected (AUD-02, `.playback` session). If the device volume is at or near zero when Bedside Mode is entered, show a one-time warning on entry.
-- **D-16:** A phone call interruption pauses the loop and resumes it only if the call ends before T=0 (AUD-03). No pre-alarm audio plays outside Bedside Mode (AUD-01).
+- **D-16 (amended 2026-12-24):** The pre-alarm loop keeps playing during a phone call when iOS allows it, on the output iOS gives it. When iOS refuses, it pauses and resumes only if the call ends before T=0 (AUD-03). It never plays over a ringing Birdi alarm. D-15's speaker rule does not apply during a call, so Birdi never moves a call to the speaker. No pre-alarm audio plays outside Bedside Mode (AUD-01).
 
 ### Sound library sourcing
 - **D-17:** Claude finds candidate recordings in CC0 and CC BY sources (such as Freesound), and builds a shortlist per sound with title, author, source URL, license and link. The user approves by listening. Claude then trims, loops (seamless, 1 to 3 minutes for loops) and encodes the approved files and fills `sounds.json`. No NC or ND licenses.

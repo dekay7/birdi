@@ -88,8 +88,8 @@ Requirements for the initial release. Each maps to exactly one roadmap phase.
 ### Audio
 
 - [x] **AUD-01**: In Bedside Mode during the T-X window, the selected pre-alarm loop fades in up to the alarm's `preAlarmMaxVolume`, and no pre-alarm audio plays outside Bedside Mode
-- [x] **AUD-02**: AudioEngine configures an `AVAudioSession` with `.playAndRecord` and `.defaultToSpeaker` and overrides to the speaker when no wired headphones are connected, so sound does not route silently to idle Bluetooth earbuds (user decision 2026-12-20)
-- [x] **AUD-03**: Pre-alarm audio pauses on a phone call interruption and resumes if the call ends before T=0
+- [x] **AUD-02**: AudioEngine configures an `AVAudioSession` with `.playAndRecord` and `.defaultToSpeaker` and overrides to the speaker when no wired headphones are connected, so sound does not route silently to idle Bluetooth earbuds (user decision 2026-12-20). This does not apply while a call is active; AUD-03 applies then, with a `.playback` session that mixes with the call and no speaker override, and the sound plays only when iOS allows it (follows from the user decision of 2026-12-24 to keep the sound during a call)
+- [x] **AUD-03**: Pre-alarm audio keeps playing during a phone call when iOS allows it, on the output iOS gives it. When iOS refuses, it pauses and resumes if the call ends before T=0. It never plays over a ringing Birdi alarm (user decision 2026-12-24)
 
 ### Sound Library
 
