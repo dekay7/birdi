@@ -23,8 +23,10 @@ final class AudioEngineTests: XCTestCase {
         fireDate.addingTimeInterval(seconds)
     }
 
-    private func makeController(_ player: FakeAudio) -> PreAlarmAudioController {
-        PreAlarmAudioController(player: player, fileURL: fileURL, window: window, maxVolume: 0.4)
+    private func makeController(_ player: FakeAudio, calls: FakeCalls = FakeCalls()) -> PreAlarmAudioController {
+        PreAlarmAudioController(
+            player: player, fileURL: fileURL, window: window, maxVolume: 0.4,
+            isCallActive: { calls.hasActiveCall })
     }
 
     private func level(_ seconds: Double, started: Double) -> Float {
@@ -224,6 +226,79 @@ final class AudioEngineTests: XCTestCase {
         XCTAssertTrue(player.isPlaying)
     }
 
+    // MARK: Sound during a call (AUD-03, D-16)
+
+    func testTheSoundComesBackDuringACall() {
+        let player = FakeAudio()
+        let calls = FakeCalls()
+        let controller = makeController(player, calls: calls)
+        controller.update(now: at(-600))
+
+        calls.hasActiveCall = true
+        controller.handle(.began, now: at(-500))
+        XCTAssertFalse(player.isPlaying)
+        controller.update(now: at(-495))
+
+        XCTAssertEqual(player.sharesWithCallAtPlay, [false, true])
+        XCTAssertFalse(controller.isInterrupted)
+        XCTAssertTrue(player.isPlaying)
+        XCTAssertEqual(player.volume, 0, "a fresh soft start")
+        controller.update(now: at(-494))
+        XCTAssertEqual(player.volume, level(-494, started: -495), accuracy: 1e-6)
+    }
+
+    func testWhenTheCallEndsTheSoundLeavesTheSharedSession() {
+        let player = FakeAudio()
+        let calls = FakeCalls(hasActiveCall: true)
+        let controller = makeController(player, calls: calls)
+        controller.update(now: at(-600))
+
+        calls.hasActiveCall = false
+        controller.update(now: at(-500))
+
+        XCTAssertEqual(player.sharesWithCallAtPlay, [true, false])
+        XCTAssertTrue(player.isPlaying)
+        XCTAssertEqual(player.volume, 0, "a fresh soft start")
+        controller.update(now: at(-499))
+        XCTAssertEqual(player.playCount, 2, "one restart, not one a second")
+    }
+
+    func testASoundThatStartsDuringACallSharesFromTheStart() {
+        let player = FakeAudio()
+        let controller = makeController(player, calls: FakeCalls(hasActiveCall: true))
+
+        controller.update(now: at(-1200))
+
+        XCTAssertEqual(player.sharesWithCallAtPlay, [true])
+        XCTAssertTrue(player.isPlaying)
+    }
+
+    func testACallTheSystemGivesNoRoomToStillPausesAndResumesTheSound() {
+        let player = FakeAudio()
+        let calls = FakeCalls()
+        let controller = makeController(player, calls: calls)
+        controller.update(now: at(-600))
+
+        calls.hasActiveCall = true
+        player.playResult = false
+        controller.handle(.began, now: at(-500))
+        controller.update(now: at(-495))
+        XCTAssertTrue(controller.isInterrupted)
+        controller.update(now: at(-491))
+        XCTAssertEqual(player.playCount, 2, "not yet five seconds")
+        controller.update(now: at(-490))
+        XCTAssertEqual(player.playCount, 3)
+        XCTAssertTrue(controller.isInterrupted)
+
+        calls.hasActiveCall = false
+        player.playResult = true
+        controller.handle(.ended, now: at(-300))
+
+        XCTAssertFalse(controller.isInterrupted)
+        XCTAssertTrue(player.isPlaying)
+        XCTAssertEqual(player.sharesWithCallAtPlay, [false, true, true, false])
+    }
+
     // MARK: The Bedside session
 
     /// Every player the session asked for.
@@ -238,6 +313,7 @@ final class AudioEngineTests: XCTestCase {
         let services: AppServices
         let players: Players
         let screen: FakeScreen
+        let calls: FakeCalls
         let defaults: UserDefaults
         let clock: TestClock
         let fireDate: Date
@@ -263,6 +339,8 @@ final class AudioEngineTests: XCTestCase {
         let screen = FakeScreen(brightness: 0.6)
         var environment = BedsideEnvironment(
             screen: screen, sleep: BedsideEnvironment.hourSleep, tickSleep: tickSleep)
+        let calls = FakeCalls()
+        environment.calls = calls
         environment.makeAudioPlayer = {
             let player = FakeAudio()
             players.all.append(player)
@@ -293,8 +371,8 @@ final class AudioEngineTests: XCTestCase {
         )
         _ = session.enter()
         return SessionRig(
-            services: services, players: players, screen: screen, defaults: defaults, clock: clock,
-            fireDate: fireDate, session: session)
+            services: services, players: players, screen: screen, calls: calls, defaults: defaults,
+            clock: clock, fireDate: fireDate, session: session)
     }
 
     private func tick(_ rig: SessionRig, secondsBefore: Double) {
@@ -429,6 +507,7 @@ final class AudioEngineTests: XCTestCase {
         let services: AppServices
         let players: Players
         let screen: FakeScreen
+        let calls: FakeCalls
         let defaults: UserDefaults
         let clock: TestClock
         let fireDate: Date
@@ -466,6 +545,8 @@ final class AudioEngineTests: XCTestCase {
         let screen = FakeScreen(brightness: 0.6)
         let players = Players()
         var environment = BedsideEnvironment.fake(screen: screen)
+        let calls = FakeCalls()
+        environment.calls = calls
         environment.makeAudioPlayer = {
             let player = FakeAudio()
             players.all.append(player)
@@ -490,8 +571,8 @@ final class AudioEngineTests: XCTestCase {
         XCTAssertTrue(services.bedside.start(alarmID: entry.occurrence.alarmID, fireDate: fireDate))
         services.bedside.session?.tick()
         return CoordinatorRig(
-            services: services, players: players, screen: screen, defaults: defaults, clock: clock,
-            fireDate: fireDate, targetID: entry.alarmKitID)
+            services: services, players: players, screen: screen, calls: calls, defaults: defaults,
+            clock: clock, fireDate: fireDate, targetID: entry.alarmKitID)
     }
 
     /// Another scheduled alarm of Birdi's, so its ring counts and it is not the Bedside target.
@@ -644,6 +725,21 @@ final class AudioEngineTests: XCTestCase {
 
         XCTAssertEqual(rig.screen.deviceBrightness, 0.6)
         XCTAssertNil(rig.savedBrightness)
+    }
+
+    func testACallWithBedsideModeOpenKeepsTheSoundPlaying() async throws {
+        let rig = try await makeCoordinatorRig()
+        let player = try XCTUnwrap(rig.players.all.first)
+        rig.calls.hasActiveCall = true
+        player.emit(.began)
+        XCTAssertFalse(player.isPlaying)
+
+        rig.clock.now = rig.clock.now.addingTimeInterval(5)
+        rig.coordinator.session?.tick()
+
+        XCTAssertTrue(player.isPlaying)
+        XCTAssertEqual(player.sharesWithCallAtPlay.last, true)
+        rig.coordinator.exitBedside(.swipeUp)
     }
 
     /// The seconds the tick loop asked to wait, one per pass.

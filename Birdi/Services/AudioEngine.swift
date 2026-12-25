@@ -20,6 +20,10 @@ protocol AudioPlaying: AnyObject {
     /// Starts or continues playback. False when the system refused.
     func play() -> Bool
     func pause()
+    /// Whether the next `prepare` or `play` shares the audio session with a call that is going on (D-16).
+    var sharesWithCall: Bool { get set }
+    /// Pauses and gives the audio session back, keeping the sound ready. `play()` takes the session again.
+    func hold()
     /// Ends playback and gives the audio session back.
     func stop()
     /// Ramps the volume down to silence over `seconds`. Setting `volume` afterwards cancels the ramp.
@@ -52,6 +56,10 @@ final class SystemAudioPlayer: AudioPlaying {
     }
 
     var isPlaying: Bool { player?.isPlaying ?? false }
+
+    var sharesWithCall = false
+
+    func hold() {}
 
     func prepare(fileURL: URL) throws {
         let next = try AVAudioPlayer(contentsOf: fileURL)
@@ -176,6 +184,7 @@ final class FakeAudio: AudioPlaying {
         case prepare(URL)
         case play
         case pause
+        case hold
         case stop
         case volume(Float)
         case fadeOut(TimeInterval)
@@ -193,14 +202,24 @@ final class FakeAudio: AudioPlaying {
         calls.append(.prepare(fileURL))
     }
 
+    var sharesWithCall = false
+    /// What `sharesWithCall` was at each `play()`.
+    private(set) var sharesWithCallAtPlay: [Bool] = []
+
     func play() -> Bool {
         calls.append(.play)
+        sharesWithCallAtPlay.append(sharesWithCall)
         isPlaying = playResult
         return playResult
     }
 
     func pause() {
         calls.append(.pause)
+        isPlaying = false
+    }
+
+    func hold() {
+        calls.append(.hold)
         isPlaying = false
     }
 
@@ -246,6 +265,8 @@ final class FakeAudio: AudioPlaying {
 final class PreAlarmAudioController {
     /// How often a paused sound is tried again when the system never says the interruption ended.
     static let retrySeconds: TimeInterval = 5
+    /// How many interruptions in one call it takes before the sound waits for the call to end.
+    static let maxCallInterruptions = 3
 
     /// True while the sound should be playing and the system will not let it.
     private(set) var isInterrupted = false
@@ -254,6 +275,7 @@ final class PreAlarmAudioController {
     private let fileURL: URL
     private let window: WakeWindow
     private let maxVolume: Float
+    private let isCallActive: @MainActor () -> Bool
     private var isPrepared = false
     /// When playback started, for the soft start. Nil until it has.
     private var playbackStartedAt: Date?
@@ -263,11 +285,18 @@ final class PreAlarmAudioController {
     /// True once it is over for good.
     private var isStopped = false
 
-    init(player: any AudioPlaying, fileURL: URL, window: WakeWindow, maxVolume: Float) {
+    init(
+        player: any AudioPlaying,
+        fileURL: URL,
+        window: WakeWindow,
+        maxVolume: Float,
+        isCallActive: @escaping @MainActor () -> Bool = { false }
+    ) {
         self.player = player
         self.fileURL = fileURL
         self.window = window
         self.maxVolume = maxVolume
+        self.isCallActive = isCallActive
     }
 
     /// Brings the player to where it should be at `now`. Call it once a second and once at the alarm time.
@@ -308,6 +337,9 @@ final class PreAlarmAudioController {
     func alarmBegan() {
         stop()
     }
+
+    /// Birdi is leaving the screen.
+    func hold() {}
 
     /// Ends playback for good.
     func stop() {
