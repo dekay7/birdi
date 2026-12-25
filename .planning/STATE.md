@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 current_phase: 02
 current_phase_name: Sunrise Engine & Audio
-status: executing
-stopped_at: Completed 02-14-PLAN.md
-last_updated: "2026-12-25T00:44:40.231Z"
+status: verifying
+stopped_at: Completed 02-15-PLAN.md
+last_updated: "2026-12-25T01:34:35.246Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 02 execution started
-state_head: 353eab14486cf2cb934d4c10bb48dc70d8ea95e7
+state_head: 785a2f8e12e29025165f88bc21e25014475ad5d1
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 35
-  completed_plans: 34
+  completed_plans: 35
   percent: 17
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-17)
 
 Phase: 02 (Sunrise Engine & Audio) — EXECUTING
 Plan: 15 of 15
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-24 — Phase 02 execution started
 
 Progress: [██░░░░░░░░] 17%
@@ -90,6 +90,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 02 P12 | 29 min | 2 tasks | 6 files |
 | Phase 02 P13 | 49 min | 2 tasks | 7 files |
 | Phase 02 P14 | 45min | 2 tasks | 9 files |
+| Phase 02 P15 | 47min | 3 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -173,6 +174,8 @@ Recent decisions affecting current work:
 - [Phase 02]: 02-13: lending changes the brightness only; the saved value and the auto-lock setting stay as they are
 - [Phase 02]: 02-14: the Active Alarm shows in a window of its own above sheets, covers and alerts; nothing underneath is closed (D-25)
 - [Phase 02]: 02-14: a system dismissal of the Bedside cover ends Bedside Mode only; the Active Alarm closes by Slide to Wake or when the ring ends
+- [Phase 02]: 02-15: during a call the pre-alarm sound uses .playback with .mixWithOthers and no speaker override; if iOS refuses, it pauses and resumes as before (D-16 amended 2026-12-24)
+- [Phase 02]: 02-15: Birdi holds the sound when it is suspended and gives the audio session back; after three interruptions in one call it waits for the call to end
 
 ### Pending Todos
 
@@ -194,6 +197,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-12-25T00:44:40.084Z
-Stopped at: Completed 02-14-PLAN.md
+Last session: 2026-12-25T01:34:35.095Z
+Stopped at: Completed 02-15-PLAN.md
 Resume file: None
