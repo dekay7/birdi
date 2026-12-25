@@ -3,7 +3,7 @@ status: diagnosed
 phase: 02-sunrise-engine-audio
 source: [02-VERIFICATION.md]
 started: 2026-12-22T19:18:00Z
-updated: 2026-12-24T22:43:35Z
+updated: 2026-12-25T01:43:27Z
 ---
 
 ## Current Test
@@ -123,12 +123,44 @@ reason: "i didn't have the old alarms using the removed sounds."
 expected: The sound comes back.
 result: pass
 
+### 25. (02-13) Not blocking, on a TestFlight build, with Auto-Brightness on as usual: set the brightness to about half and note the Control Center slider. Start Bedside Mode, wait 5 seconds and swipe home. Look at the brightness on the Home Screen and at the slider before you open Birdi again.
+expected: The old brightness is back on the Home Screen at once. If it is only a little off, repeat with Auto-Brightness off (Settings, Accessibility, Display and Text Size) and say whether that changes it.
+result: [pending]
+
+### 26. (02-13) Not blocking, same build: during the sunrise, with a phone or FaceTime call running, swipe home, then open Birdi again.
+expected: The old brightness is back on the Home Screen while the call goes on. Back in Birdi, the sunrise continues at its level for that time.
+result: [pending]
+
+### 27. (02-13) Not blocking, same build: in Bedside Mode open and close Control Center. Then let the alarm ring with Bedside Mode open.
+expected: The screen brightens while Control Center is open and dims again after it. Bedside Mode stays on. At the ring the screen stays at full brightness; tell Claude if AlarmKit's banner makes it drop.
+result: [pending]
+
+### 28. (02-14) Not blocking, on a TestFlight build: set an alarm two minutes out. Tap + to add another alarm, type a label and leave the keyboard open until the alarm rings. Slide to Wake, then look at the editor.
+expected: The Active Alarm view covers the editor and the keyboard is gone. After the slide the ring stops and the editor is still open with the label you typed. Save works.
+result: [pending]
+
+### 29. (02-14) Not blocking, same build: let an alarm ring with Settings open, once on Alarms Home with nothing open, and once in Bedside Mode. Stop one of them on AlarmKit's banner instead of sliding.
+expected: The Active Alarm view appears each time and goes away when the alarm stops. In Bedside Mode it fades in over the sunrise, and the old brightness is back after the slide.
+result: [pending]
+
+### 30. (02-15) Not blocking, on a TestFlight build, with a helper on another phone: Bedside Mode on, in the last 10 minutes of a sunrise with a pre-alarm sound. Have the helper call you. Answer, minimize the call and stay in Birdi for a minute, once with the phone at your ear and once on speaker. Repeat once with FaceTime.
+expected: The sound pauses as the call comes in and is back within about 5 seconds. Tell Claude: can you hear it, does it come from the earpiece or the speaker, does the call stay clear and on the output you chose, and does the helper hear the sound? If it never comes back during the call, iOS refused, and it should return after you hang up.
+result: [pending]
+
+### 31. (02-15) Not blocking, same build: stay on a call in Bedside Mode until the alarm rings.
+expected: The pre-alarm sound is gone within about a second of the ring, and Slide to Wake works. Note whether you hear the alarm during the call.
+result: [pending]
+
+### 32. (02-15) Not blocking, same build: with the sound playing during a call, go to the Home Screen, wait 10 seconds, return to Birdi, then hang up before the alarm time. If you have Bluetooth earbuds, do it once with them connected but in their case.
+expected: No sound on the Home Screen. It returns with Birdi, and after the call it plays from the speaker.
+result: [pending]
+
 ## Summary
 
-total: 24
+total: 32
 passed: 17
 issues: 3
-pending: 0
+pending: 8
 skipped: 3
 blocked: 1
 
