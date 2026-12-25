@@ -299,6 +299,65 @@ final class AudioEngineTests: XCTestCase {
         XCTAssertEqual(player.sharesWithCallAtPlay, [false, true, true, false])
     }
 
+    func testDuringACallTheSoundFadesAndStopsAtTheAlarmTime() {
+        let player = FakeAudio()
+        let calls = FakeCalls(hasActiveCall: true)
+        let controller = makeController(player, calls: calls)
+        controller.update(now: at(-600))
+
+        controller.update(now: at(0))
+        XCTAssertEqual(player.calls.last, .fadeOut(1))
+
+        // A call that ends inside the fade starts nothing: the alarm time comes first.
+        calls.hasActiveCall = false
+        controller.update(now: at(0.5))
+        XCTAssertEqual(player.calls.last, .fadeOut(1))
+
+        controller.update(now: at(1.01))
+        XCTAssertEqual(player.calls.last, .stop)
+        controller.handle(.ended, now: at(2))
+        controller.update(now: at(7))
+
+        XCTAssertFalse(player.isPlaying)
+        XCTAssertEqual(player.sharesWithCallAtPlay, [true])
+    }
+
+    func testAfterThreeInterruptionsInOneCallTheSoundWaitsForTheCallToEnd() {
+        let player = FakeAudio()
+        let calls = FakeCalls()
+        let controller = makeController(player, calls: calls)
+        controller.update(now: at(-600))
+        calls.hasActiveCall = true
+
+        for seconds in [-500.0, -490] {
+            controller.handle(.began, now: at(seconds))
+            controller.update(now: at(seconds + 5))
+            XCTAssertTrue(player.isPlaying, "\(seconds)")
+        }
+        controller.handle(.began, now: at(-480))
+        controller.update(now: at(-475))
+        controller.update(now: at(-470))
+        controller.handle(.ended, now: at(-465))
+
+        XCTAssertEqual(player.playCount, 3, "no further try during this call")
+        XCTAssertFalse(player.isPlaying)
+        XCTAssertTrue(controller.isInterrupted)
+
+        calls.hasActiveCall = false
+        controller.update(now: at(-464))
+
+        XCTAssertTrue(player.isPlaying)
+        XCTAssertFalse(controller.isInterrupted)
+        XCTAssertEqual(player.sharesWithCallAtPlay, [false, true, true, false])
+
+        // The next call starts its own count.
+        calls.hasActiveCall = true
+        controller.update(now: at(-400))
+        controller.handle(.began, now: at(-390))
+        controller.update(now: at(-385))
+        XCTAssertTrue(player.isPlaying)
+    }
+
     // MARK: The Bedside session
 
     /// Every player the session asked for.
@@ -739,6 +798,46 @@ final class AudioEngineTests: XCTestCase {
 
         XCTAssertTrue(player.isPlaying)
         XCTAssertEqual(player.sharesWithCallAtPlay.last, true)
+        rig.coordinator.exitBedside(.swipeUp)
+    }
+
+    func testLeavingBirdiDuringACallHoldsTheSoundAndReturningStartsItAgain() async throws {
+        let rig = try await makeCoordinatorRig()
+        let player = try XCTUnwrap(rig.players.all.first)
+        rig.calls.hasActiveCall = true
+        rig.coordinator.session?.tick()
+        XCTAssertTrue(player.isPlaying)
+
+        rig.leave()
+
+        XCTAssertEqual(rig.coordinator.session?.isSuspended, true)
+        XCTAssertEqual(player.calls.last, .hold)
+        XCTAssertFalse(player.isPlaying)
+
+        rig.comeBack()
+
+        XCTAssertTrue(player.isPlaying, "at once, without waiting five seconds")
+        XCTAssertEqual(player.sharesWithCallAtPlay, [false, true, true])
+        rig.coordinator.exitBedside(.swipeUp)
+    }
+
+    func testAnAlarmRingingDuringACallStopsTheSoundAtOnce() async throws {
+        let rig = try await makeCoordinatorRig()
+        let player = try XCTUnwrap(rig.players.all.first)
+        rig.calls.hasActiveCall = true
+        rig.coordinator.session?.tick()
+        XCTAssertTrue(player.isPlaying)
+        XCTAssertEqual(player.sharesWithCallAtPlay.last, true)
+        let plays = player.playCount
+
+        ring(rig, try otherAlarmID(rig))
+
+        XCTAssertFalse(player.isPlaying)
+        XCTAssertEqual(player.calls.last, .stop)
+        rig.clock.now = rig.clock.now.addingTimeInterval(10)
+        player.emit(.ended)
+        rig.coordinator.session?.tick()
+        XCTAssertEqual(player.playCount, plays)
         rig.coordinator.exitBedside(.swipeUp)
     }
 
