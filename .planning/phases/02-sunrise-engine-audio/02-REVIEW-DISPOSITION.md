@@ -19,6 +19,30 @@ findings:
     severity: warning
     disposition: open
     title: "Bedside Mode runs for alarms that will not ring, and never ends on its own after the alarm time"
+  - id: WR-09
+    severity: warning
+    disposition: open
+    title: "When two alarms ring together, ending one drops the other"
+  - id: WR-10
+    severity: warning
+    disposition: open
+    title: "A refused session switch leaves the player running while the controller counts it as interrupted"
+  - id: IN-01
+    severity: info
+    disposition: open
+    title: "The audio controller does not notice a player that stopped silently"
+  - id: IN-02
+    severity: info
+    disposition: open
+    title: "`outputVolume()` on `AudioPlaying` is never called"
+  - id: IN-05
+    severity: info
+    disposition: open
+    title: "Leftovers from moving the Active Alarm out of the cover"
+  - id: IN-06
+    severity: info
+    disposition: open
+    title: "Guard 14 misses two other ways to mix"
   - id: WR-05
     severity: warning
     disposition: open
@@ -35,14 +59,6 @@ findings:
     severity: warning
     disposition: fixed
     title: "A suspend for a call leaves the sound controller in the playing state"
-  - id: IN-01
-    severity: info
-    disposition: open
-    title: "The audio controller does not notice a player that stopped silently"
-  - id: IN-02
-    severity: info
-    disposition: open
-    title: "`outputVolume()` on `AudioPlaying` is never called"
   - id: IN-03
     severity: info
     disposition: open
@@ -54,9 +70,9 @@ findings:
   - id: CR-01
     severity: critical
     disposition: fixed
-open: 10
-total: 13
-recorded: 2026-12-22T19:13:43.278Z
+open: 14
+total: 17
+recorded: 2026-12-25T01:39:05.841Z
 ---
 
 # Phase 02: Code Review Disposition
@@ -67,14 +83,18 @@ recorded: 2026-12-22T19:13:43.278Z
 | WR-02 | warning | open | - |
 | WR-03 | warning | open | - |
 | WR-04 | warning | open | - |
-| WR-05 | warning | open | - |
-| WR-06 | warning | open | - |
-| WR-07 | warning | fixed | 02-14 |
-| WR-08 | warning | fixed | 02-15 |
+| WR-09 | warning | open | - |
+| WR-10 | warning | open | - |
 | IN-01 | info | open | - |
 | IN-02 | info | open | - |
-| IN-03 | info | open | - |
-| IN-04 | info | open | - |
+| IN-05 | info | open | - |
+| IN-06 | info | open | - |
+| WR-05 | warning | open | - (not in the current review) |
+| WR-06 | warning | open | - (not in the current review) |
+| WR-07 | warning | fixed | 02-14 (not in the current review) |
+| WR-08 | warning | fixed | 02-15 (not in the current review) |
+| IN-03 | info | open | - (not in the current review) |
+| IN-04 | info | open | - (not in the current review) |
 | CR-01 | critical | fixed | - (not in the current review) |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
