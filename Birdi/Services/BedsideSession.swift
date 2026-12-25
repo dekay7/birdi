@@ -276,13 +276,15 @@ final class BedsideSession {
     // MARK: Background during a call (D-24, AUD-03)
 
     /// Gives the screen back as an exit does, but keeps the session, and its sound if it has one, for
-    /// `resume()`. The tick loop stops, so nothing ticks while suspended.
+    /// `resume()`. The tick loop stops, so nothing ticks while suspended. The sound is held, because iOS silences
+    /// an app in the background and the sound must start again on return.
     func suspend() {
         guard isActive, !isSuspended else { return }
         isSuspended = true
         isBrightnessLent = false
         tickTask?.cancel()
         tickTask = nil
+        audio?.hold()
         isPeeking = false
         isImUpRevealed = false
         // A peek or reveal still waiting belongs to the screen that was just given back.

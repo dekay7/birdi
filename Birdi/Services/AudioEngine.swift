@@ -66,7 +66,13 @@ final class SystemAudioPlayer: AudioPlaying {
 
     var sharesWithCall = false
 
-    func hold() {}
+    func hold() {
+        guard player != nil else { return }
+        pause()
+        // Birdi has no audio background mode, so iOS would silence it anyway. Apple advises giving the session
+        // back before that.
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
 
     func prepare(fileURL: URL) throws {
         let next = try AVAudioPlayer(contentsOf: fileURL)
@@ -304,6 +310,8 @@ final class PreAlarmAudioController {
     private var lastAttemptAt: Date?
     /// Whether a call was active when playback was last tried, so the session in use is that of a shared sound.
     private var sharesWithCall = false
+    /// How often the sound was interrupted while playing during the call that is going on.
+    private var callInterruptions = 0
     private var isFadingOut = false
     /// True once it is over for good.
     private var isStopped = false
@@ -351,6 +359,9 @@ final class PreAlarmAudioController {
         }
         switch interruption {
         case .began:
+            if !isInterrupted, playbackStartedAt != nil, isCallActive() {
+                callInterruptions += 1
+            }
             isInterrupted = true
             lastAttemptAt = now
             player.pause()
@@ -366,8 +377,15 @@ final class PreAlarmAudioController {
         stop()
     }
 
-    /// Birdi is leaving the screen.
-    func hold() {}
+    /// Birdi is leaving the screen, where iOS silences the sound without always saying so (D-24). A playing sound
+    /// goes quiet, gives the audio session back and counts as interrupted, so the next update starts it at once. A
+    /// sound already interrupted stays as it is.
+    func hold() {
+        guard !isStopped, !isInterrupted, playbackStartedAt != nil else { return }
+        isInterrupted = true
+        lastAttemptAt = nil
+        player.hold()
+    }
 
     /// Ends playback for good.
     func stop() {
@@ -381,10 +399,18 @@ final class PreAlarmAudioController {
     /// Starts or restarts playback, with a fresh soft start, sharing the session when a call is active. A refusal
     /// (iOS giving the sound no room during a call) counts as an interruption, so it is tried again and Bedside
     /// Mode survives the call going to the background.
+    ///
+    /// A call that interrupted the sound `maxCallInterruptions` times gets no further try, so the sound does not
+    /// start and stop all through it. The count goes back to 0 once no call is active.
     private func start(now: Date) {
+        let isInCall = isCallActive()
+        if !isInCall {
+            callInterruptions = 0
+        }
+        guard callInterruptions < Self.maxCallInterruptions else { return }
         lastAttemptAt = now
-        sharesWithCall = isCallActive()
-        player.sharesWithCall = sharesWithCall
+        sharesWithCall = isInCall
+        player.sharesWithCall = isInCall
         if !isPrepared {
             guard (try? player.prepare(fileURL: fileURL)) != nil else {
                 isInterrupted = true
