@@ -29,7 +29,7 @@ findings:
     title: "VoiceOver probably loses Exit and I'm Up once the clock fades"
   - id: WR-07
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "The Active Alarm cover cannot present while Home has a sheet open"
   - id: WR-08
     severity: warning
@@ -54,7 +54,7 @@ findings:
   - id: CR-01
     severity: critical
     disposition: fixed
-open: 12
+open: 11
 total: 13
 recorded: 2026-12-22T19:13:43.278Z
 ---
@@ -69,7 +69,7 @@ recorded: 2026-12-22T19:13:43.278Z
 | WR-04 | warning | open | - |
 | WR-05 | warning | open | - |
 | WR-06 | warning | open | - |
-| WR-07 | warning | open | - |
+| WR-07 | warning | fixed | 02-14 |
 | WR-08 | warning | open | - |
 | IN-01 | info | open | - |
 | IN-02 | info | open | - |

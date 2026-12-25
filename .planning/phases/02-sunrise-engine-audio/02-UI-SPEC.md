@@ -189,7 +189,7 @@ Unknown battery (simulator, level -1) counts as plugged in.
 
 ### 5. Active Alarm view [D-10, D-11, D-12, ACT-04]
 - Shown when `alarmUpdates` reports a Birdi alarm alerting (primary alarm, or a foreground Wake-Up Check follow-up alarm [R:Open Question 4]) whether or not Bedside Mode is open. Never shown for AlarmKit Lab alarms. Birdi never silences or replaces AlarmKit's own ring [D-10]; this view sits on top of it.
-- Same cover as Bedside, switched by assigning a new route (no second cover). Background `#FFEDDE`; content crossfades in over 0.3s. Hardware brightness stays at 1.0 until the user leaves the view.
+- Shown in its own window above everything in Birdi, sheets, covers and alerts included, and nothing underneath is closed (D-25). The window fades in and out over 0.3s. Background `#FFEDDE`. Hardware brightness stays at 1.0 until the user leaves the view.
 - Layout, top to bottom, inside a `ScrollView` so large text and iPad landscape never clip, content width capped at 480pt and centered:
   1. 64pt top margin.
   2. Alarm label, Heading semibold, ink, centered, up to 3 lines, tail truncation after that.
@@ -199,7 +199,7 @@ Unknown battery (simulator, level -1) counts as plugged in.
   6. Slide to Wake control, 24pt side margins, 48pt above the bottom safe area.
 - Slide to Wake: track 64pt tall, capsule, ink at 12%. Knob 56pt circle, `#D9560B`, white `arrow.right` glyph, 4pt inset. Centered label "Slide to Wake" in Body semibold, ink at 70%, fading out as the knob moves. Completes at 85% of travel, then the knob snaps to the end in 0.2s, a success haptic plays and `stop(id:)` is called. Releasing earlier springs back in 0.3s (instant with Reduce Motion). Dragging is horizontal only.
 - Accessibility: one button "Slide to Wake" with a default double-tap action that completes it. The label, time and control are separate readable elements.
-- After completion: stop the alarm, exit Bedside Mode (restore brightness and auto-lock), fade the cover out over 0.3s. The Phase 1 "Are you up?" prompt waits while this cover is on screen and may appear right after it closes (accepted [R:D6]).
+- After completion: stop the alarm, exit Bedside Mode (restore brightness and auto-lock), fade the window out over 0.3s. The Phase 1 "Are you up?" prompt waits while this view is on screen and may appear right after it closes (accepted [R:D6]).
 - If the alarm is stopped elsewhere (AlarmKit banner, Lock Screen), the view closes the same way without waiting for the slide [D-12].
 
 ### 6. Low battery and alarm changed notice on Alarms Home
@@ -230,8 +230,8 @@ Unknown battery (simulator, level -1) counts as plugged in.
 | Clock drift | 2s ease-in-out once a minute; Reduce Motion: 0.5s crossfade |
 | Clock fades out at ramp start | 30s linear |
 | Wash and brightness | Continuous, recomputed each second from the clock, eased `p^3` |
-| Bedside to Active Alarm | Same background, content crossfade 0.3s |
-| Slide to Wake complete | Snap 0.2s, success haptic, cover fade 0.3s |
+| Bedside to Active Alarm | Same background, the Active Alarm window fades in over 0.3s |
+| Slide to Wake complete | Snap 0.2s, success haptic, window fade 0.3s |
 | Slide to Wake cancel | 0.3s spring back; Reduce Motion: no spring |
 | Exit Bedside Mode | Restore brightness first, then 0.3s fade to black, then dismiss |
 
