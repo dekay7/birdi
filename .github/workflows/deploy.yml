@@ -6,7 +6,7 @@ name: deploy
 # Every job runs only on the main branch, so a manual dispatch from another branch skips the whole run
 # before any secret is read. That check lives in this file, so it stops a dispatch from the wrong
 # branch but not a person who can edit this file on a branch and dispatch it. The real boundary would be
-# a GitHub Environment limited to main that holds the three signing secrets (a repository setting).
+# a GitHub Environment limited to main that holds the signing secrets (a repository setting).
 # The deploy needs the repo guards and the BirdiCore tests to pass first: the two prerequisite jobs
 # mirror the matching jobs of ci-linux.yml, and testflight starts only when both succeeded.
 # Keep this file name: the build number is github.run_number, which restarts if the workflow
@@ -79,6 +79,37 @@ jobs:
           openssl pkey -in "$RUNNER_TEMP/AuthKey.p8" -noout
           echo "KEY_PATH=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
 
+      # One stored certificate, reused by every run. Without it, automatic signing on a fresh runner
+      # creates a new development certificate each time, until the account reaches its limit.
+      # scripts/dev_certificate.sh makes the two secrets.
+      - name: Import the development certificate
+        env:
+          DEV_CERT_P12_BASE64: ${{ secrets.DEV_CERT_P12_BASE64 }}
+          DEV_CERT_PASSWORD: ${{ secrets.DEV_CERT_PASSWORD }}
+        run: |
+          if [ -z "$DEV_CERT_P12_BASE64" ] || [ -z "$DEV_CERT_PASSWORD" ]; then
+            echo "DEV_CERT_P12_BASE64 or DEV_CERT_PASSWORD is not set. Run scripts/dev_certificate.sh." >&2
+            exit 1
+          fi
+          umask 077
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
+          printf '%s' "$DEV_CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/development.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/development.p12" -f pkcs12 -k "$KEYCHAIN" \
+            -P "$DEV_CERT_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          rm -f "$RUNNER_TEMP/development.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s \
+            -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          # An expired or unusable certificate must stop here, not be silently replaced by a new one.
+          if ! security find-identity -v -p codesigning "$KEYCHAIN" | grep -q 'Apple Development'; then
+            echo "The stored certificate is not a valid Apple Development identity." >&2
+            exit 1
+          fi
+
       - name: Archive
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -125,6 +156,8 @@ jobs:
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID"
 
-      - name: Remove API key
+      - name: Remove API key and signing keychain
         if: always()
-        run: rm -f "$RUNNER_TEMP/AuthKey.p8"
+        run: |
+          rm -f "$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/development.p12"
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
