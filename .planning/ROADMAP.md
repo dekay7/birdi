@@ -158,7 +158,7 @@ Plans:
 - [ ] 03-08-PLAN.md: photo classifier and live camera
 - [ ] 03-09-PLAN.md: BirdiCore backup chain, pause rule and alarm replacement
 
-**Wave 3**
+**Wave 3** *(this and every later wave needs a passed 03-01)*
 - [ ] 03-10-PLAN.md: scheduler keeps chains and challenge records through every resync
 - [ ] 03-11-PLAN.md: Heavy Sleeper section in the Alarm Editor
 

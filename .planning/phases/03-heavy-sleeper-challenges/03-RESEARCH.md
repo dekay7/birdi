@@ -399,24 +399,29 @@ Every label below was checked against those dumps. Whether each object is recogn
 | A9 | Label list is unchanged on iOS 27 | Pattern 7 | The supported-label test catches it |
 | A10 | `PhotosPicker` presents from the separate Active Alarm window | Pattern 8 | Present from the main window |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Does an untouched 60-second chain stay audible on iOS 27.2.1? (blocks DEC-02, D-01, HS-09)**
+   - RESOLVED for planning: gated by D-15. The phone test comes first (plan 03-01); on failure execution stops and the user is asked.
    - What we know: the 26.6.2 report above. The Phase 1 burst of 5 alarms, 2 minutes apart, "worked fine", but nobody recorded whether each was stopped before the next.
    - What's unclear: the locked case on this phone.
    - Recommendation: probe first. **If it goes silent, ask the user.** The likely alternative is one long ring (one developer logged the sound ending after 900 s), backups scheduled by a `stopIntent` when Stop is pressed, and a few sparse pre-scheduled backups as a safety net. That is weaker after a force-quit and changes a locked decision.
 
 2. **"At 30 minutes they stop" cannot be guaranteed when Birdi is not running (D-04, HS-10)**
+   - RESOLVED by D-17: no new ring starts at or after 30 minutes; the T+29 ring may run past it.
    - What we know: there is no API to end an unattended alert [CITED: developer.apple.com/forums/thread/852856]. The T+29 ring can sound past T+30 if nobody touches the phone and Birdi is suspended.
    - Recommendation: tell the user. Wording to confirm: "no new ring starts after 30 minutes".
 
 3. **Is 1 to 2 minutes acceptable for "resume after about 60 s"? (D-01)**
+   - RESOLVED by D-16: yes.
    - Recommendation: accept it. It is the price of never leaving a gap. Confirm in the same checkpoint.
 
 4. **Does a Wake-Up Check get its own 30 minutes? (HS-12, D-04)**
+   - RESOLVED by D-18: no, it ends 30 minutes after the original alarm.
    - Recommendation: no. End at the original T+30, which leaves 14 to 26 minutes depending on the delay.
 
 5. **Two Heavy Sleeper alarms within 30 minutes of each other**
+   - RESOLVED: recommendation adopted as an assumption in plans 03-05 and 03-12.
    - Recommendation: one completed challenge satisfies every alarm that has already rung. The later alarm still rings if it has not rung yet.
 
 ## Environment Availability

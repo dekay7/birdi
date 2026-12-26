@@ -388,7 +388,7 @@ Inside a `ScrollView`, content capped at 480pt and centered, 24pt side margins. 
 - The phrase sits in a card (12% ink, 16pt padding) in Heading semibold, under the instruction. The counter shows 0 to 3 "of 3". The bar has three equal parts.
 - **Ready:** Start speaking button and the privacy line. The microphone is off. Tapping stops any ring, then listening starts. It does not count as progress.
 - **Listening:** the button is replaced by a `waveform` symbol (64pt, ink) that animates with speech, or stays still with Reduce Motion. The words "Birdi is listening." always accompany it.
-- **Heard:** status changes when phrase words arrive. Birdi never shows a transcript.
+- **Heard:** status changes when a clear part of the phrase arrives, not on single common words, so a television does not count. Birdi never shows a transcript.
 - **No match:** after speech ends without an accepted repeat, show the no-match status. Nothing is lost.
 - **Interrupted** (a ring, a call): return to Ready with the count kept.
 - **Microphone will not start:** the failed status with Try again in place of Start speaking.
@@ -453,10 +453,11 @@ The challenge window covers these screens whenever Birdi is open, so they are ra
 ### 14. I'm Up on a Heavy Sleeper alarm [D-06]
 - The button looks the same on the card and in Bedside Mode. The card adds the "You finish the challenge first." line (Label, secondary) under it, and VoiceOver reads it as the hint.
 - It opens the challenge screen in the same window, with no ring and no lock. Pre-alarm sound stops [D-02].
-- Differences from a live challenge: the early status line replaces both normal ones, and Keep alarm on (secondary button) sits top leading, above the alarm line. It closes the challenge and changes nothing. The pre-alarm sound and sunrise carry on from the current time.
+- Differences from a live challenge: the early status line replaces both normal ones, and Keep alarm on (secondary button) sits top leading, above the alarm line. It closes the challenge and leaves the alarm as it is. The pre-alarm sound and sunrise carry on from the current time.
+- Keep alarm on, and leaving Birdi, discard the progress of an early challenge, so the challenge at the alarm time starts from 0.
 - With the Privacy Photo Picker on, an early challenge accepts photos taken after it was opened, because the alarm time has not come yet [D-19]. A photo from before that shows "That photo is too old. Take a new one."
 - Completing it turns off that ring, as I'm Up does today, and shows the early completion body.
-- If the alarm time arrives first, the alarm rings, progress is kept, Keep alarm on goes away and the challenge becomes a live one.
+- If the alarm time arrives while the early challenge is still open, the alarm rings, progress is kept, Keep alarm on goes away and the challenge becomes a live one.
 
 ---
 
