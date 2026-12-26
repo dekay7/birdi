@@ -17,7 +17,7 @@ Granularity is not set in config; the 6-phase structure follows the blueprint as
 Decimal phases appear between their surrounding integers in numeric order.
 
 - [x] **Phase 1: Core Alarm Engine & Local Data** - Linux-tested scheduling core, XcodeGen project and CI, local models, rolling AlarmKit scheduler, Alarms Home and Editor, Skip Next, I'm Up, Wake-Up Check, the TestFlight deploy pipeline and the device spike (completed 2026-12-20, closed with the multi-day unopened-app check skipped by the user; see 01-VERIFICATION.md and 01-UAT.md)
-- [ ] **Phase 2: Sunrise Engine & Audio** - Bedside Mode, Kelvin sunrise ramp, pre-alarm soundscapes, foreground Active Alarm view and the final 5 loops + 2 tones
+- [x] **Phase 2: Sunrise Engine & Audio** - Bedside Mode, Kelvin sunrise ramp, pre-alarm soundscapes, foreground Active Alarm view and the final 5 loops + 2 tones (completed 2026-12-26)
 - [ ] **Phase 3: Heavy Sleeper Challenges** - Shake, Tap, Mantra and Photo Hunt challenges, 30-minute backup chain, escape hatch and permission fallbacks
 - [ ] **Phase 4: Briefing, Watch & Portability** - Morning Briefing with wake streak and calendar, Apple Watch haptic taps, `.birdi` export/import and reset flows
 - [ ] **Phase 5: Paid Entitlements & Ecosystem** - App Groups, CloudKit sync, real HomeKit sunrise lights and WeatherKit weather
@@ -94,7 +94,7 @@ Plans:
   2. In Bedside Mode during the sunrise window (10, 15, 20 or 30 minutes) the screen ramps from 1800K to 5500K and from 0% to 100% brightness with an I'm Up button, the chosen pre-alarm loop fades in up to the alarm's max volume through the speaker, it keeps playing during a phone call when iOS allows it, on the output iOS gives it (when iOS refuses, it pauses and resumes if the call ends before the alarm time, and it never plays over a ringing Birdi alarm), and outside Bedside Mode nothing plays or ramps while the Alarm Editor says so plainly
   3. When an alarm fires while Birdi is open, the user sees a full-screen Active Alarm view with Slide to Wake, and dismissing it restores the pre-Bedside brightness
   4. The 5 pre-alarm loops and 2 alarm tones are real CC0 or CC BY recordings, the CI license check passes with them, Settings, About, Acknowledgements credits each one, and Settings explains the Guided Access tip and keeping the phone uncovered
-**Plans:** 15/15 plans executed (10 waves)
+**Plans:** 15/15 plans complete (10 waves)
 Plans:
 **Wave 1**
 - [x] 02-01-PLAN.md: Bedside Mode tracer: card button, black cover with dim clock, swipe-up exit, brightness and auto-lock saved and restored, background exit, crash recovery, guard 13
@@ -190,7 +190,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Core Alarm Engine & Local Data | 20/20 | Complete (human checks skipped, see 01-UAT.md) | 2026-12-20 |
-| 2. Sunrise Engine & Audio | 15/15 | In Progress | - |
+| 2. Sunrise Engine & Audio | 15/15 | Complete    | 2026-12-26 |
 | 3. Heavy Sleeper Challenges | 0/TBD | Not started | - |
 | 4. Briefing, Watch & Portability | 0/TBD | Not started | - |
 | 5. Paid Entitlements & Ecosystem | 0/TBD | Not started | - |
