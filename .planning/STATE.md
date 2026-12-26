@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 03
 current_phase_name: Heavy Sleeper Challenges
 status: executing
-stopped_at: Completed 03-10-PLAN.md
-last_updated: "2026-12-26T20:25:33.717Z"
+stopped_at: Completed 03-11-PLAN.md
+last_updated: "2026-12-26T21:12:29.777Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 03 execution started
-state_head: 86f15534f51c268100951136f905358f5a6a5c82
+state_head: 3ddc11e0c93b11805aa8e49015be89f805efb592
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 53
-  completed_plans: 45
+  completed_plans: 46
   percent: 33
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-17)
 ## Current Position
 
 Phase: 03 (Heavy Sleeper Challenges) — EXECUTING
-Plan: 11 of 18
+Plan: 12 of 18
 Status: Ready to execute
 Last activity: 2026-12-26 — Phase 03 execution started
 
@@ -100,6 +100,7 @@ Progress: [███░░░░░░░] 33%
 | Phase Phase 03 PP08 | 18 min | 2 tasks | 4 files |
 | Phase Phase 03 PP09 | 21 min | 3 tasks | 9 files |
 | Phase 03 P10 | 46min | 3 tasks | 6 files |
+| Phase 03 P11 | 47min | 3 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -187,6 +188,7 @@ Recent decisions affecting current work:
 - [Phase 02]: 02-15: Birdi holds the sound when it is suspended and gives the audio session back; after three interruptions in one call it waits for the call to end
 - [Phase 03]: 03-10: a primary or check refused at the AlarmKit limit evicts the latest backup of a chain that has not started
 - [Phase 03]: 03-10: the check alarm carries the challenge flag only while the scheduler has a record store
+- [Phase 03]: 03-11: opening a saved Mantra alarm with microphone access downloads a missing speech model
 
 ### Pending Todos
 
@@ -208,6 +210,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-12-26T20:25:33.386Z
-Stopped at: Completed 03-10-PLAN.md
+Last session: 2026-12-26T21:12:29.443Z
+Stopped at: Completed 03-11-PLAN.md
 Resume file: None
