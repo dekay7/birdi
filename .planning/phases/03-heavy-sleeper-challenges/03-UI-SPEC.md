@@ -1,7 +1,8 @@
 ---
 phase: "3"
 slug: "heavy-sleeper-challenges"
-status: draft
+status: approved
+reviewed_at: "2026-12-26"
 shadcn_initialized: false
 preset: none
 created: "2026-12-26"
@@ -77,7 +78,8 @@ Fixed control sizes:
 | Control | Size |
 |---------|------|
 | Primary button (Start challenge, Start speaking, Choose photo, Try again, Close challenge) | Full content width, 64pt minimum height, capsule |
-| Secondary button (Turn on light, Keep alarm on) | 56pt minimum height, at least 160pt wide, capsule |
+| Secondary button (Keep alarm on) | 56pt minimum height, at least 160pt wide, capsule |
+| Light button | 56pt circle, symbol only |
 | Tap button, staying in place | 200pt circle; 160pt when the window is shorter than 700pt |
 | Tap button, moving | 120pt circle inside a field at least 240pt tall |
 | Camera shutter | 80pt circle |
@@ -95,8 +97,8 @@ The four Phase 2 sizes and two weights. No new sizes.
 
 | Role | Size | Weight | Line Height | SwiftUI | Used for |
 |------|------|--------|-------------|---------|----------|
-| Label | 15pt | 400 regular | 1.4 | `.subheadline` | Alarm line at the top of a challenge, privacy lines, second line of the escape hatch, notices |
-| Body | 17pt | 400 regular; 600 semibold for secondary button labels and the first line of the escape hatch | 1.5 multi-line (`.lineSpacing(4)`), 1.3 single line | `.body` | Status line, message card, explanations |
+| Label | 15pt | 400 regular | 1.4 | `.subheadline` | Alarm line at the top of a challenge, privacy lines, notices |
+| Body | 17pt | 400 regular; 600 semibold for secondary button labels and the first line of the escape hatch | 1.5 multi-line (`.lineSpacing(4)`), 1.3 single line | `.body` | Status line, message card, explanations, second line of the escape hatch |
 | Heading | 22pt | 600 semibold | 1.2 | `.title2` | Instruction, mantra phrase, primary button labels, "of 50", completion title |
 | Display | 96pt | 600 semibold | 1.0 | `.system(size: 96, weight: .semibold, design: .rounded)`, `.monospacedDigit()`, `.minimumScaleFactor(0.5)`, `.lineLimit(1)` | Counter, alarm time on the ringing screen |
 
@@ -120,7 +122,7 @@ Two surfaces. The ringing screen and all challenge screens use the Phase 2 Activ
 Accent reserved for:
 1. Ringing and challenge screens: the one main control on the screen (Start challenge, the Tap button, Start speaking, the shutter, Choose photo, Try again, Close challenge).
 2. Ringing and challenge screens: the filled part of the progress bar.
-3. Home: "Open challenge" on a locked card (system tint, `.borderedProminent`).
+3. Home: "Open challenge" on a locked card (system tint, `.borderedProminent`), and the symbol of a Home notice, as in the existing notices.
 4. Editor: system tint on toggles, pickers and object checkmarks, as in the other sections.
 
 The escape hatch, status line, message card, light button and Keep alarm on are never orange.
@@ -132,7 +134,7 @@ Contrast, calculated with the WCAG formula:
 | Ink on `#FFEDDE` | 14.6:1 | |
 | Ink at 70% on `#FFEDDE` | 5.8:1 | |
 | Ink on a 12% card | 11.5:1 | |
-| Ink on the 30% hatch fill | 7.8:1 | |
+| Ink on the 30% hatch fill | about 6.3:1 | Drawn over the 12% capsule |
 | White on orange | 4.0:1 | Passes for large text only. Text on orange is always Heading semibold white |
 | Orange on `#FFEDDE` | 3.5:1 | Passes 3:1 for controls |
 | Orange bar on its track | 2.8:1 | Below 3:1, so the number always carries the progress too |
@@ -246,8 +248,8 @@ Use these texts as they are. On a challenge screen the Tap instruction and count
 | Speech download, failed | The speech download did not finish. Check your internet and try again. This alarm uses Tap until then. |
 | Speech download, retry button | Try Download Again |
 | Speech download, done | Speech is ready |
-| Mantra not supported on the device | Mantra does not work on this device. Choose another challenge. |
-| Mantra language not supported | Mantra does not support your language yet. Choose another challenge. |
+| Mantra not supported on the device | Mantra does not work on this device. Birdi switched your alarm challenge to Tap. |
+| Mantra language not supported | Mantra does not support your language yet. Birdi switched your alarm challenge to Tap. |
 | Object row | Objects, with value "5 chosen" ("1 chosen") |
 | Object list title and footer | "Objects" and "Birdi picks one of these each morning. Choose things that are away from your bed. Keep at least one." |
 | Picker toggle | Privacy Photo Picker (inside a disclosure row "Advanced") |
@@ -278,7 +280,7 @@ Use these texts as they are. On a challenge screen the Tap instruction and count
 | Element | Copy |
 |---------|------|
 | Empty state heading / body | Not applicable. The object list is a fixed catalog and always has at least one choice |
-| Error state | Every error row above says what happened and what to do next. The escape hatch is always offered as well |
+| Error state | Every error row above says what happened and what to do next. The escape hatch is offered as well, except on in-place Tap, which is already the fallback |
 | Destructive confirmation | None new. Deleting a locked alarm is refused with the alert above |
 
 ### iOS permission prompts (`project.yml`)
@@ -300,7 +302,7 @@ Place it between Audio and Wake-Up Check (CON-19). It edits the draft only. With
 | Type | Rows, in order |
 |------|----------------|
 | Shake | Toggle, Challenge, Shakes |
-| Tap | Toggle, Challenge, Taps, Move the button after each tap |
+| Tap | Toggle, Challenge, state row (if Birdi just switched the picker to Tap), Taps, Move the button after each tap |
 | Mantra | Toggle, Challenge, Phrase, phrase line, state row (if any), Taps after a switch |
 | Photo Hunt | Toggle, Challenge, Objects, state row (if any), Taps after a switch, Advanced |
 
@@ -357,7 +359,7 @@ Inside a `ScrollView`, content capped at 480pt and centered, 24pt side margins. 
 
 1. 24pt, then the alarm line (Label, 70%, one line, tail truncation).
 2. 8pt, then the instruction (Heading semibold, centered).
-3. Message card, only after a switch: 12% ink fill, 16pt padding, `info.circle` and Body text. It stays until the challenge ends.
+3. Message card, only after a switch: 16pt above it, 12% ink fill, 16pt padding, `info.circle` and Body text. It stays until the challenge ends.
 4. 16pt, then the counter: count in Display with "of 50" in Heading beside it, baseline aligned.
 5. 16pt, then the progress bar.
 6. 16pt, then the status line (Body, centered, 48pt reserved so the layout does not jump).
@@ -365,7 +367,7 @@ Inside a `ScrollView`, content capped at 480pt and centered, 24pt side margins. 
 8. 24pt, then the escape hatch, 24pt above the bottom safe area.
 
 - When everything fits, the screen does not scroll. At accessibility text sizes it scrolls and the order stays.
-- The counter goes up, from 0 to the target. Progress never goes down.
+- The counter goes up, from 0 to the target. Progress never goes down within one challenge type. Switching to Tap from another type starts a new count at 0; stopping the moving Tap button keeps the count.
 - The screen stays silent [D-02]. Haptics are allowed: light impact per counted shake or tap, success on a mantra repeat, a found object, a completed hold and completion. If a device test shows the haptic adds shakes, remove it from Shake.
 - Auto-lock is off while a challenge is on screen [R:Pitfall 5].
 
@@ -378,7 +380,7 @@ Inside a `ScrollView`, content capped at 480pt and centered, 24pt side margins. 
 - **In place:** one 200pt orange circle labelled "Tap", centered. Each finished tap counts once. Pressed state: scale 0.96 for 0.1s, or opacity 0.8 with Reduce Motion.
 - **Moving:** a 120pt circle in the free area. After each counted tap it fades out (0.1s) and fades in (0.1s) at a new spot. It never slides, so Reduce Motion needs no separate version.
 - Placement rules: the whole circle stays inside its field, the new center is at least 120pt from the last where the field allows it, and it never covers the counter, status or escape hatch. The position is stored as a fraction of the field, so rotation and iPad resizing keep it on screen. Taps outside it do nothing.
-- After any switch to Tap, the button is always in place, with the alarm's stored count [D-07], starting from 0.
+- After a switch from another type, the button is always in place, with the alarm's stored count [D-07], starting from 0. The escape hatch on moving Tap only stops the button and keeps the count (section 11).
 
 ### 8. Mantra, three times [HS-05, D-13, D-14]
 - The phrase sits in a card (12% ink, 16pt padding) in Heading semibold, under the instruction. The counter shows 0 to 3 "of 3". The bar has three equal parts.
@@ -391,8 +393,9 @@ Inside a `ScrollView`, content capped at 480pt and centered, 24pt side margins. 
 
 ### 9. Photo Hunt, live camera [HS-06, D-08, D-09]
 - Counter: "0 of 1 found" in Heading instead of Display, so the camera gets the space. The bar is omitted because there is one step.
-- Preview: full content width, height the smaller of 4/3 of the width and 45% of the window height, filled and cropped, 16pt corners, black until the first frame.
-- Under it, 16pt: shutter (80pt orange circle, white `camera.fill`) centered, with the light button (`flashlight.on.fill`) to its right. The light starts off, is not drawn on a device without one, and goes off when the screen closes.
+- The "Point the camera at it" line (Body, centered) sits directly above the preview, 8pt apart. The privacy line (Label) sits 8pt under the shutter.
+- Preview: full content width. Its height is whatever is left after every other element, at least 160pt and at most 4/3 of the width, so the counter, shutter and escape hatch fit without scrolling at the default text size. Filled and cropped, 16pt corners, black until the first frame.
+- Under it, 16pt: shutter (80pt orange circle, white `camera.fill`) centered, with the light button to its right: a 56pt circle, 12% ink, `flashlight.on.fill`, symbol only, with "Turn on light" / "Turn off light" as its accessibility label. The light starts off, is not drawn on a device without one, and goes off when the screen closes.
 - **Taking a photo:** freeze the frame, disable the shutter, show a `ProgressView` over the frame and "Checking your photo." It stops a ringing alarm at once.
 - **Not recognized:** preview resumes, the status names the object, the shutter is ready. No limit on tries. The object does not change between tries or after a relaunch.
 - **Camera will not start:** the failed status on the black preview with Try again.
@@ -417,7 +420,7 @@ Inside a `ScrollView`, content capped at 480pt and centered, 24pt side margins. 
 
 ### 11. Escape hatch and switch to Tap [HS-08, D-07, HS-11]
 - Shown on Shake, moving Tap, Mantra and Photo Hunt. Not shown on in-place Tap, which is already the fallback.
-- Look: capsule, 12% ink, two centered lines (Body semibold, Label).
+- Look: capsule, 12% ink, two centered lines (Body semibold, Body regular).
 - Hold: the fill (30% ink) grows from the leading edge over 5s, linear, and the text counts down. A light haptic each second. Letting go, or sliding off by more than 40pt, empties it in 0.2s and changes nothing.
 - At 5s: success haptic, crossfade to in-place Tap in 0.3s, message card. The count starts at 0. On moving Tap, the button stops moving and the count is kept [Default].
 - Holding does not count as progress.
@@ -427,7 +430,7 @@ Inside a `ScrollView`, content capped at 480pt and centered, 24pt side margins. 
 
 ### 12. Completion and the 30 minute end [HS-02, HS-10]
 - **Completion:** crossfade to `checkmark.circle.fill` (96pt, ink), title (Heading), body (Body), Close challenge at the bottom. It closes by itself after 3s, or stays until closed while VoiceOver is on. Then the window fades in 0.3s, and Bedside Mode ends with the saved brightness restored.
-- There is no Slide to Wake after a challenge. The challenge is the dismissal.
+- There is no Slide to Wake after a challenge. The challenge is the dismissal [HS-02]. For Heavy Sleeper alarms this replaces the Phase 2 D-11 wording that challenges sit in front of the slide.
 - **30 minute end, Birdi open:** the ring stops and the screen crossfades to `alarm` (96pt, ink), the title, the HS-10 text and Close challenge. It does not close by itself. If the last attempt lands before the deadline, completion wins.
 - **30 minute end, Birdi closed:** a notification if allowed, and a Home notice at the next open. Whoever saw the end screen gets neither.
 
@@ -435,7 +438,7 @@ Inside a `ScrollView`, content capped at 480pt and centered, 24pt side margins. 
 
 The challenge window covers these screens whenever Birdi is open, so they are rarely seen. They are the safety net for the moment before the window appears. The rule itself lives in `AlarmLibrary` [R:Pattern 10].
 
-- **Next Alarm card:** while any challenge is unfinished, the card shows `lock.fill` with the locked title, its line and an Open challenge button. I'm Up, Start Bedside Mode and Skip Next are not drawn.
+- **Next Alarm card:** when the card's alarm is the one with the unfinished challenge, it shows `lock.fill` with the locked title, its line and an Open challenge button, and I'm Up and Skip Next are not drawn. When the card shows a different alarm, it works as usual. Start Bedside Mode is not drawn while any challenge is unfinished.
 - **Row:** the toggle is disabled, `lock.fill` and the locked line replace the repeat summary, and there is no swipe to delete, no Skip and no context menu. Tapping the row opens the challenge. Other alarms work as usual.
 - **Editor for that alarm:** the locked notice is the first row, all controls and Delete Alarm are disabled, Save is not drawn, Cancel stays. If the alarm started ringing while its editor was open, edits remain on screen and can be saved after the challenge. A save, delete or skip that still reaches the lock shows the refused alert.
 - **Settings:** Ring Alarms on This Device is disabled with its line in the footer.
@@ -449,6 +452,7 @@ The challenge window covers these screens whenever Birdi is open, so they are ra
 - The button looks the same on the card and in Bedside Mode. The card adds the "You finish the challenge first." line (Label, secondary) under it, and VoiceOver reads it as the hint.
 - It opens the challenge screen in the same window, with no ring and no lock. Pre-alarm sound stops [D-02].
 - Differences from a live challenge: the early status line replaces both normal ones, and Keep alarm on (secondary button) sits top leading, above the alarm line. It closes the challenge and changes nothing. The pre-alarm sound and sunrise carry on from the current time.
+- **Open, waiting for the user:** with the Privacy Photo Picker on, HS-07 only accepts photos taken after the alarm time, so an early challenge would reject every new photo. Recommended rule: before the alarm time, accept photos taken after this early challenge was opened.
 - Completing it turns off that ring, as I'm Up does today, and shows the early completion body.
 - If the alarm time arrives first, the alarm rings, progress is kept, Keep alarm on goes away and the challenge becomes a live one.
 
@@ -509,7 +513,7 @@ Applicable state considerations resolved: 14 covered, 5 backstop, 2 unresolved. 
 | populated | Moving Tap button (interactive-control) | 🧪 backstop | Over 200 taps the whole button stays inside its field and never covers other controls; BirdiCore test of the positions |
 | populated | "Open challenge" from the Lock Screen (nav) | 🧪 backstop | The challenge is the first screen after unlocking and Home does not flash; device check |
 | long-text | Status line in Mantra and Photo Hunt (static-content) | 🧪 backstop | Two-line status texts do not push the main control off a small screen; visual check |
-| loading | Photo picker from the alarm window (media) | ⚠ unresolved | It may not open from the separate window [R:A10]; the planner assumes it does and confirms on the device |
+| loading | Photo picker from the alarm window (media) | ⚠ unresolved | It may not open from the separate window [R:A10]; confirm on the device early. If it does not open, present it from the main window |
 | error | Microphone during a ring (media) | ⚠ unresolved | Assumed to be interrupted and to return to Ready [R:A6]; confirm on the device |
 
 ---
@@ -536,12 +540,12 @@ None blocks planning.
 
 ## Checker Sign-Off
 
-- [ ] Dimension 1 Copywriting: PASS
-- [ ] Dimension 2 Visuals: PASS
-- [ ] Dimension 3 Color: PASS
-- [ ] Dimension 4 Typography: PASS
-- [ ] Dimension 5 Spacing: PASS
-- [ ] Dimension 6 Registry Safety: PASS
-- [ ] Dimension 7 Inventory Provenance: PASS
+- [x] Dimension 1 Copywriting: FLAG, fixed after review
+- [x] Dimension 2 Visuals: FLAG, fixed after review
+- [x] Dimension 3 Color: FLAG, fixed after review
+- [x] Dimension 4 Typography: FLAG, fixed after review
+- [x] Dimension 5 Spacing: PASS
+- [x] Dimension 6 Registry Safety: PASS
+- [x] Dimension 7 Inventory Provenance: PASS
 
-**Approval:** pending
+**Approval:** approved 2026-12-26 with no blocking issues. The fixes made after the review have not been re-checked. One rule in section 14 (early I'm Up with the Privacy Photo Picker) waits for the user.
