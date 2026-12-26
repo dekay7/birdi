@@ -114,6 +114,8 @@ final class BedsideSession {
     @ObservationIgnored private let onExit: (BedsideExitReason) -> Void
     /// The brightness to restore, kept in memory too so a cleared default cannot lose it.
     @ObservationIgnored private var savedBrightness: Double?
+    /// True once a challenge is on screen over this session.
+    @ObservationIgnored private var isUnderChallenge = false
     /// Bumped by every peek, so a wait that belongs to an older peek can tell it was replaced.
     @ObservationIgnored private var peekGeneration = 0
     /// The same for the I'm Up reveal.
@@ -389,7 +391,8 @@ final class BedsideSession {
     /// The brightness the screen should be at: the ramp's value (0 while waiting for the sunrise). A peek lifts
     /// it to at least 0.10, and when the ramp is already brighter the ramp wins.
     private var targetBrightness: Double {
-        isPeeking ? max(rampBrightness, Self.peekBrightness) : rampBrightness
+        if isUnderChallenge { return 1 }
+        return isPeeking ? max(rampBrightness, Self.peekBrightness) : rampBrightness
     }
 
     /// The one place Bedside Mode sets its own brightness while it runs, so the sunrise ramp is added here and
@@ -400,6 +403,13 @@ final class BedsideSession {
     private func applyBrightness(_ value: Double) {
         guard !isBrightnessLent, environment.screen.brightness != nil else { return }
         environment.screen.setBrightness(value)
+    }
+
+    /// A challenge is read and worked on at full brightness, whatever the sunrise is at.
+    func holdFullBrightness() {
+        guard isActive else { return }
+        isUnderChallenge = true
+        applyBrightness(targetBrightness)
     }
 
     // MARK: Peek (D-06)

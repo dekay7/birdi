@@ -15,6 +15,7 @@ struct ActiveAlarmInfo: Equatable {
     var label: String
     var fireDate: Date
     var kind: OccurrenceKind
+    /// The unfinished Heavy Sleeper challenge of this alarm. With one, only finishing it ends the alarm.
     var challenge: ChallengeSession?
 }
 
@@ -23,6 +24,7 @@ struct ActiveAlarmInfo: Equatable {
 enum BedsideRoute: Identifiable, Equatable {
     case bedside
     case activeAlarm(ActiveAlarmInfo)
+    /// A Heavy Sleeper challenge. It outlives the ring, and `ChallengeCoordinator` says what it shows.
     case challenge
 
     var id: String {
@@ -112,7 +114,7 @@ final class BedsideCoordinator {
         session = next
         bedsideTargetID = scheduledTargetID(alarmID: alarmID, fireDate: fireDate)
         // A ring that is already showing keeps its Active Alarm: Bedside Mode starts underneath it.
-        if activeAlarmInfo == nil {
+        if activeAlarmInfo == nil, route != .challenge {
             setRoute(.bedside)
         }
         return true
@@ -222,10 +224,32 @@ final class BedsideCoordinator {
         services?.wakeUpPrompts.setCoverBlocked(next != nil)
     }
 
-    var holdsScreen: Bool { false }
-    func showChallenge() {}
-    func hideChallenge() {}
-    func endAfterChallenge() {}
+    // MARK: The challenge
+
+    /// True while a Bedside session keeps the screen on.
+    var holdsScreen: Bool {
+        guard let session else { return false }
+        return !session.isSuspended
+    }
+
+    /// The challenge takes the screen. Bedside Mode stays under it, silent and at full brightness.
+    func showChallenge() {
+        session?.stopAudio()
+        session?.holdFullBrightness()
+        setRoute(.challenge)
+    }
+
+    /// The challenge went away without being finished, for one when permission was turned off.
+    func hideChallenge() {
+        guard route == .challenge else { return }
+        setRoute(session == nil ? nil : .bedside)
+    }
+
+    /// The done or end screen was closed, which ends Bedside Mode too.
+    func endAfterChallenge() {
+        session?.exit(.alarmStopped)
+        if route == .challenge { setRoute(nil) }
+    }
 
     // MARK: Scene phase and recovery
 
@@ -313,6 +337,14 @@ final class BedsideCoordinator {
                 if ringingAlarmID == id {
                     ringingAlarmID = nil
                 }
+                // The ring of an unfinished challenge ends nothing: the challenge takes over (HS-14).
+                if let info = activeAlarmInfo, info.alarmKitID == id, let shown = info.challenge,
+                    services.challenges.session(for: shown.ref) != nil
+                {
+                    services.challenges.startChallenge()
+                    continue
+                }
+                if route == .challenge { continue }
                 if id == bedsideTargetID, session != nil {
                     exitBedside(.alarmStopped)
                 } else if !live.contains(where: { $0.state == .alerting && !services.labRegistry.ids.contains($0.id) }) {
@@ -338,10 +370,15 @@ final class BedsideCoordinator {
         let alarmID: UUID
         let fireDate: Date
         let kind: OccurrenceKind
+        var challenge: ChallengeSession?
+        // A challenge that is on screen stays there while its alarm rings.
+        if route == .challenge, case .challenge? = services.challenges.screen { return }
         if let entry = entries.first(where: { $0.alarmKitID == id }) {
             alarmID = entry.occurrence.alarmID
-            fireDate = entry.occurrence.fireDate
             kind = entry.occurrence.kind
+            challenge = services.challenges.session(for: entry.occurrence.ref)
+            // A backup or check of a challenge shows the time of its alarm.
+            fireDate = challenge?.alarmTime ?? entry.occurrence.fireDate
         } else if let session, id == bedsideTargetID {
             alarmID = session.alarmID
             fireDate = session.fireDate
@@ -352,7 +389,10 @@ final class BedsideCoordinator {
         let alarms = (try? services.container.mainContext.fetch(FetchDescriptor<WakeAlarm>())) ?? []
         let label = ActiveAlarmText.label(alarms.first { $0.id == alarmID }?.label)
         setRoute(
-            .activeAlarm(ActiveAlarmInfo(alarmKitID: id, alarmID: alarmID, label: label, fireDate: fireDate, kind: kind))
+            .activeAlarm(
+                ActiveAlarmInfo(
+                    alarmKitID: id, alarmID: alarmID, label: label, fireDate: fireDate, kind: kind,
+                    challenge: challenge))
         )
     }
 
@@ -361,6 +401,7 @@ final class BedsideCoordinator {
     /// seen alerting (T-02-20). Called with no Active Alarm showing, it does nothing.
     func slideToWake() async {
         guard let services, let info = activeAlarmInfo else { return }
+        if let shown = info.challenge, services.challenges.session(for: shown.ref) != nil { return }
         await services.engine.stop(id: info.alarmKitID)
         exitBedside(.slideToWake)
         setRoute(nil)

@@ -72,7 +72,9 @@ final class ChallengeCoordinator {
 
     /// The unfinished challenge of this occurrence, if there is one.
     func session(for ref: OccurrenceRef) -> ChallengeSession? {
-        nil
+        guard let services else { return nil }
+        let now = services.scheduler.now()
+        return records().first { $0.ref == ref && $0.isActive(now: now) }
     }
 
     /// An alarm cannot be changed while it has an unfinished challenge (D-05).
@@ -95,10 +97,38 @@ final class ChallengeCoordinator {
 
     /// Brings the screen in line with the records. It is the only place that opens or replaces a challenge.
     /// `opening` means the user is opening Birdi.
-    func evaluate(opening: Bool = false) {}
+    func evaluate(opening: Bool = false) {
+        guard let services else { return }
+        let now = services.scheduler.now()
+        var showing: OccurrenceRef?
+        if case .challenge(let shown)? = screen { showing = shown.ref }
+        let active = ChallengeSessions.active(records(), now: now, showing: showing)
+
+        if case .challenge(let shown)? = screen {
+            if let active {
+                if active != shown { screen = .challenge(active) }
+            } else if now >= shown.deadline {
+                screen = .ended(hasOtherAlarm: hasAlarmAhead(after: now))
+                isRinging = false
+            } else {
+                close()
+            }
+        }
+
+        updateScreenHold()
+    }
 
     /// Start challenge on the ringing screen, or the ring ending while Birdi is open.
-    func startChallenge() {}
+    func startChallenge() {
+        guard let services else { return }
+        isSceneActive = true
+        let records = records()
+        guard let active = ChallengeSessions.active(records, now: services.scheduler.now(), showing: nil) else {
+            return
+        }
+        open(active, withoutFade: false)
+        updateScreenHold()
+    }
 
     /// Opening silences the ring and the pre-alarm sound (D-02). It is not progress (D-03).
     private func open(_ active: ChallengeSession, withoutFade: Bool) {
@@ -118,7 +148,26 @@ final class ChallengeCoordinator {
     // MARK: Attempts (D-01, D-03)
 
     /// A real attempt. Only this raises the count.
-    func attempt(adding: Int = 1) {}
+    func attempt(adding: Int = 1) {
+        guard let services, case .challenge(let shown)? = screen else { return }
+        isSceneActive = true
+        let now = services.scheduler.now()
+        var session = records().first { $0.ref == shown.ref } ?? shown
+        let reached = session.attempt(adding: adding, now: now)
+        // Saved at once: a crash at 49 of 50 must not start over.
+        save(session)
+        guard now < session.deadline else {
+            evaluate()
+            return
+        }
+        if reached {
+            finish(session)
+            return
+        }
+        screen = .challenge(session)
+        if isRinging { silenceRing() }
+        cancelNextBackup()
+    }
 
     /// Something that shows the user is busy without counting.
     func noteProgress() {
@@ -167,16 +216,16 @@ final class ChallengeCoordinator {
         let backups = services.scheduler.scheduledEntries().filter {
             $0.occurrence.kind == .backup && refs.contains($0.occurrence.ref) && $0.occurrence.fireDate > now
         }
-        let engine = services.engine
-        let scheduler = services.scheduler
+        // The task holds the whole graph: the pass needs the store behind the scheduler's context.
         Task {
+            let engine = services.engine
             for alarm in await engine.liveAlarms() where alarm.state == .alerting && ids.contains(alarm.id) {
                 await engine.stop(id: alarm.id)
             }
             for entry in backups {
                 await engine.cancel(id: entry.alarmKitID)
             }
-            await scheduler.resyncAll(reason: .alarmEvent)
+            await services.scheduler.resyncAll(reason: .alarmEvent)
         }
     }
 
@@ -202,7 +251,16 @@ final class ChallengeCoordinator {
     }
 
     /// Leaves the done or end screen.
-    func closeResult() {}
+    func closeResult() {
+        switch screen {
+        case .done, .ended:
+            close()
+            services?.bedside.endAfterChallenge()
+            updateScreenHold()
+        case .challenge, nil:
+            break
+        }
+    }
 
     private func close() {
         screen = nil
@@ -213,10 +271,24 @@ final class ChallengeCoordinator {
     // MARK: Ringing
 
     /// Stops every alerting Birdi alarm. It does not count as progress.
-    func silenceRing() {}
+    func silenceRing() {
+        guard let services else { return }
+        isRinging = false
+        services.bedside.session?.stopAudio()
+        let engine = services.engine
+        let ids = birdiAlarmIDs()
+        Task {
+            for alarm in await engine.liveAlarms() where alarm.state == .alerting && ids.contains(alarm.id) {
+                await engine.stop(id: alarm.id)
+            }
+        }
+    }
 
     /// Follows AlarmKit's live alarms, through the scheduler's `ringObserver`.
-    func handleLive(_ live: [LiveAlarm]) {}
+    func handleLive(_ live: [LiveAlarm]) {
+        let ids = birdiAlarmIDs()
+        isRinging = live.contains { $0.state == .alerting && ids.contains($0.id) }
+    }
 
     // MARK: Scene and tick
 
