@@ -2,7 +2,7 @@
 phase: "03"
 slug: heavy-sleeper-challenges
 status: draft
-nyquist_compliant: false
+nyquist_compliant: true
 wave_0_complete: false
 created: "2026-12-26"
 ---
@@ -45,7 +45,7 @@ created: "2026-12-26"
 | 03-04-01 | 04 | 1 | HS-13 | T-03-06 | The intent never completes a challenge | XCTest | `bash scripts/check_guards.sh`<br>`bash scripts/ci-verify.sh ci-macos.yml` | ❌ W0 `AlarmKitEngineTests.swift` | ⬜ pending |
 | 03-04-02 | 04 | 1 | HS-13 | T-03-06 | The button shows only with a challenge | XCTest | `bash scripts/check_guards.sh`<br>`bash scripts/ci-verify.sh ci-macos.yml` | ❌ W0 `AlarmKitEngineTests.swift` | ⬜ pending |
 | 03-05-01 | 05 | 2 | HS-14, HS-12 | T-03-07, T-03-08 | Never active from 30:00 on | unit (Swift Testing) | `bash scripts/ci-verify.sh ci-linux.yml` | ❌ W0 `ChallengeSessionTests.swift` | ⬜ pending |
-| 03-05-02 | 05 | 2 | HS-02, HS-08, HS-10, HS-12, HS-14 | T-03-07, T-03-37 | No record or check round without a scheduled alarm | unit (Swift Testing) | `bash scripts/ci-verify.sh ci-linux.yml` | ❌ W0 `ChallengeSessionTests.swift` | ⬜ pending |
+| 03-05-02 | 05 | 2 | HS-02, HS-08, HS-10, HS-12, HS-14 | T-03-07, T-03-37 | No record or check round without an alarm that rings or will ring | unit (Swift Testing) | `bash scripts/ci-verify.sh ci-linux.yml` | ❌ W0 `ChallengeSessionTests.swift` | ⬜ pending |
 | 03-05-03 | 05 | 2 | HS-08, HS-10, HS-11 | - | Exact copy | unit (Swift Testing) | `bash scripts/ci-verify.sh ci-linux.yml`<br>`bash scripts/check_guards.sh` | ❌ W0 `ChallengeTextTests.swift` | ⬜ pending |
 | 03-06-01 | 06 | 2 | HS-11 | T-03-09 | Reading a state never prompts | XCTest | `bash scripts/check_guards.sh`<br>`bash scripts/ci-verify.sh ci-macos.yml` | ❌ W0 `ChallengePermissionTests.swift` | ⬜ pending |
 | 03-06-02 | 06 | 2 | HS-03 | T-03-09 | No Motion access requested | XCTest | `bash scripts/check_guards.sh`<br>`bash scripts/ci-verify.sh ci-macos.yml` | ❌ W0 `ShakeSourceTests.swift` | ⬜ pending |
@@ -56,8 +56,8 @@ created: "2026-12-26"
 | 03-09-01 | 09 | 2 | HS-09, HS-12 | T-03-14, T-03-15 | At most 87 backups, none from T+30 on | unit (Swift Testing) | `bash scripts/ci-verify.sh ci-linux.yml` | ❌ W0 `BackupChainTests.swift` | ⬜ pending |
 | 03-09-02 | 09 | 2 | HS-09 | T-03-15 | A next backup always stays scheduled | unit (Swift Testing) | `bash scripts/ci-verify.sh ci-linux.yml` | ❌ W0 `BackupChainTests.swift` | ⬜ pending |
 | 03-09-03 | 09 | 2 | HS-09 | T-03-14 | Ordinary alarms come first | unit (Swift Testing) | `bash scripts/ci-verify.sh ci-linux.yml`<br>`bash scripts/ci-verify.sh ci-macos.yml` | ✅ `ResyncTests.swift` | ⬜ pending |
-| 03-10-01 | 10 | 3 | HS-09, HS-12, HS-14 | T-03-14, T-03-38 | Backups displace no ordinary alarm; no record is left when ringing is off or denied | XCTest | `bash scripts/check_guards.sh`<br>`bash scripts/ci-verify.sh ci-macos.yml` | ❌ W0 `BackupChainSchedulerTests.swift` | ⬜ pending |
-| 03-10-02 | 10 | 3 | HS-09, HS-12 | T-03-16, T-03-18, T-03-38 | Unreadable records cancel no backup; a finished alarm stays finished when its check goes away | XCTest | `bash scripts/check_guards.sh`<br>`bash scripts/ci-verify.sh ci-macos.yml` | ❌ W0 `BackupChainSchedulerTests.swift` | ⬜ pending |
+| 03-10-01 | 10 | 3 | HS-09, HS-12, HS-14 | T-03-14, T-03-38, T-03-39 | Backups displace no ordinary alarm; no record is left when ringing is off or denied; a failed primary keeps its record while backups ring | XCTest | `bash scripts/check_guards.sh`<br>`bash scripts/ci-verify.sh ci-macos.yml` | ❌ W0 `BackupChainSchedulerTests.swift` | ⬜ pending |
+| 03-10-02 | 10 | 3 | HS-09, HS-12 | T-03-16, T-03-18, T-03-38, T-03-39 | Unreadable records cancel no backup; a ring during a pass keeps its chain; a finished alarm stays finished when its check goes away | XCTest | `bash scripts/check_guards.sh`<br>`bash scripts/ci-verify.sh ci-macos.yml` | ❌ W0 `BackupChainSchedulerTests.swift` | ⬜ pending |
 | 03-10-03 | 10 | 3 | HS-09 | T-03-17 | New alarm first, then cancel the old one | XCTest | `bash scripts/check_guards.sh`<br>`bash scripts/ci-verify.sh ci-macos.yml` | ❌ W0 `BackupChainSchedulerTests.swift` | ⬜ pending |
 | 03-11-01 | 11 | 3 | HS-01 | - | Settings survive a round trip | XCTest | `bash scripts/check_guards.sh`<br>`bash scripts/ci-verify.sh ci-macos.yml` | ❌ W0 `HeavySleeperEditorTests.swift` | ⬜ pending |
 | 03-11-02 | 11 | 3 | HS-11, HS-05 | T-03-19, T-03-20 | A late answer changes nothing | XCTest | `bash scripts/check_guards.sh`<br>`bash scripts/ci-verify.sh ci-macos.yml` | ❌ W0 `HeavySleeperEditorTests.swift` | ⬜ pending |
@@ -99,13 +99,15 @@ created: "2026-12-26"
 | Untouched 60 s chain stays audible on a locked phone (D-15, first) | HS-09 | Needs a real phone | Probes P1 to P6 in `03-RESEARCH.md` |
 | Microphone prompt, no speech prompt, listening after a ring | HS-05 | Needs a real phone | `03-RESEARCH.md` Pattern 5 |
 | Real household objects are recognized | HS-06 | Needs a camera | `03-RESEARCH.md` Pattern 7 |
+| Photo picker opens over the challenge during a ring; an old photo is refused, a new one accepted | HS-07 | Needs a real ring, the Camera app and a photo library | Plan 03-18, checks 6, 16 and 17 |
+| Camera access turned off after the alarm was set: Home notice, then Tap with the camera message at the ring, no prompt | HS-11 | Needs iOS Settings and a real ring | Plan 03-18, checks 18 to 20 |
 | "Open challenge" from the Lock Screen after a force-quit | HS-13 | Needs a real phone | Probe P4 |
 
 ## Validation Sign-Off
 
-- [ ] All tasks have automated verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all missing references
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have automated verify or Wave 0 dependencies (45 auto tasks; the 4 human checkpoints are manual by design)
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [ ] Wave 0 covers all missing references (open: there is no separate Wave 0, each task writes its missing test file first)
+- [x] `nyquist_compliant: true` set in frontmatter
 
 **Approval:** pending
