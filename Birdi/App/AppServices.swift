@@ -45,6 +45,8 @@ final class AppServices {
     let previewLab: DiagnosticsPreviewLab
     /// When each resync trigger last ran, for the Background refresh block of Previews and tests.
     let refreshLog: RefreshLog
+    /// The camera, microphone, speech and motion seams of the challenges.
+    let challengeEnvironment: ChallengeEnvironment
 
     private init(
         container: ModelContainer,
@@ -57,7 +59,8 @@ final class AppServices {
         engine: any AlarmEngine,
         storageProblem: String?,
         previewLab: DiagnosticsPreviewLab,
-        refreshLog: RefreshLog
+        refreshLog: RefreshLog,
+        challengeEnvironment: ChallengeEnvironment
     ) {
         self.container = container
         self.settings = settings
@@ -70,6 +73,7 @@ final class AppServices {
         self.storageProblem = storageProblem
         self.previewLab = previewLab
         self.refreshLog = refreshLog
+        self.challengeEnvironment = challengeEnvironment
     }
 
     /// The real app: on-disk SwiftData, AlarmKit, and this device's own settings.
@@ -83,6 +87,7 @@ final class AppServices {
             timeZoneNotifier: UserNotificationsTimeZoneNotifier(),
             previewNotifier: UserNotificationsPreviewNotifier(),
             bedsideEnvironment: .live(),
+            challengeEnvironment: .live(),
             backgroundRefreshStatus: { BackgroundRefreshAvailability(UIApplication.shared.backgroundRefreshStatus) }
         )
     }
@@ -115,6 +120,7 @@ final class AppServices {
         timeZoneNotifier: (any TimeZoneNoticeNotifier)? = nil,
         previewNotifier: (any PreviewNotifier)? = nil,
         bedsideEnvironment: BedsideEnvironment? = nil,
+        challengeEnvironment: ChallengeEnvironment? = nil,
         makeContainer: ((Bool) throws -> ModelContainer)? = nil,
         backgroundRefreshStatus: (@MainActor () -> BackgroundRefreshAvailability)? = nil,
         now: @escaping () -> Date = { Date() },
@@ -178,7 +184,8 @@ final class AppServices {
                 refreshLog: refreshLog,
                 backgroundRefreshStatus: backgroundRefreshStatus ?? { BackgroundRefreshAvailability.unknown }
             ),
-            refreshLog: refreshLog
+            refreshLog: refreshLog,
+            challengeEnvironment: challengeEnvironment ?? ChallengeEnvironment()
         )
 
         // The coordinator needs the services it follows, so it is created after them. After every pass the
