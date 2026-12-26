@@ -15,6 +15,7 @@ struct ActiveAlarmInfo: Equatable {
     var label: String
     var fireDate: Date
     var kind: OccurrenceKind
+    var challenge: ChallengeSession?
 }
 
 /// What has Birdi's screen: Bedside Mode, or a ringing alarm. The Active Alarm is shown in a window of its own
@@ -22,11 +23,13 @@ struct ActiveAlarmInfo: Equatable {
 enum BedsideRoute: Identifiable, Equatable {
     case bedside
     case activeAlarm(ActiveAlarmInfo)
+    case challenge
 
     var id: String {
         switch self {
         case .bedside: "bedside"
         case .activeAlarm(let info): "activeAlarm-\(info.alarmKitID.uuidString)"
+        case .challenge: "challenge"
         }
     }
 }
@@ -218,6 +221,11 @@ final class BedsideCoordinator {
         route = next
         services?.wakeUpPrompts.setCoverBlocked(next != nil)
     }
+
+    var holdsScreen: Bool { false }
+    func showChallenge() {}
+    func hideChallenge() {}
+    func endAfterChallenge() {}
 
     // MARK: Scene phase and recovery
 

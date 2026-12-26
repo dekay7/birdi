@@ -38,6 +38,8 @@ final class AppServices {
     /// Starts and ends Bedside Mode and owns its one session (BED-01, BED-02). Set once inside `make`, like
     /// `wakeUpChecks`.
     @ObservationIgnored private(set) var bedside: BedsideCoordinator!
+    /// Decides which Heavy Sleeper challenge screen shows. Set once inside `make`, like `wakeUpChecks`.
+    @ObservationIgnored private(set) var challenges: ChallengeCoordinator!
     /// Set when Birdi could not open its saved alarms and is running from memory instead. Home shows it.
     let storageProblem: String?
     /// The state behind Settings, Diagnostics, Previews and tests. It needs nothing from the services above and
@@ -88,6 +90,7 @@ final class AppServices {
             previewNotifier: UserNotificationsPreviewNotifier(),
             bedsideEnvironment: .live(),
             challengeEnvironment: .live(),
+            challengeLaunch: .shared,
             backgroundRefreshStatus: { BackgroundRefreshAvailability(UIApplication.shared.backgroundRefreshStatus) }
         )
     }
@@ -121,6 +124,7 @@ final class AppServices {
         previewNotifier: (any PreviewNotifier)? = nil,
         bedsideEnvironment: BedsideEnvironment? = nil,
         challengeEnvironment: ChallengeEnvironment? = nil,
+        challengeLaunch: ChallengeLaunch? = nil,
         makeContainer: ((Bool) throws -> ModelContainer)? = nil,
         backgroundRefreshStatus: (@MainActor () -> BackgroundRefreshAvailability)? = nil,
         now: @escaping () -> Date = { Date() },
@@ -200,8 +204,17 @@ final class AppServices {
         // caused it. `evaluate` never waits on a pass, so it is safe to call from inside one.
         let prompts = WakeUpPromptCoordinator(services: services)
         services.wakeUpPrompts = prompts
-        scheduler.afterResync = { [weak coordinator, weak prompts] entries in
+        // Setting the store is what turns backup chains and challenge records on.
+        let challengeStore = ChallengeSessionStore(defaults: defaults)
+        scheduler.challengeSessions = challengeStore
+        let bedsideSeams = bedsideEnvironment ?? .fake(screen: FakeScreen())
+        let challenges = ChallengeCoordinator(
+            services: services, store: challengeStore, environment: services.challengeEnvironment,
+            display: bedsideSeams.screen, launch: challengeLaunch ?? ChallengeLaunch())
+        services.challenges = challenges
+        scheduler.afterResync = { [weak coordinator, weak prompts, weak challenges] entries in
             await coordinator?.sync(entries: entries)
+            challenges?.evaluate()
             prompts?.evaluate()
         }
         // Same defaults as the scheduler, so the stored zone and notice live beside the rest of the app's state.
@@ -213,13 +226,17 @@ final class AppServices {
         // Nil means a fake screen, so the test host never dims or keeps awake the real one.
         let bedside = BedsideCoordinator(
             services: services,
-            environment: bedsideEnvironment ?? .fake(screen: FakeScreen()),
+            environment: bedsideSeams,
             defaults: defaults
         )
         services.bedside = bedside
         // Bedside Mode follows its own alarm ringing and stopping on the stream the scheduler already reads.
         // The recorder keeps `liveObserver`, so this is a second hook, not a second subscription (D-12).
-        scheduler.ringObserver = { [weak bedside] live in bedside?.handleLive(live) }
+        // The challenge first, so the Bedside side sees whether this ring belongs to one.
+        scheduler.ringObserver = { [weak bedside, weak challenges] live in
+            challenges?.handleLive(live)
+            bedside?.handleLive(live)
+        }
         return services
     }
 

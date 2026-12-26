@@ -12,6 +12,9 @@ struct ChallengeEnvironment {
     var classifier: any PhotoClassifying = FakePhotoClassifier()
     /// How challenge timers wait. The default returns at once.
     var sleep: WakeUpPromptCoordinator.Sleeper = { _ in }
+    /// How the one second challenge tick waits. The default waits an hour, so a unit test never sees a tick it
+    /// did not ask for: tests call `tick()` themselves.
+    var tickSleep: WakeUpPromptCoordinator.Sleeper = BedsideEnvironment.hourSleep
 
     @MainActor
     static func live() -> ChallengeEnvironment {
@@ -22,7 +25,8 @@ struct ChallengeEnvironment {
             makeMantraListener: { SpeechMantraListener() },
             makeCamera: { CaptureCamera() },
             classifier: VisionPhotoClassifier(),
-            sleep: WakeUpPromptCoordinator.systemSleep
+            sleep: WakeUpPromptCoordinator.systemSleep,
+            tickSleep: WakeUpPromptCoordinator.systemSleep
         )
     }
 }
