@@ -400,8 +400,21 @@ final class BedsideCoordinator {
         )
     }
 
-    /// Start challenge on the ringing screen.
-    func startChallenge() async {}
+    /// What the challenge screen is drawn from.
+    var challengeParts: (coordinator: ChallengeCoordinator, environment: ChallengeEnvironment)? {
+        guard let services else { return nil }
+        return (services.challenges, services.challengeEnvironment)
+    }
+
+    /// Start challenge on the ringing screen. The last ring may run past the deadline (D-17); then there is no
+    /// challenge left and the ring just stops.
+    func startChallenge() async {
+        guard let services else { return }
+        services.challenges.startChallenge()
+        if services.challenges.screen == nil {
+            await slideToWake()
+        }
+    }
 
     /// Slide to Wake was completed (D-11, BED-02): stop the ring through AlarmKit, give the screen back and
     /// close the Active Alarm and Bedside Mode. It only ever stops the alarm the route carries, which came from a Birdi alarm that was

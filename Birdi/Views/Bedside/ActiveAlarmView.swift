@@ -11,6 +11,12 @@ struct ActiveAlarmView: View {
     let label: String
     let fireDate: Date
     let onSlideToWake: () -> Void
+    /// What the challenge asks for, on a Heavy Sleeper alarm.
+    var challengeLine: String? = nil
+    /// Why the challenge changed, or nil.
+    var message: String? = nil
+    /// With this, Start challenge takes the place of Slide to Wake (HS-02).
+    var onStartChallenge: (() -> Void)? = nil
 
     /// The 5500K end of the sunrise, `#FFEDDE`, so the handoff from Bedside Mode has no color jump.
     static let background = Color(red: 0xFF / 255, green: 0xED / 255, blue: 0xDE / 255)
@@ -61,14 +67,20 @@ struct ActiveAlarmView: View {
 
                         Color.clear.frame(height: 32)
 
-                        // The challenge slot (D-11). It renders nothing and takes no height in Phase 2.
-                        // Phase 3 inserts the Heavy Sleeper challenges here, before Slide to Wake.
-                        EmptyView()
+                        // The challenge slot (D-11). Empty for an ordinary alarm.
+                        if onStartChallenge != nil {
+                            challengeSlot
+                        }
 
                         Spacer(minLength: 32)
 
-                        SlideToWake(onComplete: onSlideToWake)
-                            .padding(.bottom, 48)
+                        if let onStartChallenge {
+                            ChallengePrimaryButton(title: ChallengeText.startTitle, action: onStartChallenge)
+                                .padding(.bottom, 48)
+                        } else {
+                            SlideToWake(onComplete: onSlideToWake)
+                                .padding(.bottom, 48)
+                        }
                     }
                     .padding(.horizontal, 24)
                     .frame(maxWidth: Self.maxContentWidth)
@@ -79,5 +91,27 @@ struct ActiveAlarmView: View {
         }
         .statusBarHidden(true)
         .preferredColorScheme(.dark)
+    }
+
+    @ViewBuilder
+    private var challengeSlot: some View {
+        VStack(spacing: 8) {
+            if let challengeLine {
+                Text(challengeLine)
+                    .font(.title2.weight(.semibold))
+                    .foregroundStyle(Self.ink)
+            }
+            Text(ChallengeText.ringingDetail)
+                .font(.body)
+                .foregroundStyle(Self.ink.opacity(0.7))
+                .lineSpacing(4)
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+
+        if let message {
+            ChallengeMessageCard(message: message)
+                .padding(.top, 16)
+        }
     }
 }

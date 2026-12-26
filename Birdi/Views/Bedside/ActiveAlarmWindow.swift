@@ -1,3 +1,4 @@
+import BirdiCore
 import SwiftUI
 import UIKit
 
@@ -7,7 +8,8 @@ import UIKit
 /// window at a higher level is in front of every window below it, with their sheets, covers and alerts, so one
 /// rule covers them all. Nothing underneath is closed or touched, so unsaved edits are still there afterwards.
 ///
-/// The window is never made the key window. It exists only while an alarm is ringing: `hide()` lets go of it.
+/// The window is never made the key window. It exists only while an alarm is ringing or a challenge is
+/// on screen: `hide()` lets go of it.
 @MainActor
 final class ActiveAlarmWindow {
     /// The `accessibilityIdentifier` of the window.
@@ -17,23 +19,68 @@ final class ActiveAlarmWindow {
     private(set) var window: UIWindow?
     private var host: UIHostingController<Content>?
 
-    /// What the window hosts. A second alarm gets a new identity, so its slider starts at the beginning.
-    private struct Content: View {
-        let info: ActiveAlarmInfo
-        let onSlideToWake: () -> Void
+    /// What the window hosts: the ringing screen or the challenge. Both live in one view, so going from one to the
+    /// other is a crossfade in the same window.
+    struct Content: View {
+        enum Screen {
+            /// The ringing screen. A Heavy Sleeper alarm has `challengeLine` and Start challenge instead of Slide to
+            /// Wake.
+            case ringing(
+                ActiveAlarmInfo, onSlideToWake: () -> Void, onStartChallenge: () -> Void)
+            case challenge(ChallengeCoordinator, ChallengeEnvironment)
+        }
+
+        let screen: Screen
+
+        /// What the window shows, for its `accessibilityValue`.
+        var name: String {
+            switch screen {
+            case .ringing(let info, _, _): info.challenge == nil ? "slideToWake" : "startChallenge"
+            case .challenge: "challenge"
+            }
+        }
 
         var body: some View {
-            ActiveAlarmView(label: info.label, fireDate: info.fireDate, onSlideToWake: onSlideToWake)
-                .id(info.alarmKitID)
+            ZStack {
+                switch screen {
+                case .ringing(let info, let onSlideToWake, let onStartChallenge):
+                    // A second alarm gets a new identity, so its slider starts at the beginning.
+                    ringing(info, onSlideToWake: onSlideToWake, onStartChallenge: onStartChallenge)
+                        .id(info.alarmKitID)
+                        .transition(.opacity)
+                case .challenge(let coordinator, let environment):
+                    ChallengeHost(coordinator: coordinator, environment: environment)
+                        .transition(.opacity)
+                }
+            }
+            .animation(.easeInOut(duration: 0.3), value: name)
+        }
+
+        private func ringing(
+            _ info: ActiveAlarmInfo, onSlideToWake: @escaping () -> Void,
+            onStartChallenge: @escaping () -> Void
+        ) -> ActiveAlarmView {
+            guard let session = info.challenge else {
+                return ActiveAlarmView(label: info.label, fireDate: info.fireDate, onSlideToWake: onSlideToWake)
+            }
+            return ActiveAlarmView(
+                label: info.label,
+                fireDate: info.fireDate,
+                onSlideToWake: onSlideToWake,
+                challengeLine: ChallengeText.ringingLine(
+                    type: session.type, count: session.config.targetCount,
+                    object: PhotoObjectCatalog.object(id: session.photoObjectID)),
+                message: ChallengeHost.message(for: session),
+                onStartChallenge: onStartChallenge)
         }
     }
 
-    /// Puts `info` on screen, or updates the window that is already there. Without a window scene nothing
-    /// happens; the caller tries again when the scene becomes active.
-    func show(_ info: ActiveAlarmInfo, onSlideToWake: @escaping () -> Void) {
-        let content = Content(info: info, onSlideToWake: onSlideToWake)
+    /// Puts `content` on screen, or updates the window that is already there. Without `animated` a new window is
+    /// there at once. Without a window scene nothing happens; the caller tries again when the scene becomes active.
+    func show(_ content: Content, animated: Bool = true) {
         if let host {
             host.rootView = content
+            window?.accessibilityValue = content.name
             return
         }
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
@@ -51,9 +98,14 @@ final class ActiveAlarmWindow {
         window.windowLevel = .alert + 1
         window.rootViewController = host
         window.accessibilityViewIsModal = true
-        window.alpha = 0
-        window.isHidden = false
-        UIView.animate(withDuration: 0.3) { window.alpha = 1 }
+        window.accessibilityValue = content.name
+        if animated {
+            window.alpha = 0
+            window.isHidden = false
+            UIView.animate(withDuration: 0.3) { window.alpha = 1 }
+        } else {
+            window.isHidden = false
+        }
         UIAccessibility.post(notification: .screenChanged, argument: host.view)
         self.host = host
         self.window = window
@@ -76,8 +128,8 @@ final class ActiveAlarmWindow {
     }
 }
 
-/// Keeps one `ActiveAlarmWindow` in line with the coordinator's route: shown for an Active Alarm, hidden for
-/// anything else.
+/// Keeps one `ActiveAlarmWindow` in line with the coordinator's route: shown for an Active Alarm or a
+/// challenge, hidden for anything else.
 private struct ActiveAlarmPresenter: ViewModifier {
     let coordinator: BedsideCoordinator
 
@@ -97,10 +149,21 @@ private struct ActiveAlarmPresenter: ViewModifier {
     }
 
     private func sync() {
-        if case .activeAlarm(let info)? = coordinator.route {
-            let coordinator = coordinator
-            alarmWindow.show(info, onSlideToWake: { Task { await coordinator.slideToWake() } })
-        } else {
+        let coordinator = coordinator
+        switch coordinator.route {
+        case .activeAlarm(let info)?:
+            alarmWindow.show(
+                .init(
+                    screen: .ringing(
+                        info,
+                        onSlideToWake: { Task { await coordinator.slideToWake() } },
+                        onStartChallenge: { Task { await coordinator.startChallenge() } })))
+        case .challenge?:
+            guard let parts = coordinator.challengeParts else { return }
+            alarmWindow.show(
+                .init(screen: .challenge(parts.coordinator, parts.environment)),
+                animated: !parts.coordinator.opensWithoutFade)
+        case .bedside?, nil:
             alarmWindow.hide()
         }
     }
