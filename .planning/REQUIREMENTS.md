@@ -109,6 +109,8 @@ Requirements for the initial release. Each maps to exactly one roadmap phase.
 - [ ] **HS-10**: When the 30 minute cap is reached the backup chain stops, the `WakeRecord` is marked `backupChainExhausted`, and the user sees "Birdi stopped ringing after 30 minutes. Your next alarm is still set."
 - [ ] **HS-11**: Camera, microphone and speech permissions are requested just-in-time, and if one is denied or revoked Birdi switches the challenge to Tap and tells the user in plain English ("Camera access is off. Birdi switched your alarm challenge to Tap." or "Microphone access is off. Birdi switched your alarm challenge to Tap."), showing the message in-app on next open if notifications are denied
 - [ ] **HS-12**: A Wake-Up Check alarm that goes unanswered rings with the Heavy Sleeper challenge when Heavy Sleeper is on for that alarm
+- [ ] **HS-13**: A ringing Heavy Sleeper alarm, including each backup, offers an "Open challenge" button that opens Birdi straight to the challenge (after unlock if iOS requires it); confirmed from the Lock Screen on a device
+- [ ] **HS-14**: While a challenge is unfinished, opening Birdi by any route shows it, including between rings and after a force-quit, until it is completed or the 30 minute cap is reached
 
 ### Morning Briefing
 
@@ -252,6 +254,8 @@ Which phases cover which requirements. Each requirement maps to exactly one phas
 | HS-10 | Phase 3 | Pending |
 | HS-11 | Phase 3 | Pending |
 | HS-12 | Phase 3 | Pending |
+| HS-13 | Phase 3 | Pending |
+| HS-14 | Phase 3 | Pending |
 | BRF-01 | Phase 4 | Pending |
 | BRF-02 | Phase 4 | Pending |
 | BRF-03 | Phase 4 | Pending |
@@ -283,8 +287,8 @@ Which phases cover which requirements. Each requirement maps to exactly one phas
 | VAL-01 | Phase 6 | Pending |
 
 **Coverage:**
-- v1 requirements: 89 total
-- Mapped to phases: 89
+- v1 requirements: 91 total
+- Mapped to phases: 91
 - Unmapped: 0
 
 **Per phase:** Phase 1: 32, Phase 2: 14, Phase 3: 12, Phase 4: 16, Phase 5: 10, Phase 6: 5.

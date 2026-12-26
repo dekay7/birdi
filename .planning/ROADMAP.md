@@ -135,13 +135,14 @@ Plans:
 ### Phase 3: Heavy Sleeper Challenges
 **Goal**: A user who sets Heavy Sleeper on an alarm cannot silence it without proving they are awake, and the alarm keeps coming back for up to 30 minutes even if they force-quit or tap Stop on the Lock Screen.
 **Depends on**: Phase 2 (Active Alarm view and Bedside Mode)
-**Requirements**: HS-01, HS-02, HS-03, HS-04, HS-05, HS-06, HS-07, HS-08, HS-09, HS-10, HS-11, HS-12
+**Requirements**: HS-01, HS-02, HS-03, HS-04, HS-05, HS-06, HS-07, HS-08, HS-09, HS-10, HS-11, HS-12, HS-13, HS-14
 **Success Criteria** (what must be TRUE):
   1. User can turn on Heavy Sleeper for an alarm, pick Shake, Tap, Mantra or Photo Hunt, and when the alarm rings the challenge view shows a progress counter and the alarm only dismisses after the challenge is completed (50 shakes or taps by default, the spoken mantra phrase, or a photo of one of the target objects)
   2. If the user force-quits Birdi or taps Stop on the Lock Screen, backup alarms keep ringing about every 60 seconds until the challenge is completed, and at 30 minutes they stop and the user sees "Birdi stopped ringing after 30 minutes. Your next alarm is still set."
   3. User can hold "Can't complete challenge?" for 5 seconds to fall back to the Tap challenge
   4. If camera, microphone or speech access is denied or revoked, the challenge switches to Tap with a plain-English message (shown in-app on next open if notifications are denied), and with the Privacy Photo Picker on, Photo Hunt works from a recent photo without any Photo Library permission
   5. An unanswered Wake-Up Check alarm rings with the Heavy Sleeper challenge when Heavy Sleeper is on
+  6. With Birdi closed, the alarm's "Open challenge" button leads to the challenge from the Lock Screen, and opening Birdi any other way while it is unfinished shows it too
 **Plans**: TBD
 **UI hint**: yes
 
