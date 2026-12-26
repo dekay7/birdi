@@ -24,18 +24,30 @@ public struct ScheduledOccurrence: Sendable, Hashable, Codable {
     public var alarmKitID: UUID
     public var occurrence: Occurrence
 
-    public init(alarmKitID: UUID, occurrence: Occurrence) {
+    public var signature: String?
+
+    public init(alarmKitID: UUID, occurrence: Occurrence, signature: String? = nil) {
         self.alarmKitID = alarmKitID
         self.occurrence = occurrence
+        self.signature = signature
     }
+
+    public var wasScheduledWithChallenge: Bool { false }
 }
+
+public func alarmSignature(label: String, toneID: String, sunriseMinutes: Int?, hasChallenge: Bool) -> String { "" }
 
 public struct ResyncPlan: Sendable, Equatable {
     public var toCancel: [ScheduledOccurrence]
     public var toSchedule: [Occurrence]
     public var unchanged: [ScheduledOccurrence]
+    public var toReplace: [ScheduledOccurrence]
 
-    public init(toCancel: [ScheduledOccurrence], toSchedule: [Occurrence], unchanged: [ScheduledOccurrence]) {
+    public init(
+        toCancel: [ScheduledOccurrence], toSchedule: [Occurrence], unchanged: [ScheduledOccurrence],
+        toReplace: [ScheduledOccurrence] = []
+    ) {
+        self.toReplace = toReplace
         self.toCancel = toCancel
         self.toSchedule = toSchedule
         self.unchanged = unchanged
@@ -125,7 +137,10 @@ public func desiredOccurrences(
 /// Pure diff between what should be scheduled and what is. Keyed on `(alarmID, fireDate, kind)`,
 /// never on the AlarmKit ID, so a time zone change (new absolute instant) becomes one cancel plus
 /// one schedule.
-public func resyncPlan(desired: [Occurrence], scheduled: [ScheduledOccurrence]) -> ResyncPlan {
+public func resyncPlan(
+    desired: [Occurrence], scheduled: [ScheduledOccurrence], signatures: [OccurrenceKey: String] = [:],
+    now: Date? = nil
+) -> ResyncPlan {
     let desiredKeys = Set(desired.map(\.key))
 
     var seen = Set<OccurrenceKey>()

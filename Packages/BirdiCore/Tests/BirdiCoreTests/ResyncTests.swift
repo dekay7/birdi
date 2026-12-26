@@ -359,3 +359,105 @@ struct ScheduledOccurrenceCodingTests {
         #expect(decoded == store)
     }
 }
+
+@Suite("Resync plan: signatures reach scheduled alarms")
+struct ResyncSignatureTests {
+    let ny = makeCalendar("America/New_York")
+    var now: Date { makeDate(ny, 2026, 6, 1, 12) }
+    var ring: Date { makeDate(ny, 2026, 6, 2, 7) }
+
+    private func occurrence(_ n: Int, _ kind: OccurrenceKind = .primary, after: TimeInterval = 0) -> Occurrence {
+        Occurrence(alarmID: id(n), fireDate: ring.addingTimeInterval(after), kind: kind, originalFireDate: ring)
+    }
+
+    private func entry(_ occurrence: Occurrence, _ signature: String?) -> ScheduledOccurrence {
+        ScheduledOccurrence(alarmKitID: UUID(), occurrence: occurrence, signature: signature)
+    }
+
+    private func signature(
+        label: String = "Work", tone: String = "crisp_chime", sunrise: Int? = 20, challenge: Bool = false
+    ) -> String {
+        alarmSignature(label: label, toneID: tone, sunriseMinutes: sunrise, hasChallenge: challenge)
+    }
+
+    @Test func theSameSignatureIsUnchangedAndAnotherOneIsReplaced() {
+        let want = occurrence(1)
+        let wanted = signature()
+        for old in [signature(label: "Old"), nil] {
+            let have = entry(want, old)
+            let plan = resyncPlan(desired: [want], scheduled: [have], signatures: [want.key: wanted], now: now)
+            #expect(plan.toReplace == [have])
+            #expect(plan.toCancel.isEmpty && plan.toSchedule.isEmpty && plan.unchanged.isEmpty)
+        }
+        let same = entry(want, wanted)
+        let plan = resyncPlan(desired: [want], scheduled: [same], signatures: [want.key: wanted], now: now)
+        #expect(plan.unchanged == [same])
+        #expect(plan.toReplace.isEmpty)
+    }
+
+    @Test func anAlarmDueWithinTwoMinutesIsNeverReplaced() {
+        let want = occurrence(1)
+        let have = entry(want, nil)
+        func plan(secondsBefore: TimeInterval) -> ResyncPlan {
+            resyncPlan(
+                desired: [want], scheduled: [have], signatures: [want.key: signature()],
+                now: ring.addingTimeInterval(-secondsBefore))
+        }
+        #expect(plan(secondsBefore: 120).unchanged == [have])
+        #expect(plan(secondsBefore: 120).toReplace.isEmpty)
+        #expect(plan(secondsBefore: 121).toReplace == [have])
+    }
+
+    @Test func withoutSignaturesNothingIsReplaced() {
+        let want = occurrence(1)
+        let have = entry(want, nil)
+        let plan = resyncPlan(desired: [want], scheduled: [have])
+        #expect(plan.unchanged == [have])
+        #expect(plan.toReplace.isEmpty)
+    }
+
+    @Test func everyAlarmAndCheckIsScheduledBeforeTheFirstBackup() {
+        let want = [
+            occurrence(1, .backup, after: 60), occurrence(2, after: 3600), occurrence(1),
+            occurrence(1, .wakeUpCheck, after: 360), occurrence(2, .backup, after: 60),
+        ]
+        let plan = resyncPlan(desired: want, scheduled: [])
+        #expect(plan.toSchedule == [want[2], want[3], want[1], want[0], want[4]])
+    }
+
+    @Test func anEntryStoredWithoutASignatureStillDecodes() throws {
+        let stored = entry(occurrence(1), nil)
+        let data = try JSONEncoder().encode([stored])
+        #expect(!String(decoding: data, as: UTF8.self).contains("signature"))
+        #expect(try JSONDecoder().decode([ScheduledOccurrence].self, from: data) == [stored])
+    }
+
+    @Test func everyInputChangesTheSignature() {
+        let all = [
+            signature(), signature(label: "Gym"), signature(tone: "other"), signature(sunrise: 30),
+            signature(sunrise: nil), signature(challenge: true),
+            signature(label: "Work\",\"crisp_chime", tone: "20"),
+        ]
+        #expect(Set(all).count == all.count)
+        #expect(signature() == signature())
+        #expect(signature().hasPrefix("[\"2\""))
+    }
+
+    @Test func wasScheduledWithChallengeComesFromTheKindAndTheSignature() {
+        #expect(entry(occurrence(1, .backup), nil).wasScheduledWithChallenge)
+        for kind in [OccurrenceKind.primary, .wakeUpCheck] {
+            #expect(entry(occurrence(1, kind), signature(challenge: true)).wasScheduledWithChallenge)
+            #expect(!entry(occurrence(1, kind), signature()).wasScheduledWithChallenge)
+            #expect(!entry(occurrence(1, kind), nil).wasScheduledWithChallenge)
+            #expect(!entry(occurrence(1, kind), "not a signature").wasScheduledWithChallenge)
+            #expect(!entry(occurrence(1, kind), "[\"9\",\"1\"]").wasScheduledWithChallenge)
+        }
+    }
+
+    @Test func theDraftCarriesHeavySleeperIntoTheSpec() {
+        var draft = AlarmDraft()
+        #expect(!draft.spec(id: id(1), skippedOccurrence: nil).heavySleeperEnabled)
+        draft.heavySleeper.isEnabled = true
+        #expect(draft.spec(id: id(1), skippedOccurrence: nil).heavySleeperEnabled)
+    }
+}
