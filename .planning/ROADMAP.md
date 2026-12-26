@@ -2,7 +2,7 @@
 
 ## Overview
 
-Birdi goes from an empty repository to the author's daily-driver alarm in six phases that follow the blueprint's build order. Phase 1 builds the reliable core: the Linux-testable BirdiCore scheduling logic, the XcodeGen project and CI, local SwiftData models, the rolling 14-day AlarmKit scheduler, Alarms Home, the Alarm Editor, Skip Next, I'm Up and Wake-Up Check. Phase 2 adds the signature wake-up experience in Bedside Mode: the screen sunrise, pre-alarm soundscapes and the final sound library. Phase 3 adds Heavy Sleeper challenges enforced by a 30-minute backup alarm chain. Phase 4 adds the Morning Briefing, the Apple Watch haptic companion and `.birdi` portability. Phase 5 spends the paid-account entitlements on iCloud sync, HomeKit lights and WeatherKit. Phase 6 polishes copy, mascot art and transitions, and closes the project with the 2-week daily-driver trial that defines v1 success.
+Birdi goes from an empty repository to the author's daily-driver alarm in six phases that follow the blueprint's build order. Phase 1 builds the reliable core: the Linux-testable BirdiCore scheduling logic, the XcodeGen project and CI, local SwiftData models, the rolling 14-day AlarmKit scheduler, Alarms Home, the Alarm Editor, Skip Next, I'm Up and Wake-Up Check. Phase 2 adds the signature wake-up experience in Bedside Mode: the screen sunrise, pre-alarm soundscapes and the final sound library. Phase 3 adds Heavy Sleeper challenges enforced by a 30-minute backup alarm chain. Phase 4 adds the Morning Briefing, the Apple Watch haptic companion and `.birdi` portability. Phase 5 spends the paid-account and Screen Time entitlements on iCloud sync, HomeKit lights, WeatherKit and Morning App Blocking. Phase 6 polishes copy, mascot art and transitions, and closes the project with the 2-week daily-driver trial that defines v1 success.
 
 Apple Developer enrollment was purchased on 2026-12-17 and is active as of 2026-12-17. Phase 1 keeps its A, B, C order as the build order, no longer a gate: Linux and simulator work comes first, signing, bundle ID registration, the App Store Connect API key and the TestFlight workflow follow as soon as the Xcode project builds in CI, and the on-device AlarmKit spike comes last.
 
@@ -20,7 +20,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 2: Sunrise Engine & Audio** - Bedside Mode, Kelvin sunrise ramp, pre-alarm soundscapes, foreground Active Alarm view and the final 5 loops + 2 tones (completed 2026-12-26)
 - [ ] **Phase 3: Heavy Sleeper Challenges** - Shake, Tap, Mantra and Photo Hunt challenges, 30-minute backup chain, escape hatch and permission fallbacks
 - [ ] **Phase 4: Briefing, Watch & Portability** - Morning Briefing with wake streak and calendar, Apple Watch haptic taps, `.birdi` export/import and reset flows
-- [ ] **Phase 5: Paid Entitlements & Ecosystem** - App Groups, CloudKit sync, real HomeKit sunrise lights and WeatherKit weather
+- [ ] **Phase 5: Paid Entitlements & Ecosystem** - App Groups, CloudKit sync, real HomeKit sunrise lights, WeatherKit weather and Morning App Blocking (Screen Time)
 - [ ] **Phase 6: UX Curation & Polish** - Final icon, mascot art, copy audit, typography and transitions, plus the 2-week daily-driver trial
 
 ## Phase Details
@@ -194,14 +194,15 @@ Plans:
 **UI hint**: yes
 
 ### Phase 5: Paid Entitlements & Ecosystem
-**Goal**: The user's alarms follow them across devices, a smart-home sunrise mirrors the screen sunrise when they are home, and the Morning Briefing shows the weather.
-**Depends on**: Phase 4 (`.birdi` import, Briefing and SunriseEngine protocols to swap into) and an active paid Apple Developer account
-**Requirements**: SYNC-01, SYNC-02, SYNC-03, HKT-01, HKT-02, HKT-03, HKT-04, HKT-05, WX-01, WX-02
+**Goal**: The user's alarms follow them across devices, a smart-home sunrise mirrors the screen sunrise when they are home, the Morning Briefing shows the weather, and Morning App Blocking can shield selected apps each morning.
+**Depends on**: Phase 4 (`.birdi` import, Briefing and SunriseEngine protocols to swap into) and an active paid Apple Developer account (Screen Time distribution entitlement approved as of 2026-12-26)
+**Requirements**: SYNC-01, SYNC-02, SYNC-03, HKT-01, HKT-02, HKT-03, HKT-04, HKT-05, WX-01, WX-02, BLK-01
 **Success Criteria** (what must be TRUE):
   1. After the App Groups and iCloud entitlements are turned on, all existing alarms are still there, and an alarm created on one signed-in device appears on another while each device still schedules and rings its own alarms
   2. User can pick HomeKit lights for an alarm and, when they are home, the lights follow the sunrise curve; the alarm still runs screen sunrise only, with a plain-English message, when HomeKit is denied, lights are unreachable, location is off or the user is away
   3. If the user changes a bulb by hand during the sunrise, Birdi stops overriding it for that session
   4. Importing a `.birdi` file on a new device prompts the user to map their lights, and the Morning Briefing shows today's weather, with a manual city or ZIP option or no weather section if location is denied
+  5. User can opt in to Morning App Blocking using FamilyControls, ManagedSettings and DeviceActivityMonitor to block selected apps each morning; if Screen Time authorization is denied or revoked, alarms still ring normally with a plain-English message
 **Plans**: TBD
 **UI hint**: yes
 

@@ -147,6 +147,7 @@ Requirements for the initial release. Each maps to exactly one roadmap phase.
 - [ ] **HKT-05**: Importing a `.birdi` file resolves HomeKit accessory UUIDs three ways and shows a post-import prompt so the user can map lights on the new device
 - [ ] **WX-01**: A real `WeatherKitService` replaces the no-op, and the Morning Briefing shows today's weather
 - [ ] **WX-02**: Weather location access is requested just-in-time, and if denied the user can enter a city or ZIP code manually or the weather section is omitted
+- [ ] **BLK-01**: Anti-doomscrolling blocks selected apps each morning using FamilyControls, ManagedSettings and DeviceActivityMonitor (Apple distribution entitlement approved 2026-12-26)
 
 ### Polish and Validation
 
@@ -167,10 +168,6 @@ Deferred to a future release. Tracked but not in the current roadmap.
 ### Wind-Down
 
 - **WND-01**: User can run a bedtime Wind-Down sunset routine
-
-### Morning App Blocking
-
-- **BLK-01**: Anti-doomscrolling blocks selected apps each morning using FamilyControls, ManagedSettings and DeviceActivityMonitor, after Apple distribution entitlement approval
 
 ## Out of Scope
 
@@ -280,6 +277,7 @@ Which phases cover which requirements. Each requirement maps to exactly one phas
 | HKT-05 | Phase 5 | Pending |
 | WX-01 | Phase 5 | Pending |
 | WX-02 | Phase 5 | Pending |
+| BLK-01 | Phase 5 | Pending |
 | POL-01 | Phase 6 | Pending |
 | POL-02 | Phase 6 | Pending |
 | POL-03 | Phase 6 | Pending |
@@ -287,12 +285,12 @@ Which phases cover which requirements. Each requirement maps to exactly one phas
 | VAL-01 | Phase 6 | Pending |
 
 **Coverage:**
-- v1 requirements: 91 total
-- Mapped to phases: 91
+- v1 requirements: 92 total
+- Mapped to phases: 92
 - Unmapped: 0
 
-**Per phase:** Phase 1: 32, Phase 2: 14, Phase 3: 12, Phase 4: 16, Phase 5: 10, Phase 6: 5.
+**Per phase:** Phase 1: 32, Phase 2: 14, Phase 3: 14, Phase 4: 16, Phase 5: 11, Phase 6: 5.
 
 ---
 *Requirements defined: 2026-12-17*
-*Last updated: 2026-12-17 after roadmap creation*
+*Last updated: 2026-12-26 after moving BLK-01 into Phase 5 (entitlement approved)*

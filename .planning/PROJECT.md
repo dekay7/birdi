@@ -21,7 +21,7 @@ The alarm rings at the right wall-clock time, every time. Sunrise, soundscapes, 
 
 ## Requirements
 
-Full list with stable IDs and phase traceability: `.planning/REQUIREMENTS.md` (89 v1 requirements, 6 phases).
+Full list with stable IDs and phase traceability: `.planning/REQUIREMENTS.md` (92 v1 requirements, 6 phases).
 
 ### Validated
 
@@ -33,14 +33,13 @@ Full list with stable IDs and phase traceability: `.planning/REQUIREMENTS.md` (8
 - [ ] Simulated screen sunrise and pre-alarm soundscapes in Bedside Mode, with the final 6 loops + 4 tones (Phase 2)
 - [ ] Heavy Sleeper challenges (Shake, Tap, Mantra, Photo Hunt) enforced by a 30-minute backup alarm chain (Phase 3)
 - [ ] Morning Briefing with wake streak and calendar, Apple Watch haptic taps, `.birdi` export/import and reset flows (Phase 4)
-- [ ] iCloud sync, HomeKit sunrise lights and WeatherKit weather via paid entitlements (Phase 5)
+- [ ] iCloud sync, HomeKit sunrise lights, WeatherKit weather and Morning App Blocking (Screen Time) via paid/approved entitlements (Phase 5)
 - [ ] Final icon, mascot art, copy and transitions, plus the 2-week daily-driver trial (Phase 6)
 
 ### Out of Scope
 
 - Snooze (including custom snooze intervals) — intentionally omitted from v1; custom intervals are a v2 backlog item (DEC-10)
 - Wind-Down / bedtime sunset routine — deferred to v2
-- Anti-doomscrolling Morning App Blocking (FamilyControls, ManagedSettings, DeviceActivityMonitor) — deferred to v2, needs Apple distribution entitlement approval
 - Screen sunrise or pre-alarm audio outside Bedside Mode — iOS suspends background apps, so it cannot work reliably (DEC-03)
 - AlarmKit weekly repeating schedules — they cannot skip a single occurrence (DEC-01)
 - Accounts, telemetry, third-party analytics — privacy stance (DEC-13)
@@ -89,7 +88,7 @@ Full list with stable IDs and phase traceability: `.planning/REQUIREMENTS.md` (8
 | DEC-07: `LightControlService` and `WeatherProvider` protocols in BirdiShared with NoOp implementations in Phases 1-4 | Lets Phase 5 swap in HomeKit and WeatherKit without touching SunriseEngine or BriefingService | — Pending |
 | DEC-08: CloudKit-safe, versioned SwiftData schema (`BirdiSchemaV1`) from day 1 | Avoids a breaking migration when Phase 5 turns on CloudKit | — Pending |
 | DEC-09: No App Groups in Phases 1-4; display data travels in `BirdiAlarmMetadata` | Keeps early phases free of paid-entitlement plumbing while widgets still render alerts | — Pending |
-| DEC-10: Snooze omitted from v1 | Intentional product stance; Wind-Down and App Blocking also deferred | — Pending |
+| DEC-10: Snooze omitted from v1 | Intentional product stance; Wind-Down also deferred (Morning App Blocking moved to Phase 5 on 2026-12-26) | — Pending |
 | DEC-11: Name models `WakeAlarm` and `BirdiAlarmMetadata` | Avoids collisions with AlarmKit's `Alarm` and `AlarmMetadata` | — Pending |
 | DEC-12: AlarmKit ID mappings stay local per device in UserDefaults | Each device schedules independently; skip state and local IDs are never exported | — Pending |
 | DEC-13: Zero accounts, zero telemetry, zero third-party analytics; CloudKit Private Database only in Phase 5 | Privacy and ownership | — Pending |
