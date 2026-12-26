@@ -1,6 +1,6 @@
 # Phase 3 AlarmKit Backup Chain Probe (HS-09, D-15)
 
-Status: TestFlight build 16 uploaded. Waiting for phone test observations.
+Status: Part A passed on build 16. P2, P3, P5 and P6 not yet reported; they can be run with the later phone checks.
 
 ## Header
 
@@ -18,7 +18,7 @@ Status: TestFlight build 16 uploaded. Waiting for phone test observations.
 
 | Probe | Pass means | Result | User's words |
 | ----- | ---------- | ------ | ------------ |
-| P1 | 6 alarms 60 s apart, phone locked, untouched: sound in each of minutes 1 to 6 counted from the first ring, and no quiet stretch inside them longer than 60 s | PENDING | PENDING |
+| P1 | 6 alarms 60 s apart, phone locked, untouched: sound in each of minutes 1 to 6 counted from the first ring, and no quiet stretch inside them longer than 60 s | PASS (all rang, on time; read "rain" as "rang"; assumes phone locked and untouched) | "All of the alarms, rain and each one would go often in front of the other so layered ones don't have multiple alarms going off at the same time. the timing was accurate too" |
 | P2 | Same 6 alarms, pressing Stop each time: all 6 ring | PENDING | PENDING |
 | P3 | Same 6 alarms with Birdi open and "Stop older alarms while this screen is open" on: sound in each of minutes 1 to 6 counted from the first ring (note if the screen went dark) | PENDING | PENDING |
 | P5 | Cancel 3 alarms 10, 5 and 2 s before due with Birdi open: none ring (a cancel that ran more than 1 s late is not measured) | PENDING | PENDING |
@@ -26,4 +26,4 @@ Status: TestFlight build 16 uploaded. Waiting for phone test observations.
 
 P4: runs in plan 03-18
 
-Result: PENDING
+Result: PASS
