@@ -232,11 +232,8 @@ final class BedsideCoordinator {
     func handleScenePhase(_ phase: ScenePhase) {
         switch phase {
         case .background:
-            if let session {
-                session.suspend()
-            } else {
-                setRoute(nil)
-            }
+            // With no session an Active Alarm stays up for as long as its alarm rings.
+            session?.suspend()
         case .inactive:
             session?.lendBrightness()
         case .active:

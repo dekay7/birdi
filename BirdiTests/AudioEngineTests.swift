@@ -750,6 +750,23 @@ final class AudioEngineTests: XCTestCase {
         XCTAssertFalse(player.isPlaying)
     }
 
+    func testLeavingBirdiDuringARingWithNoSessionKeepsTheActiveAlarm() async throws {
+        let rig = try await makeCoordinatorRig()
+        rig.coordinator.exitBedside(.swipeUp)
+        ring(rig, rig.targetID)
+        let route = try XCTUnwrap(rig.coordinator.route)
+        XCTAssertNotEqual(route, .bedside)
+
+        rig.leave()
+        rig.comeBack()
+
+        XCTAssertEqual(rig.coordinator.route, route)
+
+        // It still closes when the ring stops.
+        ring(rig)
+        XCTAssertNil(rig.coordinator.route)
+    }
+
     func testTheBackgroundWithNoCallHoldsTheSoundAndReturningResumesIt() async throws {
         let rig = try await makeCoordinatorRig()
         let player = try XCTUnwrap(rig.players.all.first)
