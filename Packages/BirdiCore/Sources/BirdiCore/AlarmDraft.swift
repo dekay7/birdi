@@ -99,7 +99,8 @@ public struct AlarmDraft: Codable, Hashable, Sendable {
             sunriseDurationMinutes: sunrise.durationMinutes,
             wakeUpCheckEnabled: wakeUpCheckEnabled,
             wakeUpCheckDelayMinutes: wakeUpCheckDelayMinutes,
-            toneID: audio.primaryAlarmSoundID
+            toneID: audio.primaryAlarmSoundID,
+            heavySleeperEnabled: heavySleeper.isEnabled
         )
     }
 

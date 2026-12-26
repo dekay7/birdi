@@ -24,6 +24,8 @@ public struct ScheduledOccurrence: Sendable, Hashable, Codable {
     public var alarmKitID: UUID
     public var occurrence: Occurrence
 
+    /// What the alarm showed and played when it was scheduled. Nil for entries of an older build. Optional,
+    /// because the stored array is decoded all or nothing.
     public var signature: String?
 
     public init(alarmKitID: UUID, occurrence: Occurrence, signature: String? = nil) {
@@ -32,15 +34,38 @@ public struct ScheduledOccurrence: Sendable, Hashable, Codable {
         self.signature = signature
     }
 
-    public var wasScheduledWithChallenge: Bool { false }
+    /// How this alarm was scheduled, whatever is saved now. A backup only ever exists for a challenge.
+    public var wasScheduledWithChallenge: Bool {
+        if occurrence.kind == .backup { return true }
+        guard let signature,
+            let parts = try? JSONDecoder().decode([String].self, from: Data(signature.utf8)),
+            parts.count == 5, parts[0] == presentationVersion
+        else { return false }
+        return parts[4] == "1"
+    }
 }
 
-public func alarmSignature(label: String, toneID: String, sunriseMinutes: Int?, hasChallenge: Bool) -> String { "" }
+/// Raised when what an alarm shows changes for every alarm, so those already scheduled are replaced once. "2" is
+/// the "Open challenge" button.
+private let presentationVersion = "2"
+
+/// Everything of an alarm that its AlarmKit alarm carries besides the time. Encoded as a JSON array, so no
+/// label can be mistaken for a separator.
+public func alarmSignature(label: String, toneID: String, sunriseMinutes: Int?, hasChallenge: Bool) -> String {
+    let parts = [
+        presentationVersion, label, toneID, sunriseMinutes.map(String.init) ?? "", hasChallenge ? "1" : "0",
+    ]
+    // An array of strings always encodes.
+    let data = (try? JSONEncoder().encode(parts)) ?? Data()
+    return String(decoding: data, as: UTF8.self)
+}
 
 public struct ResyncPlan: Sendable, Equatable {
     public var toCancel: [ScheduledOccurrence]
     public var toSchedule: [Occurrence]
     public var unchanged: [ScheduledOccurrence]
+    /// Still due at the same time, but scheduled with an outdated signature. Schedule the new alarm before
+    /// cancelling the old one.
     public var toReplace: [ScheduledOccurrence]
 
     public init(
@@ -134,9 +159,16 @@ public func desiredOccurrences(
     return result
 }
 
+/// Entries this close to ringing are left as they are: replacing one could miss its ring.
+private let replacementMargin: TimeInterval = 120
+
 /// Pure diff between what should be scheduled and what is. Keyed on `(alarmID, fireDate, kind)`,
 /// never on the AlarmKit ID, so a time zone change (new absolute instant) becomes one cancel plus
 /// one schedule.
+///
+/// An entry whose key is wanted but whose signature differs from `signatures` goes to `toReplace`, unless it is
+/// due within `replacementMargin` of `now`. `toSchedule` has every primary and check before the first backup, so
+/// that backups never take the room of an alarm.
 public func resyncPlan(
     desired: [Occurrence], scheduled: [ScheduledOccurrence], signatures: [OccurrenceKey: String] = [:],
     now: Date? = nil
@@ -146,10 +178,17 @@ public func resyncPlan(
     var seen = Set<OccurrenceKey>()
     var toCancel: [ScheduledOccurrence] = []
     var unchanged: [ScheduledOccurrence] = []
+    var toReplace: [ScheduledOccurrence] = []
     for entry in scheduled {
         let key = entry.occurrence.key
         if desiredKeys.contains(key), seen.insert(key).inserted {
-            unchanged.append(entry)
+            let isOutdated = signatures[key].map { $0 != entry.signature } ?? false
+            let isAboutToRing = now.map { entry.occurrence.fireDate.timeIntervalSince($0) <= replacementMargin } ?? false
+            if isOutdated, !isAboutToRing {
+                toReplace.append(entry)
+            } else {
+                unchanged.append(entry)
+            }
         } else {
             // Not desired any more, or a duplicate of an entry already kept.
             toCancel.append(entry)
@@ -172,7 +211,12 @@ public func resyncPlan(
 
     return ResyncPlan(
         toCancel: toCancel.sorted(by: scheduledOrder),
-        toSchedule: toSchedule.sorted(by: occurrenceOrder),
-        unchanged: unchanged.sorted(by: scheduledOrder)
+        toSchedule: toSchedule.sorted {
+            let isBackup = ($0.kind == .backup, $1.kind == .backup)
+            if isBackup.0 != isBackup.1 { return isBackup.1 }
+            return occurrenceOrder($0, $1)
+        },
+        unchanged: unchanged.sorted(by: scheduledOrder),
+        toReplace: toReplace.sorted(by: scheduledOrder)
     )
 }

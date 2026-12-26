@@ -363,7 +363,7 @@ struct ChallengeSessionsMatchedTests {
         let now = at(22, 0, day: 21)
         #expect(matched([session()], [primary()], now: now) == [session()])
         // A backup is any occurrence of the same ref that is not the check.
-        let backup = Occurrence(alarmID: idA, fireDate: at(7, 1), kind: .primary, originalFireDate: at(7, 0))
+        let backup = Occurrence(alarmID: idA, fireDate: at(7, 1), kind: .backup, originalFireDate: at(7, 0))
         #expect(matched([session()], [backup], now: now) == [session()])
 
         let others = [check(), primary(idA, at(7, 0, day: 23)), primary(idB)]
