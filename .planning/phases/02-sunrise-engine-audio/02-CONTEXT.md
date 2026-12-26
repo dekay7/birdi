@@ -52,6 +52,7 @@ Project-level decisions DEC-01 to DEC-14 in `.planning/PROJECT.md` and the Phase
 ### Gap closure (decided 2026-12-22, after verification)
 - **D-23 (amended 2026-12-24):** Whenever Birdi stops being active during Bedside Mode, with or without a call, it writes the old brightness at once and dims again when it is active. Only the brightness is written, so auto-lock is not disturbed. Control Center, Notification Center and a call banner therefore brighten the screen until they close, which the user accepted. If iOS does not accept the write, the brightness is restored the next time Birdi is active without Bedside Mode, and the saved value is kept until then (BED-02).
 - **D-24:** A phone call never ends Bedside Mode, at any time of night, with or without pre-alarm sound. The user can minimize the call and stay in Bedside Mode. While a call is active, leaving Birdi suspends the session instead of ending it, and it resumes on return before the alarm time. No Home notice is needed for this.
+- **D-25 (2026-12-26, replaces D4 and the call-only limit in D-24):** Leaving Birdi never ends Bedside Mode, call or no call. It suspends the session (brightness and auto-lock given back, sound held) and resumes it on return before the alarm time. Swipe up, inside Birdi, is how the user ends it.
 - **D-25 (2026-12-24):** The Active Alarm shows on top of whatever is open in Birdi, in its own window above sheets, covers and alerts. Nothing underneath is closed, so unsaved edits stay.
 
 ### Claude's Discretion

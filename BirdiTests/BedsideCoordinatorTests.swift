@@ -114,14 +114,14 @@ final class BedsideCoordinatorTests: XCTestCase {
         XCTAssertNil(rig.savedBrightness)
     }
 
-    func testLeavingBirdiEndsBedsideModeAndTheNextOpenRestoresTheBrightness() {
+    func testLeavingBirdiSuspendsBedsideModeAndReturningResumesIt() {
         let rig = makeRig(brightness: 0.6)
         XCTAssertTrue(start(rig))
 
         rig.leave()
 
-        XCTAssertNil(rig.coordinator.route)
-        XCTAssertNil(rig.coordinator.session)
+        XCTAssertEqual(rig.coordinator.route, .bedside)
+        XCTAssertEqual(rig.coordinator.session?.isSuspended, true)
         XCTAssertFalse(rig.screen.isIdleTimerDisabled)
         XCTAssertEqual(rig.screen.setCalls.last, 0.6, "the restore is still tried")
         XCTAssertEqual(rig.screen.deviceBrightness, 0, "a write off the foreground does not reach the screen")
@@ -129,6 +129,9 @@ final class BedsideCoordinatorTests: XCTestCase {
 
         rig.comeBack()
 
+        XCTAssertEqual(rig.coordinator.session?.isSuspended, false)
+        XCTAssertTrue(rig.screen.isIdleTimerDisabled)
+        rig.coordinator.exitBedside(.swipeUp)
         XCTAssertEqual(rig.screen.deviceBrightness, 0.6)
         XCTAssertNil(rig.savedBrightness)
     }
@@ -399,7 +402,7 @@ final class BedsideCoordinatorTests: XCTestCase {
         XCTAssertNil(rig.savedBrightness)
     }
 
-    func testLeavingBirdiAfterTheCallIsOverEndsBedsideMode() async throws {
+    func testLeavingBirdiAfterTheCallIsOverStillResumesBedsideMode() async throws {
         let rig = makeRig(brightness: 0.6)
         let entry = try await scheduleAndObserve(rig)
         defer { rig.services.scheduler.stopObserving() }
@@ -412,11 +415,14 @@ final class BedsideCoordinatorTests: XCTestCase {
         rig.calls.hasActiveCall = false
         rig.leave()
 
-        XCTAssertNil(rig.coordinator.session)
-        XCTAssertNil(rig.coordinator.route)
+        XCTAssertEqual(rig.coordinator.session?.isSuspended, true)
+        XCTAssertEqual(rig.coordinator.route, .bedside)
 
+        rig.clock.now = rig.tuesday7.addingTimeInterval(-600)
         rig.comeBack()
 
+        XCTAssertEqual(rig.coordinator.session?.isSuspended, false)
+        rig.coordinator.exitBedside(.swipeUp)
         XCTAssertEqual(rig.screen.deviceBrightness, 0.6)
         XCTAssertNil(rig.savedBrightness)
     }

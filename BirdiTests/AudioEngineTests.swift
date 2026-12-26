@@ -750,16 +750,21 @@ final class AudioEngineTests: XCTestCase {
         XCTAssertFalse(player.isPlaying)
     }
 
-    func testTheBackgroundWithNoCallStillEndsBedsideMode() async throws {
+    func testTheBackgroundWithNoCallHoldsTheSoundAndReturningResumesIt() async throws {
         let rig = try await makeCoordinatorRig()
+        let player = try XCTUnwrap(rig.players.all.first)
 
         rig.leave()
 
-        XCTAssertNil(rig.coordinator.session)
-        XCTAssertNil(rig.coordinator.route)
+        XCTAssertEqual(rig.coordinator.session?.isSuspended, true)
+        XCTAssertEqual(player.calls.last, .hold)
+        XCTAssertFalse(player.isPlaying)
 
         rig.comeBack()
 
+        XCTAssertEqual(rig.coordinator.session?.isSuspended, false)
+        XCTAssertTrue(player.isPlaying)
+        rig.coordinator.exitBedside(.swipeUp)
         XCTAssertEqual(rig.screen.deviceBrightness, 0.6)
         XCTAssertNil(rig.savedBrightness)
     }

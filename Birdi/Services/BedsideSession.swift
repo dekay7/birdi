@@ -90,8 +90,8 @@ final class BedsideSession {
     let fireDate: Date
     /// True from a successful `enter()` until `exit(_:)`.
     private(set) var isActive = false
-    /// True while Birdi is in the background for a phone call: the screen is given back, the session and its
-    /// sound, if it has one, stay (D-24, AUD-03).
+    /// True while Birdi is in the background: the screen is given back, the session and its sound, if it has
+    /// one, stay (D-25, AUD-03).
     private(set) var isSuspended = false
     /// True while a tap has the clock brightened with the alarm time and the exit hint (D-06).
     private(set) var isPeeking = false
@@ -273,7 +273,7 @@ final class BedsideSession {
         startAudio(alarm: alarm, window: window)
     }
 
-    // MARK: Background during a call (D-24, AUD-03)
+    // MARK: Background (D-25, AUD-03)
 
     /// Gives the screen back as an exit does, but keeps the session, and its sound if it has one, for
     /// `resume()`. The tick loop stops, so nothing ticks while suspended. The sound is held, because iOS silences
