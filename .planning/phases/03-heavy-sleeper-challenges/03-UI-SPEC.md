@@ -17,16 +17,14 @@ Sources: `[D-nn]` 03-CONTEXT decision, `[P2 ...]` the approved Phase 2 UI-SPEC, 
 
 **Design goal:** someone groggy, in a dark room, holding the phone at arm's length. One instruction, one large number and one large control per screen.
 
-### Assumptions awaiting the user
+### Ring timing, confirmed by the user on 2026-12-26
 
-The contract follows the research's recommendation. All copy stays true whichever way these are decided.
-
-| # | Assumption | Effect on this contract |
-|---|------------|-------------------------|
-| U1 | Rings resume 1 to 2 minutes after progress stops, not exactly 60 s [R:Open Question 3] | No screen shows a countdown to the next ring or names a number of seconds or minutes |
-| U2 | "Ends at 30 minutes" means no new ring starts after 30 minutes; a ring already sounding may run on if Birdi is not running [R:Open Question 2] | Editor copy says "for up to 30 minutes" about ringing again. The HS-10 text is shown only once 30 minutes have passed |
-| U3 | A Wake-Up Check's rings end 30 minutes after the original alarm [R:Open Question 4] | No copy gives the Wake-Up Check its own 30 minutes |
-| U4 | The backup chain still depends on a phone test [R:A1] | Copy says the alarm "can" or "may" ring again, never "will ring every minute" |
+| Decision | Effect on this contract |
+|----------|-------------------------|
+| D-16: rings resume 1 to 2 minutes after progress stops | No screen shows a countdown to the next ring or names a number of seconds or minutes |
+| D-17: no new ring starts at or after 30 minutes; the last one may run on if Birdi is closed and nobody touches the phone | Editor copy says "for up to 30 minutes" about ringing again. The HS-10 text is shown only once 30 minutes have passed |
+| D-18: a Wake-Up Check's rings end 30 minutes after the original alarm | No copy gives the Wake-Up Check its own 30 minutes |
+| D-15: the backup chain is tested on the phone first [R:A1] | Still open. Copy says the alarm "can" or "may" ring again, never "will ring every minute" |
 
 If the phone test changes DEC-02, the screens here still apply. Only the scheduling behind them changes.
 
@@ -527,7 +525,7 @@ Applicable state considerations resolved: 14 covered, 5 backstop, 2 unresolved. 
 
 ## Points to Raise with the User
 
-None blocks planning. U1 to U4 at the top come first.
+None blocks planning.
 
 1. **The HS-10 text can be wrong.** "Your next alarm is still set." is not true when a one-time alarm was the only alarm. The exact text is used as required. A shorter version for that case would be "Birdi stopped ringing after 30 minutes."
 2. **Photo picker and Camera app:** leaving Birdi to take the photo lets the alarm ring again, and the copy says so.
