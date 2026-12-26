@@ -341,7 +341,7 @@ final class BedsideCoordinator {
                 if let info = activeAlarmInfo, info.alarmKitID == id, let shown = info.challenge,
                     services.challenges.session(for: shown.ref) != nil
                 {
-                    services.challenges.startChallenge()
+                    services.challenges.ringEnded()
                     continue
                 }
                 if route == .challenge { continue }

@@ -99,6 +99,13 @@ final class ChallengeCoordinator {
     /// `opening` means the user is opening Birdi.
     func evaluate(opening: Bool = false) {
         guard let services else { return }
+        var requested = false
+        if launch.requestCount != seenRequests {
+            seenRequests = launch.requestCount
+            // The id is only a hint: the records decide what appears.
+            _ = launch.take()
+            requested = true
+        }
         let now = services.scheduler.now()
         var showing: OccurrenceRef?
         if case .challenge(let shown)? = screen { showing = shown.ref }
@@ -115,13 +122,22 @@ final class ChallengeCoordinator {
             }
         }
 
+        if opening || requested, let active {
+            open(active, withoutFade: true)
+        }
         updateScreenHold()
     }
 
-    /// Start challenge on the ringing screen, or the ring ending while Birdi is open.
+    /// Start challenge on the ringing screen. The tap shows that Birdi is on screen.
     func startChallenge() {
-        guard let services else { return }
         isSceneActive = true
+        ringEnded()
+    }
+
+    /// The ring of an unfinished challenge ended. The challenge takes over, also off screen, where it stops and
+    /// holds nothing.
+    func ringEnded() {
+        guard let services else { return }
         let records = records()
         guard let active = ChallengeSessions.active(records, now: services.scheduler.now(), showing: nil) else {
             return
@@ -292,7 +308,22 @@ final class ChallengeCoordinator {
 
     // MARK: Scene and tick
 
-    func handleScenePhase(_ phase: ScenePhase) {}
+    func handleScenePhase(_ phase: ScenePhase) {
+        switch phase {
+        case .background:
+            wasInBackground = true
+            isSceneActive = false
+            stopTicking()
+            updateScreenHold()
+        case .active:
+            let opening = wasInBackground
+            wasInBackground = false
+            isSceneActive = true
+            evaluate(opening: opening)
+        default:
+            break
+        }
+    }
 
     /// Once a second while the challenge is on screen: the deadline and the next backup.
     func tick() {}
@@ -330,7 +361,7 @@ final class ChallengeCoordinator {
     /// The records, or none while Birdi may not ring alarms: then nothing rang, so nothing is unfinished
     /// (HS-14). The resync that follows removes them.
     private func records() -> [ChallengeSession] {
-        guard services != nil else { return [] }
+        guard let services, services.engine.authorization != .denied else { return [] }
         return (try? store.load()) ?? []
     }
 
