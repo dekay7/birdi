@@ -364,4 +364,293 @@ final class BackupChainSchedulerTests: XCTestCase {
         XCTAssertTrue(try c.sessions().isEmpty)
         XCTAssertTrue(c.engine.scheduled.isEmpty)
     }
+
+    // MARK: A running chain survives every resync
+
+    /// A one-time alarm, scheduled, with the clock moved to `minute` and everything due until then rung and
+    /// stopped.
+    private func stageARing(minute: Int = 3, check: Bool = false) async throws -> (c: ChainHarness, alarm: WakeAlarm) {
+        let c = try ChainHarness()
+        let alarm = try c.alarm(check: check)
+        await c.resync()
+        c.h.clock.now = c.t(minute, 30)
+        await c.ringDue()
+        return (c, alarm)
+    }
+
+    /// The same with a Wake-Up Check at 07:06, finished at 07:03.
+    private func stageAFinishedAlarmWithACheck() async throws -> (c: ChainHarness, alarm: WakeAlarm) {
+        let (c, alarm) = try await stageARing(check: true)
+        try c.complete()
+        await c.resync()
+        return (c, alarm)
+    }
+
+    func testAResyncDuringTheRingKeepsTheChainOfAOneTimeAlarm() async throws {
+        let (c, alarm) = try await stageARing()
+        let cancelled = c.engine.cancelledIDs.count
+
+        await c.resync()
+
+        XCTAssertFalse(alarm.isEnabled)
+        XCTAssertEqual(c.engine.cancelledIDs.count, cancelled)
+        XCTAssertEqual(c.live(.backup), (4...29).map { c.t($0) })
+    }
+
+    func testACancelledSlotIsNotScheduledAgain() async throws {
+        let c = try ChainHarness()
+        try c.alarm()
+        await c.resync()
+        let slot = c.t(5)
+        let entry = try XCTUnwrap(c.entries(.backup).first { $0.occurrence.fireDate == slot })
+        let ref = entry.occurrence.ref
+        c.records.update(ref) { $0.cancelledSlots = [slot] }
+        await c.engine.cancel(id: entry.alarmKitID)
+
+        await c.resync()
+        await c.resync()
+
+        XCTAssertEqual(c.count(at: slot), 0)
+        XCTAssertEqual(c.live(.backup).count, 28)
+    }
+
+    func testAFinishedChallengeWithoutACheckEndsTheChain() async throws {
+        let (c, _) = try await stageARing()
+        try c.complete()
+
+        await c.resync()
+
+        XCTAssertTrue(c.ahead(.backup).isEmpty)
+        XCTAssertTrue(c.engine.scheduled.isEmpty)
+    }
+
+    func testTheCheckAndTheBackupsAfterItStayUntilItIsAnswered() async throws {
+        let (c, _) = try await stageAFinishedAlarmWithACheck()
+
+        XCTAssertEqual(c.ahead(.wakeUpCheck), [c.t(6)])
+        XCTAssertEqual(c.ahead(.backup), (7...29).map { c.t($0) })
+
+        let ref = try XCTUnwrap(try c.session()).ref
+        c.h.scheduler.handledProvider = { HandledOccurrences(resolvedWakeUpChecks: [ref]) }
+        await c.resync()
+
+        XCTAssertTrue(c.engine.scheduled.isEmpty)
+    }
+
+    func testAFinishedAlarmStaysFinishedWhenItsCheckGoesAway() async throws {
+        let changes: [(String, @MainActor (ChainHarness, WakeAlarm) async throws -> Void)] = [
+            ("alarm deleted", { c, alarm in
+                c.h.context.delete(alarm)
+                try c.h.context.save()
+                await c.resync()
+            }),
+            ("check turned off", { c, alarm in
+                try c.edit(alarm) { $0.wakeUpCheckEnabled = false }
+                await c.resync()
+            }),
+            ("no notifications", { c, _ in
+                c.h.scheduler.includeWakeUpChecks = false
+                await c.resync()
+            }),
+            ("ring alarms off", { c, _ in
+                await c.h.scheduler.setRingAlarmsOnThisDevice(false)
+            }),
+        ]
+        for (name, change) in changes {
+            let (c, alarm) = try await stageAFinishedAlarmWithACheck()
+            c.h.clock.now = c.t(4)
+
+            try await change(c, alarm)
+
+            XCTAssertTrue(c.engine.scheduled.isEmpty, name)
+            XCTAssertNotNil(try c.session(), name)
+            XCTAssertNil(try c.session()?.checkAt, name)
+            XCTAssertFalse(try c.isActive(at: c.t(6)), name)
+            XCTAssertFalse(try c.isActive(at: c.t(7)), name)
+        }
+    }
+
+    func testAPassWithoutPermissionCancelsNothing() async throws {
+        let (c, _) = try await stageAFinishedAlarmWithACheck()
+        c.h.clock.now = c.t(4)
+        let cancelled = c.engine.cancelledIDs
+        let held = Set(c.engine.scheduled.keys)
+        c.engine.authorization = .denied
+
+        await c.resync()
+
+        XCTAssertEqual(c.engine.cancelledIDs, cancelled)
+        XCTAssertEqual(Set(c.engine.scheduled.keys), held)
+        XCTAssertNil(try c.session()?.checkAt)
+        XCTAssertFalse(try c.isActive(at: c.t(6)))
+        XCTAssertFalse(try c.isActive(at: c.t(7)))
+    }
+
+    func testAnAlarmThatStartsRingingDuringThePassKeepsItsChain() async throws {
+        let c = try ChainHarness()
+        let alarm = try c.alarm()
+        await c.resync()
+        let primary = try XCTUnwrap(c.entries(.primary).first)
+        c.h.clock.now = c.t(0, -0.1)
+        let clock = c.h.clock
+        let engine = c.engine
+        let ringAt = c.t()
+        engine.beforeLiveRead = {
+            engine.setState(.alerting, for: primary.alarmKitID)
+            clock.now = ringAt
+        }
+
+        await c.resync()
+
+        XCTAssertFalse(alarm.isEnabled)
+        XCTAssertNotNil(try c.session())
+        XCTAssertEqual(c.live(.backup), (1...29).map { c.t($0) })
+        XCTAssertTrue(c.engine.cancelledIDs.isEmpty)
+        // Birdi was killed: another reader of the same defaults opens the challenge.
+        let again = try ChallengeSessionStore(defaults: c.h.defaults).load()
+        XCTAssertNotNil(ChallengeSessions.active(again, now: c.t(0, 30), showing: nil))
+    }
+
+    func testAnAlarmStartingDuringThePassGetsNoSecondAlarmForItsMinute() async throws {
+        for (minute, kind) in [(6, OccurrenceKind.wakeUpCheck), (8, OccurrenceKind.backup)] {
+            let (c, _) = try await stageARing(check: true)
+            await c.resync()
+            c.h.clock.now = c.t(minute, -0.1)
+            await c.ringDue()
+            let entry = try XCTUnwrap(c.entries(kind).first { $0.occurrence.fireDate == c.t(minute) })
+            let before = try c.sessions()
+            let clock = c.h.clock
+            let engine = c.engine
+            let ringAt = c.t(minute)
+            engine.beforeLiveRead = {
+                engine.setState(.alerting, for: entry.alarmKitID)
+                clock.now = ringAt
+            }
+
+            await c.resync()
+
+            XCTAssertEqual(c.count(at: c.t(minute)), 1, "minute \(minute)")
+            XCTAssertFalse(c.engine.cancelledIDs.contains(entry.alarmKitID), "minute \(minute)")
+            XCTAssertEqual(try c.sessions(), before, "minute \(minute)")
+        }
+    }
+
+    func testNoBackupSharesTheMinuteOfARetainedCheck() async throws {
+        let (c, _) = try await stageARing(check: true)
+
+        await c.resync()
+
+        XCTAssertEqual(c.count(at: c.t(6)), 1)
+        XCTAssertEqual(c.ahead(.wakeUpCheck), [c.t(6)])
+        let calls = c.engine.scheduleCallCount
+        let cancelled = c.engine.cancelledIDs.count
+        await c.resync()
+        await c.resync()
+        XCTAssertEqual(c.engine.scheduleCallCount, calls)
+        XCTAssertEqual(c.engine.cancelledIDs.count, cancelled)
+    }
+
+    func testRemovingTheCheckOfAFinishedAlarmEndsItsChain() async throws {
+        let (c, _) = try await stageAFinishedAlarmWithACheck()
+        c.h.clock.now = c.t(4)
+        let check = try XCTUnwrap(c.entries(.wakeUpCheck).first)
+
+        await c.h.scheduler.removeCheck(check)
+
+        XCTAssertTrue(c.engine.scheduled.isEmpty)
+        XCTAssertTrue(c.entries(.wakeUpCheck).isEmpty)
+        XCTAssertFalse(try c.isActive(at: c.t(6)))
+    }
+
+    func testRemovingTheCheckOfAnUnfinishedAlarmGivesItsMinuteABackup() async throws {
+        let (c, _) = try await stageARing(check: true)
+        await c.resync()
+        c.h.clock.now = c.t(4)
+        await c.ringDue()
+        let before = Set(c.entries(.backup).filter { $0.occurrence.fireDate > c.t(4) }.map(\.alarmKitID))
+        let check = try XCTUnwrap(c.entries(.wakeUpCheck).first)
+
+        await c.h.scheduler.removeCheck(check)
+
+        XCTAssertTrue(c.entries(.wakeUpCheck).isEmpty)
+        XCTAssertEqual(c.count(at: c.t(6)), 1)
+        XCTAssertEqual(c.ahead(.backup), (5...29).map { c.t($0) })
+        XCTAssertTrue(before.isSubset(of: Set(c.engine.scheduled.keys)))
+    }
+
+    func testFinishingWhileAPassSchedulesStopsTheBackups() async throws {
+        let c = try ChainHarness()
+        try c.alarm()
+        let records = c.records
+        let ringAt = c.t()
+        let fifth = c.t(5)
+        let now = c.h.clock.now
+        c.engine.onSchedule = { request in
+            guard request.fireDate == fifth, let session = try? records.load().first else { return }
+            XCTAssertEqual(session.alarmTime, ringAt)
+            records.update(session.ref) { $0.complete(now: now) }
+        }
+
+        await c.resync()
+
+        XCTAssertEqual(c.live(.backup), (1...5).map { c.t($0) })
+        await c.resync()
+        XCTAssertTrue(c.live(.backup).isEmpty)
+    }
+
+    func testAnAlertingBackupIsNeverCancelled() async throws {
+        let (c, _) = try await stageARing()
+        c.h.clock.now = c.t(4)
+        let ringing = try XCTUnwrap(c.entries(.backup).first { $0.occurrence.fireDate == c.t(4) })
+        c.engine.setState(.alerting, for: ringing.alarmKitID)
+        try c.complete()
+
+        await c.resync()
+
+        XCTAssertFalse(c.engine.cancelledIDs.contains(ringing.alarmKitID))
+        XCTAssertTrue(c.ahead(.backup).isEmpty)
+    }
+
+    func testHeavySleeperTurnedOnAfterTheRingStartsNoChallengeToday() async throws {
+        for stillRinging in [false, true] {
+            let c = try ChainHarness()
+            let alarm = try c.alarm(heavy: false, daily: true, check: true)
+            await c.resync()
+            let primary = try XCTUnwrap(c.entries(.primary).first)
+            c.h.clock.now = c.t()
+            if stillRinging {
+                c.engine.setState(.alerting, for: primary.alarmKitID)
+            } else {
+                await c.ringDue()
+                await c.resync()
+            }
+            c.h.clock.now = c.t(3)
+
+            try c.edit(alarm) { $0.heavySleeper.isEnabled = true }
+            await c.resync()
+
+            let name = "still ringing \(stillRinging)"
+            XCTAssertNil(try c.session(), name)
+            XCTAssertFalse(try c.isActive(at: c.t(3)), name)
+            XCTAssertFalse(
+                ChallengeSessions.isLocked(alarmID: alarm.id, in: try c.sessions(), now: c.t(3)), name)
+            XCTAssertEqual(c.count(at: c.t(6)), 1, name)
+            XCTAssertEqual(c.count(at: c.t(4)), 0, name)
+            XCTAssertNotNil(try c.session(c.t(1440)), name)
+            XCTAssertTrue(c.live(.backup).contains(c.t(1441)), name)
+        }
+    }
+
+    func testALostRecordComesBackWhileItsBackupsAreLive() async throws {
+        let (c, _) = try await stageARing()
+        await c.resync()
+        c.h.defaults.removeObject(forKey: "birdi.challengeSessions.v1")
+        let cancelled = c.engine.cancelledIDs.count
+
+        await c.resync()
+
+        XCTAssertNotNil(try c.session())
+        XCTAssertEqual(c.ahead(.backup), (4...29).map { c.t($0) })
+        XCTAssertEqual(c.engine.cancelledIDs.count, cancelled)
+    }
 }

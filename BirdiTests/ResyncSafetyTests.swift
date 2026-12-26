@@ -383,6 +383,33 @@ final class ResyncSafetyTests: XCTestCase {
         XCTAssertEqual(published?.count, 10, "emitLiveAlarms still publishes the live set")
     }
 
+    // MARK: Challenge record gate (HS-09)
+
+    func testUnreadableChallengeRecordsCancelNoBackup() async throws {
+        let c = try ChainHarness()
+        try c.alarm()
+        try c.alarm(daily: true, hour: 9)
+        await c.resync()
+        c.h.clock.now = c.t(3, 30)
+        await c.ringDue()
+        await c.resync()
+        let backups = Set(c.entries(.backup).map(\.alarmKitID))
+        XCTAssertFalse(backups.isEmpty)
+        c.h.defaults.set(Data("x".utf8), forKey: "birdi.challengeSessions.v1")
+        try c.alarm(heavy: false, hour: 11)
+
+        await c.resync()
+
+        XCTAssertTrue(backups.isDisjoint(with: c.engine.cancelledIDs))
+        XCTAssertEqual(c.count(at: c.t(240)), 1)
+        XCTAssertNotNil(c.h.scheduler.lastIssue)
+        XCTAssertNotNil(try c.session(), "the ringing alarm has its record again")
+        XCTAssertNotNil(try c.session(c.t(120)))
+        await c.resync()
+        XCTAssertTrue(backups.isDisjoint(with: c.engine.cancelledIDs))
+        XCTAssertNil(c.h.scheduler.lastIssue)
+    }
+
     // MARK: Home banner mapping (SCHED-07)
 
     func testTheBannerPutsAStorageFailureFirstEvenWhenPermissionIsDenied() async throws {

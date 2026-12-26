@@ -68,6 +68,10 @@ final class FakeAlarmEngine: AlarmEngine {
     var failureForRequest: ((EngineAlarmRequest) -> AlarmEngineError?)?
     /// Set to make `readLiveAlarms` fail with this error, like an AlarmKit list that cannot be read.
     var liveReadFailure: AlarmEngineError?
+    /// Runs once, inside the next `readLiveAlarms`, to play something that happens while a pass waits for it.
+    var beforeLiveRead: (() -> Void)?
+    /// Runs inside every `schedule` call, to play something that happens while a pass is scheduling.
+    var onSchedule: ((EngineAlarmRequest) -> Void)?
     private(set) var scheduled: [UUID: EngineAlarmRequest] = [:]
     private(set) var requestCount = 0
     private(set) var scheduleCallCount = 0
@@ -95,6 +99,7 @@ final class FakeAlarmEngine: AlarmEngine {
         scheduleCallCount += 1
         // Suspend once so a resync pass takes more than one turn of the main actor.
         await Task.yield()
+        onSchedule?(request)
         guard authorization == .authorized else { throw AlarmEngineError.notAuthorized }
         if let limit, scheduled.count >= limit { throw AlarmEngineError.maximumLimitReached }
         if let scheduleFailure { throw scheduleFailure }
@@ -119,6 +124,9 @@ final class FakeAlarmEngine: AlarmEngine {
 
     func readLiveAlarms() async throws -> [LiveAlarm] {
         if let liveReadFailure { throw liveReadFailure }
+        let pending = beforeLiveRead
+        beforeLiveRead = nil
+        pending?()
         return liveSnapshot()
     }
 

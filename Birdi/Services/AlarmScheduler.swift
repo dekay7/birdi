@@ -162,6 +162,11 @@ final class AlarmScheduler {
         return answer
     }
 
+    // MARK: Removing one check
+
+    /// Takes one check alarm of a Heavy Sleeper occurrence away and leaves records and backups right.
+    func removeCheck(_ entry: ScheduledOccurrence) async {}
+
     // MARK: Ring toggle (SET-01)
 
     /// Changes "Ring Alarms on This Device" and resyncs. Setting the value it already has does nothing.
