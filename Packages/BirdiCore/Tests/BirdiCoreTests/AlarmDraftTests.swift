@@ -142,14 +142,28 @@ struct AlarmDraftTests {
         #expect(draft.validated().audio.preAlarmSoundID == nil)
     }
 
-    @Test func heavySleeperTargetCountIsAtLeastOne() {
+    @Test func d11AZeroOrNegativeHeavySleeperCountBecomesTwentyFive() {
         var draft = AlarmDraft.newAlarm()
         draft.heavySleeper.targetCount = 0
-        #expect(draft.validated().heavySleeper.targetCount == 1)
+        #expect(draft.validated().heavySleeper.targetCount == 25)
         draft.heavySleeper.targetCount = -4
-        #expect(draft.validated().heavySleeper.targetCount == 1)
+        #expect(draft.validated().heavySleeper.targetCount == 25)
+    }
+
+    @Test func d11ACountOfSeventyFiveBecomesFifty() {
+        var draft = AlarmDraft.newAlarm()
         draft.heavySleeper.targetCount = 75
-        #expect(draft.validated().heavySleeper.targetCount == 75)
+        #expect(draft.validated().heavySleeper.targetCount == 50)
+    }
+
+    @Test func validatedStoresANormalizedHeavySleeperConfig() {
+        var draft = AlarmDraft.newAlarm()
+        draft.heavySleeper.targetCount = 201
+        draft.heavySleeper.mantraPhrase = "  wake up  "
+        let valid = draft.validated()
+        #expect(valid.heavySleeper.targetCount == 200)
+        #expect(valid.heavySleeper.mantraPhrase == HeavySleeperConfig.defaultPhrase)
+        #expect(valid.validated() == valid)
     }
 
     @Test func validatedIsIdempotent() {

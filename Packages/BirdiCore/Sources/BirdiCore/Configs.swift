@@ -113,6 +113,15 @@ public struct AudioConfig: Codable, Hashable, Sendable {
 }
 
 public struct HeavySleeperConfig: Codable, Hashable, Sendable {
+    public static let countOptions: [Int] = []
+    public static let defaultPhrase = ""
+    public static let maxPhraseLength = 0
+    public static let minPhraseWords = 0
+
+    public static func nearestCount(_ value: Int) -> Int { value }
+    public static func wordCount(_ phrase: String) -> Int { 0 }
+    public func normalized() -> HeavySleeperConfig { self }
+
     public var isEnabled: Bool
     public var challengeType: ChallengeType
     /// Default 50 for .shake and .tap.
