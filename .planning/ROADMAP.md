@@ -213,3 +213,35 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 **Deferred at:** 2026-12-22 during /gsd-verify-work 2 session completion
 **Follow-ups:**
 - [ ] Test 5: for some reason the alarm volumes have been less than that of the backgriund noise, which is fine but is the alarm volume separate? we might have to include a slider for this in the app (deferred 2026-12-22)
+
+### Phase 999.3: Follow-up — Phase 02 deferred UAT follow-up: Test 12 (BACKLOG)
+
+**Goal:** Resolve the UAT checkpoint deferred during Phase 02 verification
+**Source phase:** 02
+**Deferred at:** 2026-12-26, to be tested after the app is complete
+**Follow-ups:**
+- [ ] Test 12: VoiceOver: double tap Slide to Wake closes the Active Alarm screen (deferred 2026-12-26)
+
+### Phase 999.4: Follow-up — Phase 02 deferred UAT follow-up: Test 15 (BACKLOG)
+
+**Goal:** Resolve the UAT checkpoint deferred during Phase 02 verification
+**Source phase:** 02
+**Deferred at:** 2026-12-26, to be tested after the app is complete
+**Follow-ups:**
+- [ ] Test 15: Bedside Mode closes itself near 15% battery and Home shows the paused notice (deferred 2026-12-26)
+
+### Phase 999.5: Follow-up — Phase 02 deferred UAT follow-up: Test 21 (BACKLOG)
+
+**Goal:** Resolve the UAT checkpoint deferred during Phase 02 verification
+**Source phase:** 02
+**Deferred at:** 2026-12-26, to be tested after the app is complete
+**Follow-ups:**
+- [ ] Test 21: VoiceOver: exit controls stay reachable during the sunrise (deferred 2026-12-26)
+
+### Phase 999.6: Follow-up — Phase 02 deferred UAT follow-up: Test 23 (BACKLOG)
+
+**Goal:** Resolve the UAT checkpoint deferred during Phase 02 verification
+**Source phase:** 02
+**Deferred at:** 2026-12-26, to be tested after the app is complete
+**Follow-ups:**
+- [ ] Test 23: Updating over an old build keeps alarms with removed sounds working (deferred 2026-12-26)
