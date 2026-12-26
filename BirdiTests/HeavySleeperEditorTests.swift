@@ -224,4 +224,52 @@ final class HeavySleeperEditorTests: XCTestCase {
         XCTAssertTrue(services.challengeEnvironment.permissions is FakeChallengePermissions)
         XCTAssertTrue(services.challengeEnvironment.speechModel is FakeSpeechModel)
     }
+
+    // MARK: Phrase, objects and the Privacy Photo Picker (HS-01)
+
+    func testObjectsToggleInCatalogOrder() {
+        let added = PhotoObjectList.toggled("microwave", in: ["shoe", "mug"])
+        XCTAssertEqual(added, ["mug", "shoe", "microwave"])
+        XCTAssertEqual(PhotoObjectList.toggled("mug", in: added), ["shoe", "microwave"])
+    }
+
+    func testTheLastObjectCannotBeTurnedOff() {
+        XCTAssertEqual(PhotoObjectList.toggled("shoe", in: ["shoe"]), ["shoe"])
+        XCTAssertEqual(PhotoObjectList.toggled("chair", in: ["shoe"]), ["shoe", "chair"])
+    }
+
+    func testAShortPhraseShowsItsLineAndALongOneIsCut() {
+        XCTAssertEqual(HeavySleeperSection.phraseLine(for: "wake up"), ChallengeText.phraseTooShort)
+        XCTAssertEqual(HeavySleeperSection.phraseLine(for: "I am up"), ChallengeText.phraseLine)
+        let long = String(repeating: "a", count: 100)
+        XCTAssertEqual(HeavySleeperSection.limited(long + "b"), long)
+        XCTAssertEqual(HeavySleeperSection.limited("wake up"), "wake up")
+    }
+
+    func testSavingAShortPhraseStoresTheDefaultPhrase() async throws {
+        let r = try RecorderHarness()
+        var draft = AlarmDraft.newAlarm()
+        draft.heavySleeper.isEnabled = true
+        draft.heavySleeper.challengeType = .mantra
+        draft.heavySleeper.mantraPhrase = "wake up"
+
+        await r.library.create(draft.validated())
+
+        let saved = try XCTUnwrap(try r.alarms().first)
+        XCTAssertEqual(saved.draft.heavySleeper.mantraPhrase, HeavySleeperConfig.defaultPhrase)
+    }
+
+    func testTurningThePhotoPickerOffAsksForTheCamera() async {
+        let rig = Rig()
+        rig.permissions.answers[.camera] = .authorized
+        let box = box(.photoHunt, picker: true)
+
+        await rig.model.photoPickerChanged(to: true, draft: binding(box))
+        XCTAssertTrue(rig.permissions.requested.isEmpty)
+
+        box.draft.heavySleeper.usePrivacyPhotoPicker = false
+        await rig.model.photoPickerChanged(to: false, draft: binding(box))
+        XCTAssertEqual(rig.permissions.requested, [.camera])
+        XCTAssertEqual(box.draft.heavySleeper.challengeType, .photoHunt)
+    }
 }

@@ -47,6 +47,10 @@ struct HeavySleeperSection: View {
         )
     }
 
+    static func phraseLine(for phrase: String) -> String { "" }
+
+    static func limited(_ phrase: String) -> String { "" }
+
     @ViewBuilder
     private func view(for row: Row) -> some View {
         switch row {
