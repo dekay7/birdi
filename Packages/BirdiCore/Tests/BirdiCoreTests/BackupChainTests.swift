@@ -132,3 +132,103 @@ struct BackupChainSlotTests {
         #expect(AlarmSpec(heavySleeperEnabled: true).heavySleeperEnabled)
     }
 }
+
+/// SplitMix64, so every run of the simulation is the same.
+private struct SeededGenerator: RandomNumberGenerator {
+    var state: UInt64 = 2026
+
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+}
+
+/// One morning: Birdi checks once a second and after every attempt, until `stop`. Returns the slots that still
+/// ring, and the last attempt before `stop`.
+private func morning(
+    stop: Double, using generator: inout SeededGenerator
+) -> (ringing: [Double], lastProgress: Double?) {
+    let alarm = at(7, 0)
+    var scheduled = BackupChain.slots(alarmTime: alarm)
+    var lastProgress: Date?
+    var tick = Double.random(in: 0..<1, using: &generator)
+    var attempt = Double.random(in: 0..<90, using: &generator)
+    while min(tick, attempt) <= stop {
+        let isAttempt = attempt < tick
+        let now = alarm.addingTimeInterval(min(tick, attempt))
+        if isAttempt {
+            lastProgress = now
+            // Mostly quick attempts, sometimes a long pause.
+            let long = Double.random(in: 0..<1, using: &generator) < 0.05
+            attempt += Double.random(in: long ? 30..<150 : 0.2..<8, using: &generator)
+        } else {
+            tick += 1
+        }
+        if let cancel = BackupChain.nextToCancel(scheduled: scheduled, now: now, lastProgressAt: lastProgress) {
+            scheduled.removeAll { $0 == cancel }
+        }
+    }
+    return (scheduled.map { $0.timeIntervalSince(alarm) }, lastProgress.map { $0.timeIntervalSince(alarm) })
+}
+
+@Suite("Backup chain: pausing while the user is busy (D-01)")
+struct BackupChainPauseTests {
+    private let alarm = at(7, 0)
+
+    private func next(_ away: Double, progressAge: Double?) -> Date? {
+        // The slot at 07:05 is `away` seconds ahead, and the last progress `progressAge` seconds old.
+        let now = at(7, 5).addingTimeInterval(-away)
+        return BackupChain.nextToCancel(
+            scheduled: [at(7, 6), at(7, 5), at(7, 4)], now: now,
+            lastProgressAt: progressAge.map { now.addingTimeInterval(-$0) })
+    }
+
+    @Test func onlyTheNextSlotAndOnlyShortlyBeforeItIsDue() {
+        #expect(next(10, progressAge: 30) == at(7, 5))
+        #expect(next(10.1, progressAge: 30) == nil)
+        #expect(BackupChain.lead == 10)
+    }
+
+    @Test func progressHasToBeFresherThanAMinuteAtTheSlot() {
+        #expect(next(5, progressAge: 55) == nil)
+        #expect(next(5, progressAge: 54.9) == at(7, 5))
+        #expect(BackupChain.quiet == 60)
+    }
+
+    @Test func nothingWithoutProgressOrWithoutAFutureSlot() {
+        #expect(next(5, progressAge: nil) == nil)
+        #expect(BackupChain.nextToCancel(scheduled: [at(7, 1)], now: at(7, 2), lastProgressAt: at(7, 2)) == nil)
+        #expect(BackupChain.nextToCancel(scheduled: [], now: at(7, 2), lastProgressAt: at(7, 2)) == nil)
+    }
+
+    @Test func in4000MorningsTheRingsResumeOneToTwoMinutesAfterProgressStops() {
+        var generator = SeededGenerator()
+        var checked = 0
+        for _ in 0..<4000 {
+            let stop = Double.random(in: 1..<1600, using: &generator)
+            let run = morning(stop: stop, using: &generator)
+            #expect(run.ringing.allSatisfy { $0 < 1800 })
+            guard let last = run.lastProgress, let ring = run.ringing.first(where: { $0 > last }) else { continue }
+            checked += 1
+            #expect(ring - last >= 60 && ring - last <= 120, "rang \(ring - last) s after the last progress")
+        }
+        #expect(checked > 3000)
+    }
+
+    @Test func in4000MorningsAKilledBirdiRingsWithin70Seconds() {
+        var generator = SeededGenerator()
+        var checked = 0
+        for _ in 0..<4000 {
+            let kill = Double.random(in: 1..<1600, using: &generator)
+            // Nothing is cancelled after the kill, so what is still scheduled then rings.
+            let run = morning(stop: kill, using: &generator)
+            guard let ring = run.ringing.first(where: { $0 > kill }) else { continue }
+            checked += 1
+            #expect(ring - kill <= 70, "rang \(ring - kill) s after the kill")
+        }
+        #expect(checked > 3000)
+    }
+}

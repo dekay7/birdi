@@ -30,6 +30,11 @@ public enum BackupChain {
     /// Two AlarmKit alarms closer than this may silence each other.
     public static let collisionDistance: TimeInterval = 30
 
+    public static let quiet: TimeInterval = 60
+    public static let lead: TimeInterval = 10
+
+    public static func nextToCancel(scheduled: [Date], now: Date, lastProgressAt: Date?) -> Date? { nil }
+
     /// The times a chain for `alarmTime` may use, as exact steps on absolute time.
     public static func slots(alarmTime: Date) -> [Date] {
         (1...count).map { alarmTime.addingTimeInterval(Double($0) * spacing) }
