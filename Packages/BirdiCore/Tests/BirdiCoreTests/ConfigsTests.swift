@@ -43,7 +43,7 @@ struct ConfigsTests {
         #expect(config.targetCount == 50)
         #expect(config.movingTapTarget == false)
         #expect(config.mantraPhrase == "I am awake and ready for the day")
-        #expect(config.photoTargetObjects == ["coffee mug", "toothbrush", "shoe", "chair", "sink"])
+        #expect(config.photoTargetObjects == ["mug", "shoe", "chair", "sink", "refrigerator"])
         #expect(config.usePrivacyPhotoPicker == false)
     }
 
