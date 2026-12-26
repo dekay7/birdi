@@ -19,6 +19,16 @@ final class AppBundleTests: XCTestCase {
         XCTAssertFalse((text ?? "").isEmpty)
     }
 
+    /// iOS ends an app that opens the camera or the microphone without a reason text.
+    func testChallengeUsageDescriptionsArePresent() {
+        for key in [
+            "NSCameraUsageDescription", "NSMicrophoneUsageDescription", "NSSpeechRecognitionUsageDescription",
+        ] {
+            let text = appBundle.object(forInfoDictionaryKey: key) as? String
+            XCTAssertFalse((text ?? "").isEmpty, "\(key) is missing or empty")
+        }
+    }
+
     func testEveryToneInTheManifestResolvesInTheBundle() throws {
         let manifestURL = try XCTUnwrap(appBundle.url(forResource: "sounds", withExtension: "json"))
         let catalog = try SoundCatalog.decode(Data(contentsOf: manifestURL))
