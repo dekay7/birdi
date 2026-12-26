@@ -106,24 +106,41 @@ public struct ChallengeSession: Codable, Equatable, Sendable, Identifiable {
         cancelledSlots = try c.decodeIfPresent([Date].self, forKey: .cancelledSlots) ?? []
     }
 
-    /// Whether this challenge is unfinished at `now`.
+    /// Whether this challenge is unfinished at `now`: from the alarm time up to, not at, the deadline, and
+    /// either never completed or completed before a Wake-Up Check that has rung since (HS-12).
     public func isActive(now: Date) -> Bool {
-        false
+        guard alarmTime <= now, now < deadline else { return false }
+        guard let completedAt else { return true }
+        guard let checkAt else { return false }
+        return checkAt <= now && completedAt < checkAt
+    }
+
+    /// The order every list of sessions uses: oldest alarm first, ties by alarm id.
+    static func isOrderedBefore(_ a: ChallengeSession, _ b: ChallengeSession) -> Bool {
+        if a.alarmTime != b.alarmTime { return a.alarmTime < b.alarmTime }
+        return a.ref.alarmID.uuidString < b.ref.alarmID.uuidString
     }
 }
 
 public enum ChallengeSessions {
+    /// The challenge to show: the one on screen while it is active, otherwise the earliest active one.
     public static func active(
         _ sessions: [ChallengeSession], now: Date, showing: OccurrenceRef?
     ) -> ChallengeSession? {
-        nil
+        let active = sessions.filter { $0.isActive(now: now) }
+        return active.first { $0.ref == showing } ?? active.min(by: ChallengeSession.isOrderedBefore)
     }
 
+    /// An alarm cannot be changed while it has an unfinished challenge (D-05).
     public static func isLocked(alarmID: UUID, in sessions: [ChallengeSession], now: Date) -> Bool {
-        false
+        sessions.contains { $0.ref.alarmID == alarmID && $0.isActive(now: now) }
     }
 
+    /// The next moment at which the answers above can change, for a timer.
     public static func nextMoment(_ sessions: [ChallengeSession], now: Date) -> Date? {
-        nil
+        sessions
+            .flatMap { [$0.alarmTime, $0.checkAt, $0.deadline].compactMap { $0 } }
+            .filter { $0 > now }
+            .min()
     }
 }
