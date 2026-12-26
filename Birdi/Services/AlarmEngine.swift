@@ -64,6 +64,8 @@ final class FakeAlarmEngine: AlarmEngine {
     var limit: Int?
     /// Set to make every `schedule` call fail with this error (after the authorization and limit checks).
     var scheduleFailure: AlarmEngineError?
+    /// Refuses single requests: a non-nil answer is thrown by that `schedule` call.
+    var failureForRequest: ((EngineAlarmRequest) -> AlarmEngineError?)?
     /// Set to make `readLiveAlarms` fail with this error, like an AlarmKit list that cannot be read.
     var liveReadFailure: AlarmEngineError?
     private(set) var scheduled: [UUID: EngineAlarmRequest] = [:]
@@ -96,6 +98,7 @@ final class FakeAlarmEngine: AlarmEngine {
         guard authorization == .authorized else { throw AlarmEngineError.notAuthorized }
         if let limit, scheduled.count >= limit { throw AlarmEngineError.maximumLimitReached }
         if let scheduleFailure { throw scheduleFailure }
+        if let failure = failureForRequest?(request) { throw failure }
         scheduled[id] = request
         states[id] = .scheduled
     }

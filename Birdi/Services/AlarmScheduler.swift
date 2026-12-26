@@ -45,6 +45,11 @@ final class AlarmScheduler {
     /// How many passes have run. Tests use it to prove that calls coalesce.
     private(set) var passCount = 0
 
+    /// The Heavy Sleeper records. Nil means no backup chains and no records; plan 03-12 sets it in the app.
+    @ObservationIgnored var challengeSessions: ChallengeSessionStore?
+    /// Picks the photo object and the Tap seed of a new record. Tests may inject their own.
+    @ObservationIgnored var randomSource: any RandomNumberGenerator = SystemRandomNumberGenerator()
+
     /// Why the last pass stopped without changing anything, or nil. Only the two read gates set it.
     private(set) var lastPause: ResyncPause?
 
