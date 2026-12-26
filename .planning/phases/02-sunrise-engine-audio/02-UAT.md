@@ -1,9 +1,9 @@
 ---
-status: partial
+status: complete
 phase: 02-sunrise-engine-audio
 source: [02-VERIFICATION.md]
 started: 2026-12-22T19:18:00Z
-updated: 2026-12-26T05:08:40.783Z
+updated: 2026-12-26T05:10:09.274Z
 ---
 
 ## Current Test
@@ -61,7 +61,7 @@ result: pass
 ### 12. (02-08) Not blocking, on a deployed build: Settings, Diagnostics, Previews and tests, Show the Active Alarm screen; with VoiceOver on, double tap Slide to Wake closes it.
 expected: Double tap closes it.
 result: skipped
-reason: "not testing voice over it is too confusing for me"
+reason: "Deferred follow-up: set aside by the user on 2026-12-26 until the app is complete (was skipped; not verified)"
 
 ### 13. (02-09) Not blocking, on a deployed build: Bedside Mode on a 10 minute sunrise alarm with Gentle birds; the sound rises from silence with the light, goes quiet in about a second as the alarm tone starts. Note whether iOS showed a microphone prompt or an orange dot; if it did, tell Claude so the user-approved fallback (.playback plus a Bluetooth warning) can be planned.
 expected: Smooth fade in, fade out at the ring.
@@ -73,9 +73,8 @@ result: pass
 
 ### 15. (02-10) Not blocking, on a deployed build with Low Power Mode off: leave Bedside Mode running unplugged near 15 percent; it closes on its own and Home shows the paused notice until Dismiss Notice.
 expected: Automatic exit with the notice.
-result: blocked
-blocked_by: other
-reason: "blocked"
+result: skipped
+reason: "Deferred follow-up: set aside by the user on 2026-12-26 until the app is complete (was blocked; not verified)"
 
 ### 16. (02-10) Not blocking, on a deployed build: unplugged, tap Start Bedside Mode and see the warning with Start Bedside Mode and Don't Start; with the volume all the way down see Volume is very low.
 expected: Both warnings appear.
@@ -107,7 +106,7 @@ severity: major
 ### 21. With VoiceOver on, start Bedside Mode and wait more than 30 seconds into the sunrise.
 expected: Exit Bedside Mode and Show I'm Up are still reachable.
 result: skipped
-reason: "not testing voice over it is too confusing for me"
+reason: "Deferred follow-up: set aside by the user on 2026-12-26 until the app is complete (was skipped; not verified)"
 
 ### 22. Ring in Bedside Mode and stop the alarm from the Lock Screen.
 expected: After unlock, Birdi shows no Bedside cover and the old brightness is back.
@@ -117,7 +116,7 @@ note: "pressing the side button does silence the alarm but it shows in the notif
 ### 23. Install over the Phase 1 build, keeping existing alarms, especially any with Rising Tone, Bright Birdsong or Light Wind.
 expected: Each still rings and Bedside Mode plays a sound.
 result: skipped
-reason: "i didn't have the old alarms using the removed sounds."
+reason: "Deferred follow-up: set aside by the user on 2026-12-26 until the app is complete (was skipped; not verified)"
 
 ### 24. While the pre-alarm sound is playing, take or place a call, minimize it, leave Birdi, hang up before the alarm time and return.
 expected: The sound comes back.
@@ -168,8 +167,8 @@ total: 32
 passed: 25
 issues: 3
 pending: 0
-skipped: 3
-blocked: 1
+skipped: 4
+blocked: 0
 
 ## Gaps
 
@@ -257,3 +256,19 @@ blocked: 1
 - test: 5
   idea: "for some reason the alarm volumes have been less than that of the backgriund noise, which is fine but is the alarm volume separate? we might have to include a slider for this in the app"
   deferred_at: 2026-12-22
+
+- test: 12
+  idea: "VoiceOver: double tap Slide to Wake closes the Active Alarm screen"
+  deferred_at: 2026-12-26
+
+- test: 15
+  idea: "Bedside Mode closes itself near 15% battery and Home shows the paused notice"
+  deferred_at: 2026-12-26
+
+- test: 21
+  idea: "VoiceOver: exit controls stay reachable during the sunrise"
+  deferred_at: 2026-12-26
+
+- test: 23
+  idea: "Updating over an old build keeps alarms with removed sounds working"
+  deferred_at: 2026-12-26
