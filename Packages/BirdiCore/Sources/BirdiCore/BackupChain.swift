@@ -1,6 +1,6 @@
 import Foundation
 
-// The backup alarms of a Heavy Sleeper occurrence (HS-09, HS-12, DEC-02): which exist, and how many. Pure: the
+// The backup alarms of a Heavy Sleeper occurrence (HS-09, HS-12, DEC-02): which exist, how many, and which one is cancelled. Pure: the
 // caller passes every date.
 
 /// One occurrence that may have a chain.
@@ -30,10 +30,25 @@ public enum BackupChain {
     /// Two AlarmKit alarms closer than this may silence each other.
     public static let collisionDistance: TimeInterval = 30
 
+    /// Rings stay paused while the last progress is fresher than this at the time of a slot (D-01).
     public static let quiet: TimeInterval = 60
+    /// How long before it is due a backup is cancelled. The cancel-lead probe (P5 of 03-PROBE) has not been
+    /// run, so this is the planned value and not a measured one.
     public static let lead: TimeInterval = 10
 
-    public static func nextToCancel(scheduled: [Date], now: Date, lastProgressAt: Date?) -> Date? { nil }
+    /// The backup to cancel now, or nil. Call about once a second while the challenge is on screen, and after
+    /// each attempt. It is only ever the nearest one, when it is at most `lead` away and the user was busy less
+    /// than `quiet` before it.
+    ///
+    /// Birdi does not cancel the chain and schedule a later one (D-01): AlarmKit has no atomic swap, and a kill
+    /// in between would leave no backup at all. The cost is that rings resume 1 to 2 minutes after progress
+    /// stops (D-16).
+    public static func nextToCancel(scheduled: [Date], now: Date, lastProgressAt: Date?) -> Date? {
+        guard let lastProgressAt, let next = scheduled.filter({ $0 > now }).min(),
+            next.timeIntervalSince(now) <= lead, next.timeIntervalSince(lastProgressAt) < quiet
+        else { return nil }
+        return next
+    }
 
     /// The times a chain for `alarmTime` may use, as exact steps on absolute time.
     public static func slots(alarmTime: Date) -> [Date] {

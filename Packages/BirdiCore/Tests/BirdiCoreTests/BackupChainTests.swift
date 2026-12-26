@@ -146,19 +146,21 @@ private struct SeededGenerator: RandomNumberGenerator {
     }
 }
 
-/// One morning: Birdi checks once a second and after every attempt, until `stop`. Returns the slots that still
-/// ring, and the last attempt before `stop`.
+/// One morning: the user makes attempts until `stop`, and Birdi checks once a second and after every attempt
+/// until `killed`. Returns the slots that still ring, and the last attempt. All times are seconds after 07:00.
 private func morning(
-    stop: Double, using generator: inout SeededGenerator
+    stop: Double, killed: Double = 1800, using generator: inout SeededGenerator
 ) -> (ringing: [Double], lastProgress: Double?) {
     let alarm = at(7, 0)
     var scheduled = BackupChain.slots(alarmTime: alarm)
     var lastProgress: Date?
     var tick = Double.random(in: 0..<1, using: &generator)
     var attempt = Double.random(in: 0..<90, using: &generator)
-    while min(tick, attempt) <= stop {
-        let isAttempt = attempt < tick
-        let now = alarm.addingTimeInterval(min(tick, attempt))
+    while true {
+        let next = attempt <= stop ? min(tick, attempt) : tick
+        guard next <= killed else { break }
+        let isAttempt = next < tick
+        let now = alarm.addingTimeInterval(next)
         if isAttempt {
             lastProgress = now
             // Mostly quick attempts, sometimes a long pause.
@@ -224,7 +226,7 @@ struct BackupChainPauseTests {
         for _ in 0..<4000 {
             let kill = Double.random(in: 1..<1600, using: &generator)
             // Nothing is cancelled after the kill, so what is still scheduled then rings.
-            let run = morning(stop: kill, using: &generator)
+            let run = morning(stop: kill, killed: kill, using: &generator)
             guard let ring = run.ringing.first(where: { $0 > kill }) else { continue }
             checked += 1
             #expect(ring - kill <= 70, "rang \(ring - kill) s after the kill")
