@@ -109,6 +109,8 @@ public func reconcile(
             switch occurrence.kind {
             case .primary:
                 if !recordedPrimaries.contains(occurrence.ref) { dismissed.append(entry) }
+            case .backup:
+                dismissed.append(entry)
             case .wakeUpCheck:
                 if !resolvedWakeUpChecks.contains(occurrence.ref) { unanswered.append(entry) }
             }

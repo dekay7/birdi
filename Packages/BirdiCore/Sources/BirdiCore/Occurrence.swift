@@ -3,6 +3,7 @@ import Foundation
 public enum OccurrenceKind: String, Sendable, Hashable, Codable {
     case primary
     case wakeUpCheck
+    case backup
 }
 
 /// Identifies one primary occurrence of an alarm by its original fire date.
@@ -33,7 +34,7 @@ public struct Occurrence: Sendable, Hashable, Codable {
     public var alarmID: UUID
     public var fireDate: Date
     public var kind: OccurrenceKind
-    /// For `.primary`, equal to `fireDate`. For `.wakeUpCheck`, the primary's fire date.
+    /// For `.primary`, equal to `fireDate`. For `.wakeUpCheck` and `.backup`, the primary's fire date.
     public var originalFireDate: Date
 
     public init(alarmID: UUID, fireDate: Date, kind: OccurrenceKind, originalFireDate: Date) {

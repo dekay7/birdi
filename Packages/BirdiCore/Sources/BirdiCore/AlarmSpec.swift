@@ -17,6 +17,7 @@ public struct AlarmSpec: Sendable, Hashable, Codable {
     public var wakeUpCheckEnabled: Bool
     public var wakeUpCheckDelayMinutes: Int
     public var toneID: String
+    public var heavySleeperEnabled: Bool
 
     public init(
         id: UUID = UUID(),
@@ -29,7 +30,8 @@ public struct AlarmSpec: Sendable, Hashable, Codable {
         sunriseDurationMinutes: Int = 20,
         wakeUpCheckEnabled: Bool = false,
         wakeUpCheckDelayMinutes: Int = 5,
-        toneID: String = "crisp_chime"
+        toneID: String = "crisp_chime",
+        heavySleeperEnabled: Bool = false
     ) {
         self.id = id
         self.hour = hour
@@ -42,6 +44,7 @@ public struct AlarmSpec: Sendable, Hashable, Codable {
         self.wakeUpCheckEnabled = wakeUpCheckEnabled
         self.wakeUpCheckDelayMinutes = wakeUpCheckDelayMinutes
         self.toneID = toneID
+        self.heavySleeperEnabled = false
     }
 
     /// A one-time alarm has no repeat days.
