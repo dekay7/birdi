@@ -224,25 +224,30 @@ matches="$(swift_grep 'UIScreen[.]main' Birdi | grep -vE '^[^:]+:[0-9]+:[[:space
 report "no-uiscreen-main" "$matches"
 
 # 14. audio-stays-in-bedside: no pre-alarm audio outside Bedside Mode (AUD-01), so the app declares no audio
-#     background mode and only Birdi/Services/AudioEngine.swift, which Bedside Mode owns, may configure the audio
-#     session or play. The sound goes to the speaker, never to Bluetooth (AUD-02), so that file may not name a
-#     Bluetooth category option. During a phone call the sound shares the audio with the call (AUD-03), so the
-#     mixing option is allowed, but only on a line that also sets the .playback category: outside a call the
-#     category is .playAndRecord, which must not mix. Comment lines do not count. BSD grep, macOS awk and bash 3.2
-#     safe; the [B], [W] and [C] keep this script from matching itself.
+#     background mode and only two files may configure the audio session or play:
+#     Birdi/Services/AudioEngine.swift, which Bedside Mode owns, and
+#     Birdi/Services/Challenges/MantraListener.swift, which holds the microphone while a Mantra challenge listens
+#     (HS-05). Sound goes to the speaker, never to Bluetooth (AUD-02), so neither file may name a Bluetooth
+#     category option. During a phone call the sound shares the audio with the call (AUD-03), so the mixing option
+#     is allowed, but only on a line that also sets the .playback category: outside a call the category is
+#     .playAndRecord, which must not mix. Comment lines do not count. BSD grep, macOS awk and bash 3.2 safe; the
+#     [B], [W] and [C] keep this script from matching itself.
 AUDIO_ENGINE="Birdi/Services/AudioEngine.swift"
+MANTRA_LISTENER="Birdi/Services/Challenges/MantraListener.swift"
 matches="$(swift_grep 'AVAudioSession|AVAudioPlayer' Birdi \
   | grep -v "^${AUDIO_ENGINE}:" \
+  | grep -v "^${MANTRA_LISTENER}:" \
   | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//' || true)"
-if [ -f "$AUDIO_ENGINE" ]; then
-  bluetooth="$(grep -nE 'allow[B]luetooth' "$AUDIO_ENGINE" || true)"
-  mixing="$(grep -nE 'mix[W]ithOthers' "$AUDIO_ENGINE" | grep -vE 'set[C]ategory\(\.playback,' || true)"
+for audio_file in "$AUDIO_ENGINE" "$MANTRA_LISTENER"; do
+  [ -f "$audio_file" ] || continue
+  bluetooth="$(grep -nE 'allow[B]luetooth' "$audio_file" || true)"
+  mixing="$(grep -nE 'mix[W]ithOthers' "$audio_file" | grep -vE 'set[C]ategory\(\.playback,' || true)"
   found="$(printf '%s\n%s\n' "$bluetooth" "$mixing" \
-    | grep -vE '^$|^[0-9]+:[[:space:]]*//' | sed "s|^|${AUDIO_ENGINE}:|" || true)"
+    | grep -vE '^$|^[0-9]+:[[:space:]]*//' | sed "s|^|${audio_file}:|" || true)"
   if [ -n "$found" ]; then
     matches="${matches}"$'\n'"${found}"
   fi
-fi
+done
 if [ -f project.yml ]; then
   # The key's own line, or an item of the list written under it.
   found="$(awk '

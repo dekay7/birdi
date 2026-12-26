@@ -3,7 +3,8 @@ import BirdiCore
 import Foundation
 
 // The pre-alarm sound of Bedside Mode (AUD-01, AUD-02, AUD-03). This is the only file in the app that plays
-// audio or configures the audio session. Everything above it talks to `AudioPlaying`, so the whole behavior runs
+// audio. The audio session is configured here and, while a Mantra challenge listens, in
+// Challenges/MantraListener.swift. Everything above talks to `AudioPlaying`, so the whole behavior runs
 // in CI against `FakeAudio` without playing anything. During a phone call the sound uses a second session setup
 // that mixes with the call; iOS may still refuse it, and then the sound stays paused (D-16).
 
@@ -49,7 +50,7 @@ protocol AudioPlaying: AnyObject {
 /// and a session that does not mix cannot be activated over it either. The call keeps its audio and its output:
 /// one held at the ear must not jump to the speaker (D-16).
 ///
-/// Birdi never records, never touches the audio input and never sets the system volume.
+/// This player never records and never touches the audio input, and Birdi never sets the system volume.
 @MainActor
 final class SystemAudioPlayer: AudioPlaying {
     private var player: AVAudioPlayer?
