@@ -400,6 +400,9 @@ final class BedsideCoordinator {
         )
     }
 
+    /// Start challenge on the ringing screen.
+    func startChallenge() async {}
+
     /// Slide to Wake was completed (D-11, BED-02): stop the ring through AlarmKit, give the screen back and
     /// close the Active Alarm and Bedside Mode. It only ever stops the alarm the route carries, which came from a Birdi alarm that was
     /// seen alerting (T-02-20). Called with no Active Alarm showing, it does nothing.
