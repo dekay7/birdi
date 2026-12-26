@@ -198,7 +198,8 @@ final class AlarmScheduler {
         }
         let held = Set(entries.map(\.occurrence.key))
         for occurrence in wanted where !held.contains(occurrence.key) {
-            guard await add(occurrence, alarm: alarm, spec: alarm.spec, entries: &entries, now: time) else { return }
+            let outcome = await add(occurrence, alarm: alarm, spec: alarm.spec, entries: &entries, now: time)
+            if outcome == .full { return }
         }
     }
 
@@ -397,7 +398,15 @@ final class AlarmScheduler {
         // Nil when the records cannot be read: then no backup is planned and none is cancelled (T-03-16).
         let backups = planChains(inputs)
 
-        var plan = resyncPlan(desired: desired + (backups ?? []), scheduled: result.future)
+        let wanted = desired + (backups ?? [])
+        var signatures: [OccurrenceKey: String] = [:]
+        for occurrence in wanted {
+            let alarm = alarmsByID[occurrence.alarmID]
+            let spec = specsByID[occurrence.alarmID]
+            let request = makeRequest(for: occurrence, alarm: alarm, spec: spec)
+            signatures[occurrence.key] = signature(of: request, alarm: alarm, spec: spec)
+        }
+        var plan = resyncPlan(desired: wanted, scheduled: result.future, signatures: signatures, now: passNow)
         let retainedIDs = Set(retained.map(\.alarmKitID))
         plan.toCancel.removeAll {
             retainedIDs.contains($0.alarmKitID) || (backups == nil && $0.occurrence.kind == .backup)
@@ -430,13 +439,27 @@ final class AlarmScheduler {
             await engine.cancel(id: liveAlarm.id)
         }
 
-        for occurrence in plan.toSchedule {
+        // New alarms first, then the outdated ones, then the backups.
+        let firstBackup = plan.toSchedule.firstIndex { $0.kind == .backup } ?? plan.toSchedule.endIndex
+        var queue: [(occurrence: Occurrence, old: ScheduledOccurrence?)] =
+            plan.toSchedule[..<firstBackup].map { ($0, nil) }
+        queue += plan.toReplace.filter { $0.occurrence.kind != .backup }.map { ($0.occurrence, $0) }
+        queue += plan.toReplace.filter { $0.occurrence.kind == .backup }.map { ($0.occurrence, $0) }
+        queue += plan.toSchedule[firstBackup...].map { ($0, nil) }
+
+        for (occurrence, old) in queue {
             // The challenge may have been finished, or a slot cancelled, while this loop was waiting.
             if occurrence.kind == .backup, !isStillWanted(occurrence, now: passNow) { continue }
-            let goOn = await add(
+            let outcome = await add(
                 occurrence, alarm: alarmsByID[occurrence.alarmID], spec: specsByID[occurrence.alarmID],
                 entries: &entries, now: passNow)
-            if !goOn { break }
+            if outcome == .full { break }
+            // The new alarm is in place, so the old one can go: at no moment is there none (T-03-17).
+            if outcome == .added, let old {
+                await engine.cancel(id: old.alarmKitID)
+                entries.removeAll { $0.alarmKitID == old.alarmKitID }
+                store.save(entries)
+            }
         }
 
         store.save(entries)
@@ -482,10 +505,16 @@ final class AlarmScheduler {
 
     // MARK: Scheduling one alarm
 
-    /// Schedules one occurrence and records it. Returns false when nothing more can be added.
+    private enum AddOutcome {
+        case added, refused
+        /// Nothing more can be added.
+        case full
+    }
+
+    /// Schedules one occurrence and records it.
     private func add(
         _ occurrence: Occurrence, alarm: WakeAlarm?, spec: AlarmSpec?, entries: inout [ScheduledOccurrence], now: Date
-    ) async -> Bool {
+    ) async -> AddOutcome {
         let request = makeRequest(for: occurrence, alarm: alarm, spec: spec)
         let id = UUID()
         while true {
@@ -496,7 +525,7 @@ final class AlarmScheduler {
                         alarmKitID: id, occurrence: occurrence,
                         signature: signature(of: request, alarm: alarm, spec: spec)))
                 store.save(entries)
-                return true
+                return .added
             } catch AlarmEngineError.maximumLimitReached {
                 // Backups never take the room of an alarm: the last one of a chain that has not started
                 // goes, and the alarm is tried again.
@@ -508,13 +537,13 @@ final class AlarmScheduler {
                 }
                 // Keep what is already scheduled (the nearest first) and stop adding more.
                 lastIssue = .limitReached(scheduled: entries.count)
-                return false
+                return .full
             } catch AlarmEngineError.notAuthorized {
                 authorization = .denied
-                return false
+                return .full
             } catch {
                 lastIssue = .engine(String(describing: error))
-                return true
+                return .refused
             }
         }
     }

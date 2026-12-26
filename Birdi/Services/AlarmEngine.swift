@@ -114,10 +114,12 @@ final class FakeAlarmEngine: AlarmEngine {
         if let failure = failureForRequest?(request) { throw failure }
         scheduled[id] = request
         states[id] = .scheduled
+        calls.append(.schedule(id, request.fireDate))
     }
 
     func cancel(id: UUID) async {
         cancelledIDs.append(id)
+        calls.append(.cancel(id))
         scheduled[id] = nil
         states[id] = nil
     }
@@ -126,6 +128,7 @@ final class FakeAlarmEngine: AlarmEngine {
     /// a test calls `emitLiveAlarms()` when it wants the stream to carry the change.
     func stop(id: UUID) async {
         stoppedIDs.append(id)
+        calls.append(.stop(id))
         scheduled[id] = nil
         states[id] = nil
     }
