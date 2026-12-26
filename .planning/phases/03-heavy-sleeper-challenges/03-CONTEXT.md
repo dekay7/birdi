@@ -42,6 +42,8 @@ Project decisions DEC-01 to DEC-14 and earlier phase decisions still apply.
 - **D-16:** Ringing may resume 1 to 2 minutes after progress stops (refines D-01), because backups are only cancelled one at a time and never rescheduled.
 - **D-17:** No new ring starts at or after 30 minutes (refines D-04). If Birdi is closed and the phone is untouched, the last ring (T+29) may run past 30 minutes.
 - **D-18:** Backup rings after an unanswered Wake-Up Check end 30 minutes after the original alarm, not after the check.
+- **D-19:** In an early I'm Up challenge (before the alarm time) with the Privacy Photo Picker on, accept photos taken after the challenge was opened (refines HS-07, which otherwise requires a date after the alarm time).
+- **D-20:** At the 30 minute end, when no other alarm is set, the message is only "Birdi stopped ringing after 30 minutes." Otherwise use the full HS-10 text.
 
 ### Notes for the planner
 - D-01 refines DEC-02 and HS-09 (backups about every 60 s). Force-quit protection must survive the pause: backups stay scheduled at all times, so a killed or suspended app still rings. Whether AlarmKit allows this reliably needs research; if it does not, ask the user.

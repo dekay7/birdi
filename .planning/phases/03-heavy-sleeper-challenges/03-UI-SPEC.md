@@ -175,6 +175,7 @@ Short, plain English. No em dashes, no exclamation marks. Challenge screens use 
 | Close button on completion and end | Close challenge |
 | 30 minute end, title | Birdi stopped ringing |
 | 30 minute end, message | Birdi stopped ringing after 30 minutes. Your next alarm is still set. (exact, HS-10) |
+| 30 minute end, message when no other alarm is set | Birdi stopped ringing after 30 minutes. [D-20] Applies to the end screen, notice and notification |
 
 ### Each challenge
 
@@ -204,6 +205,7 @@ Short, plain English. No em dashes, no exclamation marks. Challenge screens use 
 | Photo Hunt line, picker | Take a photo with the Camera app, then choose it here. The alarm may ring while you are away. |
 | Picker button | Choose photo |
 | Photo too old | That photo is from before your alarm. Take a new one. |
+| Photo too old, early I'm Up challenge | That photo is too old. Take a new one. |
 | Photo has no date | That photo has no date. Take a new one with the Camera app. |
 | Photo date in the future | The date on that photo is not right. Take a new one. |
 | Photo could not be opened | Birdi could not open that photo. Choose it again or take a new one. |
@@ -452,7 +454,7 @@ The challenge window covers these screens whenever Birdi is open, so they are ra
 - The button looks the same on the card and in Bedside Mode. The card adds the "You finish the challenge first." line (Label, secondary) under it, and VoiceOver reads it as the hint.
 - It opens the challenge screen in the same window, with no ring and no lock. Pre-alarm sound stops [D-02].
 - Differences from a live challenge: the early status line replaces both normal ones, and Keep alarm on (secondary button) sits top leading, above the alarm line. It closes the challenge and changes nothing. The pre-alarm sound and sunrise carry on from the current time.
-- **Open, waiting for the user:** with the Privacy Photo Picker on, HS-07 only accepts photos taken after the alarm time, so an early challenge would reject every new photo. Recommended rule: before the alarm time, accept photos taken after this early challenge was opened.
+- With the Privacy Photo Picker on, an early challenge accepts photos taken after it was opened, because the alarm time has not come yet [D-19]. A photo from before that shows "That photo is too old. Take a new one."
 - Completing it turns off that ring, as I'm Up does today, and shows the early completion body.
 - If the alarm time arrives first, the alarm rings, progress is kept, Keep alarm on goes away and the challenge becomes a live one.
 
@@ -531,7 +533,7 @@ Applicable state considerations resolved: 14 covered, 5 backstop, 2 unresolved. 
 
 None blocks planning.
 
-1. **The HS-10 text can be wrong.** "Your next alarm is still set." is not true when a one-time alarm was the only alarm. The exact text is used as required. A shorter version for that case would be "Birdi stopped ringing after 30 minutes."
+1. **HS-10 text, settled.** The user chose a shorter message when no other alarm is set [D-20].
 2. **Photo picker and Camera app:** leaving Birdi to take the photo lets the alarm ring again, and the copy says so.
 3. **Defaults worth a look:** the escape hatch also freezes the moving Tap button, "Taps after a switch" is an extra row for Mantra and Photo Hunt, and phrases need 3 words.
 4. **Device check:** changing camera or microphone access in iOS Settings is expected to close Birdi, which would lose an unsaved alarm. The editor copy warns about it.
@@ -548,4 +550,4 @@ None blocks planning.
 - [x] Dimension 6 Registry Safety: PASS
 - [x] Dimension 7 Inventory Provenance: PASS
 
-**Approval:** approved 2026-12-26 with no blocking issues. The fixes made after the review have not been re-checked. One rule in section 14 (early I'm Up with the Privacy Photo Picker) waits for the user.
+**Approval:** approved 2026-12-26 with no blocking issues. The fixes made after the review have not been re-checked. The user then confirmed D-19 and D-20.
