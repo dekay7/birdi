@@ -1,3 +1,4 @@
+import AlarmKit
 import XCTest
 
 @testable import Birdi
@@ -46,5 +47,23 @@ final class AlarmKitEngineTests: XCTestCase {
         XCTAssertEqual(launch.take(), second)
         XCTAssertNil(launch.take())
         XCTAssertNil(launch.requestedAlarmKitID)
+    }
+
+    // MARK: The button
+
+    func testAnAlarmWithAChallengeHasTheOpenChallengeButton() throws {
+        let alert = AlarmKitEngine.makeAlert(title: "Work", hasChallenge: true)
+
+        let button = try XCTUnwrap(alert.secondaryButton)
+        XCTAssertEqual(String(localized: button.text), "Open challenge")
+        XCTAssertEqual(button.systemImageName, "figure.walk")
+        XCTAssertEqual(alert.secondaryButtonBehavior, .custom)
+    }
+
+    func testAnOrdinaryAlarmHasNoSecondButton() {
+        let alert = AlarmKitEngine.makeAlert(title: "Work", hasChallenge: false)
+
+        XCTAssertNil(alert.secondaryButton)
+        XCTAssertNil(alert.secondaryButtonBehavior)
     }
 }

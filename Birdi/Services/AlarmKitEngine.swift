@@ -22,7 +22,7 @@ final class AlarmKitEngine: AlarmEngine {
     }
 
     func schedule(id: UUID, request: EngineAlarmRequest) async throws {
-        let alert = Self.makeAlert(title: request.title)
+        let alert = Self.makeAlert(title: request.title, hasChallenge: request.metadata.hasChallenge)
         let attributes = AlarmAttributes<BirdiAlarmMetadata>(
             presentation: AlarmPresentation(alert: alert),
             metadata: request.metadata,
@@ -100,7 +100,7 @@ final class AlarmKitEngine: AlarmEngine {
 
     /// iOS 26.1 and later add the initializer without a stop button, because the system supplies one. iOS 26.0
     /// only has the initializer that asks for a stop button, so that is what runs there.
-    nonisolated private static func makeAlert(title: String) -> AlarmPresentation.Alert {
+    nonisolated static func makeAlert(title: String, hasChallenge: Bool) -> AlarmPresentation.Alert {
         let resource = LocalizedStringResource(stringLiteral: title)
         if #available(iOS 26.1, *) {
             return AlarmPresentation.Alert(title: resource)
