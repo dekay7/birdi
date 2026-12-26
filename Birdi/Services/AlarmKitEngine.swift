@@ -34,9 +34,12 @@ final class AlarmKitEngine: AlarmEngine {
         } else {
             sound = .default
         }
+        // No stop intent: iOS was reported to skip it, so nothing may depend on it.
+        let openChallenge = request.metadata.hasChallenge ? OpenChallengeIntent(alarmID: id) : nil
         let configuration = AlarmManager.AlarmConfiguration<BirdiAlarmMetadata>.alarm(
             schedule: .fixed(request.fireDate),
             attributes: attributes,
+            secondaryIntent: openChallenge,
             sound: sound
         )
         do {
@@ -99,15 +102,23 @@ final class AlarmKitEngine: AlarmEngine {
     // MARK: Mapping
 
     /// iOS 26.1 and later add the initializer without a stop button, because the system supplies one. iOS 26.0
-    /// only has the initializer that asks for a stop button, so that is what runs there.
+    /// only has the initializer that asks for a stop button, so that is what runs there. An alarm with a challenge
+    /// also gets the "Open challenge" button (HS-13), whose `.custom` behavior runs the secondary intent.
     nonisolated static func makeAlert(title: String, hasChallenge: Bool) -> AlarmPresentation.Alert {
         let resource = LocalizedStringResource(stringLiteral: title)
+        let openChallenge =
+            hasChallenge
+            ? AlarmButton(text: "Open challenge", textColor: .white, systemImageName: "figure.walk") : nil
+        let behavior: AlarmPresentation.Alert.SecondaryButtonBehavior? = hasChallenge ? .custom : nil
         if #available(iOS 26.1, *) {
-            return AlarmPresentation.Alert(title: resource)
+            return AlarmPresentation.Alert(
+                title: resource, secondaryButton: openChallenge, secondaryButtonBehavior: behavior)
         }
         return AlarmPresentation.Alert(
             title: resource,
-            stopButton: AlarmButton(text: "Stop", textColor: .white, systemImageName: "stop.circle")
+            stopButton: AlarmButton(text: "Stop", textColor: .white, systemImageName: "stop.circle"),
+            secondaryButton: openChallenge,
+            secondaryButtonBehavior: behavior
         )
     }
 
