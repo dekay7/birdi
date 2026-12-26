@@ -244,4 +244,192 @@ final class ChallengeCoordinatorTests: XCTestCase {
         XCTAssertEqual(rig.engine.stoppedIDs, [id])
         XCTAssertNil(rig.bedside.route)
     }
+
+    // MARK: Every way into Birdi (HS-13, HS-14)
+
+    /// Birdi open since the evening, so a later active scene is not a cold launch.
+    private func openRig(type: ChallengeType = .tap, check: Bool = false) async throws -> ChallengeRig {
+        let rig = ChallengeRig()
+        try await rig.create(type: type, check: check)
+        rig.challenges.handleScenePhase(.active)
+        return rig
+    }
+
+    func testAfterAForceQuitTheChallengeComesBackWithItsCount() async throws {
+        let first = try await openRig()
+        try await first.ring(.primary)
+        first.challenges.startChallenge()
+        for _ in 1...23 { first.challenges.attempt() }
+        let object = try first.session()?.photoObjectID
+
+        let next = ChallengeRig(phone: first)
+        let id = try await next.ring(.backup, 4)
+        next.challenges.handleScenePhase(.active)
+
+        XCTAssertEqual(next.shown?.progress, 23)
+        XCTAssertEqual(next.shown?.photoObjectID, object)
+        XCTAssertEqual(next.bedside.route, .challenge)
+        let stopped = await waitUntil { next.engine.stoppedIDs.contains(id) }
+        XCTAssertTrue(stopped)
+    }
+
+    func testFinishingCoversEveryAlarmThatHasRung() async throws {
+        let rig = try await openRig()
+        var second = rig.draft()
+        second.minute = 5
+        await rig.services.library.create(second)
+        // Between two backup slots: a due alarm the fake still holds would count as ringing late.
+        await rig.pass(to: rig.t(5, 30))
+        rig.challenges.startChallenge()
+
+        for _ in 1...50 { rig.challenges.attempt() }
+
+        XCTAssertEqual(try rig.store.load().compactMap(\.completedAt), [rig.t(5, 30), rig.t(5, 30)])
+        XCTAssertEqual(try rig.records().map(\.challengeCompleted), [.tap, .tap])
+        let quiet = await waitUntil { rig.engine.scheduled.isEmpty }
+        XCTAssertTrue(quiet)
+    }
+
+    func testReturningFromTheBackgroundOpensTheChallenge() async throws {
+        let rig = try await openRig()
+        rig.challenges.handleScenePhase(.background)
+        await rig.pass(to: rig.t(10))
+
+        rig.challenges.handleScenePhase(.active)
+
+        XCTAssertNotNil(rig.shown)
+    }
+
+    func testControlCenterDoesNotSilenceTheRing() async throws {
+        let rig = try await openRig()
+        try await rig.ring(.primary)
+        let route = rig.bedside.route
+
+        rig.challenges.handleScenePhase(.inactive)
+        rig.challenges.handleScenePhase(.active)
+
+        XCTAssertEqual(rig.bedside.route, route)
+        XCTAssertNil(rig.challenges.screen)
+        await Task.yield()
+        XCTAssertTrue(rig.engine.stoppedIDs.isEmpty)
+    }
+
+    func testTheAlertButtonOpensTheChallengeAtOnce() async throws {
+        let rig = try await openRig()
+        let id = try await rig.ring(.primary)
+
+        rig.launch.requested(id.uuidString)
+        rig.challenges.evaluate()
+
+        XCTAssertNotNil(rig.shown)
+        XCTAssertTrue(rig.challenges.opensWithoutFade)
+        let stopped = await waitUntil { rig.engine.stoppedIDs == [id] }
+        XCTAssertTrue(stopped)
+    }
+
+    func testAnUnknownAlarmIDOpensNothing() async throws {
+        let quiet = try await openRig()
+        quiet.launch.requested(UUID().uuidString)
+        quiet.challenges.evaluate()
+        XCTAssertNil(quiet.challenges.screen)
+
+        let ringing = try await openRig()
+        try await ringing.ring(.primary)
+        ringing.launch.requested("not an id")
+        ringing.challenges.evaluate()
+        XCTAssertNotNil(ringing.shown)
+    }
+
+    func testAtTheDeadlineNoChallengeOpens() async throws {
+        let rig = ChallengeRig()
+        try await rig.create()
+        await rig.pass(to: rig.t(30))
+
+        rig.challenges.handleScenePhase(.active)
+
+        XCTAssertNil(rig.challenges.screen)
+    }
+
+    func testAShownChallengeEndsAtTheDeadline() async throws {
+        let rig = try await openRig()
+        try await rig.ring(.primary)
+        rig.challenges.startChallenge()
+
+        rig.clock.now = rig.t(30)
+        rig.challenges.evaluate()
+
+        XCTAssertEqual(rig.challenges.screen, .ended(hasOtherAlarm: false))
+        rig.challenges.closeResult()
+        XCTAssertNil(rig.bedside.route)
+    }
+
+    func testADuePromptWaitsWhileAChallengeIsOpen() async throws {
+        let rig = try await openRig()
+        try await rig.ring(.primary)
+        rig.challenges.startChallenge()
+
+        XCTAssertTrue(rig.services.wakeUpPrompts.coverBlocked)
+    }
+
+    func testAStoppedAlarmBetweenTwoRingsStillShowsTheChallenge() async throws {
+        let first = try await openRig()
+        await first.pass(to: first.t(10))
+        for entry in first.services.scheduler.scheduledEntries() {
+            await first.engine.cancel(id: entry.alarmKitID)
+        }
+
+        let next = ChallengeRig(phone: first)
+        next.challenges.evaluate(opening: true)
+
+        XCTAssertNotNil(next.shown)
+    }
+
+    func testWithoutAlarmPermissionNoChallengeOpens() async throws {
+        let first = try await openRig()
+        first.engine.authorization = .denied
+        await first.pass(to: first.t(10))
+
+        let next = ChallengeRig(phone: first)
+        next.challenges.evaluate(opening: true)
+        next.challenges.handleScenePhase(.active)
+        XCTAssertNil(next.challenges.screen)
+        let alarmID = try XCTUnwrap(try next.store.load().first).ref.alarmID
+        XCTAssertFalse(next.challenges.isLocked(alarmID: alarmID))
+
+        await next.services.scheduler.resyncAll(reason: .launch)
+
+        XCTAssertNil(next.challenges.screen)
+        XCTAssertFalse(next.challenges.isLocked(alarmID: alarmID))
+        XCTAssertTrue(try next.records().isEmpty)
+    }
+
+    func testAFinishedAlarmThatIsDeletedShowsNoChallenge() async throws {
+        let rig = ChallengeRig()
+        let alarm = try await rig.create()
+        rig.challenges.handleScenePhase(.active)
+        try await rig.ring(.primary)
+        rig.challenges.startChallenge()
+        rig.clock.now = rig.t(3)
+        for _ in 1...50 { rig.challenges.attempt() }
+        rig.challenges.closeResult()
+        rig.clock.now = rig.t(4)
+        await rig.services.library.delete(alarm)
+
+        rig.challenges.handleScenePhase(.background)
+        rig.clock.now = rig.t(7)
+        rig.challenges.handleScenePhase(.active)
+
+        XCTAssertNil(rig.challenges.screen)
+    }
+
+    func testAColdLaunchForMantraStaysMantra() async throws {
+        let first = try await openRig(type: .mantra)
+
+        let next = ChallengeRig(phone: first)
+        await next.pass(to: next.t(1))
+        next.challenges.evaluate(opening: true)
+
+        XCTAssertEqual(next.services.challengeEnvironment.speechModel.state, .unknown)
+        XCTAssertEqual(next.shown?.type, .mantra)
+    }
 }
