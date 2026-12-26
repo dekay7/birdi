@@ -104,9 +104,12 @@ jobs:
           APP="$(find build/DerivedData/Build/Products -type d -name Birdi.app | head -n 1)"
           test -n "$APP" || { echo "Birdi.app not found under build/DerivedData"; exit 1; }
           echo "App bundle: $APP"
-          USAGE="$(plutil -extract NSAlarmKitUsageDescription raw "$APP/Info.plist")"
-          test -n "$USAGE" || { echo "NSAlarmKitUsageDescription is empty"; exit 1; }
-          echo "NSAlarmKitUsageDescription: $USAGE"
+          for KEY in NSAlarmKitUsageDescription NSCameraUsageDescription \
+                     NSMicrophoneUsageDescription NSSpeechRecognitionUsageDescription; do
+            USAGE="$(plutil -extract "$KEY" raw "$APP/Info.plist")"
+            test -n "$USAGE" || { echo "$KEY is empty"; exit 1; }
+            echo "$KEY: $USAGE"
+          done
           POINT="$(plutil -extract NSExtension.NSExtensionPointIdentifier raw "$APP/PlugIns/BirdiWidgets.appex/Info.plist")"
           echo "Widget extension point: $POINT"
           test "$POINT" = "com.apple.widgetkit-extension" || { echo "unexpected widget extension point"; exit 1; }

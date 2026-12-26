@@ -36,9 +36,13 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         NSAlarmKitUsageDescription: "Birdi schedules your alarms so they ring at the times you choose, even when your phone is locked."
-        # Required by the .playAndRecord audio session Bedside Mode uses to keep the pre-alarm sound on the
-        # speaker (Birdi/Services/AudioEngine.swift). Birdi never uses the microphone input.
-        NSMicrophoneUsageDescription: "Birdi never records you. iOS asks because Birdi plays the morning sound through the speaker in Bedside Mode."
+        # For the Mantra challenge, which listens for the wake-up phrase, and for the .playAndRecord audio
+        # session Bedside Mode uses to keep the pre-alarm sound on the speaker. Nothing is recorded or kept.
+        NSMicrophoneUsageDescription: "Birdi listens for your wake-up phrase during a Mantra challenge. Your voice is never saved. iOS may also ask because Birdi plays the morning sound through the speaker."
+        # Apple asks for this key when the Speech framework is used. Birdi never requests speech authorization:
+        # that only applies to the older recognizer, and Mantra uses the on-device analyzer.
+        NSSpeechRecognitionUsageDescription: "Birdi checks your wake-up phrase on this device. Your voice is never saved."
+        NSCameraUsageDescription: "Birdi uses the camera to check your Photo Hunt object. Photos are never saved."
         NSSupportsLiveActivities: true
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers: ["$(PRODUCT_BUNDLE_IDENTIFIER).refresh"]
