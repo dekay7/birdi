@@ -432,4 +432,166 @@ final class ChallengeCoordinatorTests: XCTestCase {
         XCTAssertEqual(next.services.challengeEnvironment.speechModel.state, .unknown)
         XCTAssertEqual(next.shown?.type, .mantra)
     }
+
+    // MARK: Quiet while busy, and a screen that stays on (D-01)
+
+    /// The challenge open since the ring, Birdi on screen.
+    private func startedRig() async throws -> ChallengeRig {
+        let rig = try await openRig()
+        try await rig.ring(.primary)
+        rig.challenges.startChallenge()
+        let stopped = await waitUntil { !rig.engine.stoppedIDs.isEmpty }
+        XCTAssertTrue(stopped)
+        await rig.deliverLive()
+        return rig
+    }
+
+    /// Lets the engine calls a coordinator started run.
+    private func settle() async {
+        for _ in 1...20 { await Task.yield() }
+    }
+
+    func testProgressCancelsOnlyTheNextBackup() async throws {
+        let rig = try await startedRig()
+        await rig.pass(to: rig.t(3, 40))
+        let fourth = try rig.entry(.backup, 4).alarmKitID
+        let fifth = try rig.entry(.backup, 5).alarmKitID
+        rig.challenges.attempt()
+        let cancelled = rig.engine.cancelledIDs.count
+
+        rig.clock.now = rig.t(3, 50)
+        rig.challenges.tick()
+        await settle()
+
+        XCTAssertEqual(Array(rig.engine.cancelledIDs.dropFirst(cancelled)), [fourth])
+        XCTAssertEqual(try rig.session()?.cancelledSlots, [rig.t(4)])
+        await rig.services.scheduler.resyncAll(reason: .foreground)
+        XCTAssertFalse(rig.engine.scheduled.values.contains { $0.fireDate == rig.t(4) })
+
+        rig.clock.now = rig.t(4, 50)
+        rig.challenges.tick()
+        await settle()
+
+        XCTAssertEqual(rig.engine.cancelledIDs.count, cancelled + 1)
+        XCTAssertNotNil(rig.engine.scheduled[fifth])
+    }
+
+    func testAnOpenScreenIsNotProgress() async throws {
+        let rig = try await startedRig()
+        let cancelled = rig.engine.cancelledIDs.count
+
+        rig.clock.now = rig.t(0, 50)
+        rig.challenges.tick()
+        await settle()
+
+        XCTAssertEqual(rig.engine.cancelledIDs.count, cancelled)
+        XCTAssertNil(try rig.session()?.lastProgressAt)
+    }
+
+    func testABackupRingingUnderTheChallengeGoesOnUntilTheNextAttempt() async throws {
+        let rig = try await startedRig()
+        let id = try await rig.ring(.backup, 2)
+
+        XCTAssertNotNil(rig.shown)
+        XCTAssertEqual(rig.bedside.route, .challenge)
+        XCTAssertTrue(rig.challenges.isRinging)
+        await settle()
+        XCTAssertFalse(rig.engine.stoppedIDs.contains(id))
+
+        rig.challenges.attempt()
+        await settle()
+
+        XCTAssertTrue(rig.engine.stoppedIDs.contains(id))
+        XCTAssertFalse(rig.challenges.isRinging)
+    }
+
+    func testSilenceRingIsNotProgress() async throws {
+        let rig = try await startedRig()
+        let id = try await rig.ring(.backup, 2)
+
+        rig.challenges.silenceRing()
+        await settle()
+
+        XCTAssertTrue(rig.engine.stoppedIDs.contains(id))
+        XCTAssertNil(try rig.session()?.lastProgressAt)
+        XCTAssertEqual(rig.shown?.progress, 0)
+    }
+
+    func testOnlyTheNewestOfTwoRingsGoesOnAndALabAlarmIsLeftAlone() async throws {
+        let rig = try await startedRig()
+        await rig.pass(to: rig.t(3))
+        let older = try rig.entry(.backup, 3).alarmKitID
+        let newer = try rig.entry(.backup, 4).alarmKitID
+        let lab = UUID()
+        rig.services.labRegistry.add(LabEntry(id: lab, variant: "probe", scheduledFor: rig.t(1)))
+        rig.engine.insertUntracked(id: lab, fireDate: rig.t(1))
+        rig.clock.now = rig.t(4)
+        for id in [older, newer, lab] { rig.engine.setState(.alerting, for: id) }
+
+        await rig.deliverLive()
+        await settle()
+
+        XCTAssertTrue(rig.engine.stoppedIDs.contains(older))
+        XCTAssertFalse(rig.engine.stoppedIDs.contains(newer))
+        XCTAssertFalse(rig.engine.stoppedIDs.contains(lab))
+    }
+
+    func testACancelledBackupCountsAsSilent() async throws {
+        let rig = try await startedRig()
+        await rig.pass(to: rig.t(3, 40))
+        let fourth = try rig.entry(.backup, 4)
+        let fifth = try rig.entry(.backup, 5)
+        rig.challenges.attempt()
+        rig.clock.now = rig.t(3, 50)
+        rig.challenges.tick()
+        await settle()
+
+        XCTAssertTrue(rig.challenges.isSilent(fourth))
+        XCTAssertFalse(rig.challenges.isSilent(fifth))
+        rig.clock.now = rig.t(4, 1)
+        await rig.deliverLive()
+        XCTAssertEqual(rig.bedside.route, .challenge)
+    }
+
+    func testAutoLockIsOffExactlyWhileTheChallengeNeedsTheScreen() async throws {
+        let rig = try await openRig()
+        try await rig.ring(.primary)
+        XCTAssertFalse(rig.screen.isIdleTimerDisabled)
+
+        rig.challenges.startChallenge()
+        XCTAssertTrue(rig.screen.isIdleTimerDisabled)
+
+        rig.challenges.handleScenePhase(.background)
+        XCTAssertFalse(rig.screen.isIdleTimerDisabled)
+        rig.challenges.handleScenePhase(.active)
+        XCTAssertTrue(rig.screen.isIdleTimerDisabled)
+
+        rig.clock.now = rig.t(30)
+        rig.challenges.tick()
+        XCTAssertFalse(rig.screen.isIdleTimerDisabled)
+    }
+
+    func testAutoLockComesBackAfterTheResultIsClosed() async throws {
+        let rig = try await startedRig()
+        for _ in 1...50 { rig.challenges.attempt() }
+        XCTAssertTrue(rig.screen.isIdleTimerDisabled)
+
+        rig.challenges.closeResult()
+
+        XCTAssertFalse(rig.screen.isIdleTimerDisabled)
+    }
+
+    func testNothingIsCancelledInTheBackground() async throws {
+        let rig = try await startedRig()
+        await rig.pass(to: rig.t(3, 40))
+        rig.challenges.attempt()
+        rig.challenges.handleScenePhase(.background)
+        let cancelled = rig.engine.cancelledIDs.count
+
+        rig.clock.now = rig.t(3, 50)
+        rig.challenges.tick()
+        await settle()
+
+        XCTAssertEqual(rig.engine.cancelledIDs.count, cancelled)
+    }
 }

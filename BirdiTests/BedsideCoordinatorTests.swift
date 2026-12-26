@@ -114,6 +114,21 @@ final class BedsideCoordinatorTests: XCTestCase {
         XCTAssertNil(rig.savedBrightness)
     }
 
+    func testAutoLockStaysOffWhenBedsideEndsUnderAChallenge() async throws {
+        let rig = ChallengeRig()
+        let alarm = try await rig.create()
+        rig.challenges.handleScenePhase(.active)
+        XCTAssertTrue(rig.bedside.start(alarmID: alarm.id, fireDate: rig.t()))
+        try await rig.ring(.primary)
+        rig.challenges.startChallenge()
+
+        rig.bedside.exitBedside(.lowBattery)
+
+        XCTAssertNil(rig.bedside.session)
+        XCTAssertEqual(rig.bedside.route, .challenge)
+        XCTAssertTrue(rig.screen.isIdleTimerDisabled)
+    }
+
     func testLeavingBirdiSuspendsBedsideModeAndReturningResumesIt() {
         let rig = makeRig(brightness: 0.6)
         XCTAssertTrue(start(rig))
