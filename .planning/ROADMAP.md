@@ -143,7 +143,7 @@ Plans:
   4. If camera, microphone or speech access is denied or revoked, the challenge switches to Tap with a plain-English message (shown in-app on next open if notifications are denied), and with the Privacy Photo Picker on, Photo Hunt works from a recent photo without any Photo Library permission
   5. An unanswered Wake-Up Check alarm rings with the Heavy Sleeper challenge when Heavy Sleeper is on
   6. With Birdi closed, the alarm's "Open challenge" button leads to the challenge from the Lock Screen, and opening Birdi any other way while it is unfinished shows it too
-**Plans:** 11/18 plans executed (8 waves)
+**Plans:** 12/18 plans executed (8 waves)
 Plans:
 **Wave 1**
 - [x] 03-01-PLAN.md: backup chain test on the user's phone, stops the phase if backups go silent (D-15)
@@ -163,7 +163,7 @@ Plans:
 - [x] 03-11-PLAN.md: Heavy Sleeper section in the Alarm Editor
 
 **Wave 4**
-- [ ] 03-12-PLAN.md: challenge coordinator, every way into Birdi, pause during progress
+- [x] 03-12-PLAN.md: challenge coordinator, every way into Birdi, pause during progress
 
 **Wave 5**
 - [ ] 03-13-PLAN.md: ringing screen, Tap, Shake, escape hatch and end screens
@@ -227,7 +227,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 |-------|----------------|--------|-----------|
 | 1. Core Alarm Engine & Local Data | 20/20 | Complete (human checks skipped, see 01-UAT.md) | 2026-12-20 |
 | 2. Sunrise Engine & Audio | 15/15 | Complete    | 2026-12-26 |
-| 3. Heavy Sleeper Challenges | 11/18 | In Progress | - |
+| 3. Heavy Sleeper Challenges | 12/18 | In Progress | - |
 | 4. Briefing, Watch & Portability | 0/TBD | Not started | - |
 | 5. Paid Entitlements & Ecosystem | 0/TBD | Not started | - |
 | 6. UX Curation & Polish | 0/TBD | Not started | - |

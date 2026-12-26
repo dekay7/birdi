@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 03
 current_phase_name: Heavy Sleeper Challenges
 status: executing
-stopped_at: Completed 03-11-PLAN.md
-last_updated: "2026-12-26T21:12:29.777Z"
+stopped_at: Completed 03-12-PLAN.md
+last_updated: "2026-12-26T22:04:49.770Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 03 execution started
-state_head: 3ddc11e0c93b11805aa8e49015be89f805efb592
+state_head: 1181497e5f7f6269c663d58c9cfed215751d67b4
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 53
-  completed_plans: 46
+  completed_plans: 47
   percent: 33
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-17)
 ## Current Position
 
 Phase: 03 (Heavy Sleeper Challenges) — EXECUTING
-Plan: 12 of 18
+Plan: 13 of 18
 Status: Ready to execute
 Last activity: 2026-12-26 — Phase 03 execution started
 
@@ -101,6 +101,7 @@ Progress: [███░░░░░░░] 33%
 | Phase Phase 03 PP09 | 21 min | 3 tasks | 9 files |
 | Phase 03 P10 | 46min | 3 tasks | 6 files |
 | Phase 03 P11 | 47min | 3 tasks | 7 files |
+| Phase 03 P12 | 52min | 3 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -189,6 +190,7 @@ Recent decisions affecting current work:
 - [Phase 03]: 03-10: a primary or check refused at the AlarmKit limit evicts the latest backup of a chain that has not started
 - [Phase 03]: 03-10: the check alarm carries the challenge flag only while the scheduler has a record store
 - [Phase 03]: 03-11: opening a saved Mantra alarm with microphone access downloads a missing speech model
+- [Phase 03]: 03-12: records that cannot be read are never written over at finishing; the shown challenge still ends
 
 ### Pending Todos
 
@@ -210,6 +212,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-12-26T21:12:29.443Z
-Stopped at: Completed 03-11-PLAN.md
+Last session: 2026-12-26T22:04:49.382Z
+Stopped at: Completed 03-12-PLAN.md
 Resume file: None
