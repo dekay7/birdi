@@ -28,7 +28,11 @@ final class AlarmKitLabTests: XCTestCase {
     }
 
     /// A lab on the harness's engine. The scheduler gets the lab's exclusions unless asked not to.
-    private func makeRig(withExclusions: Bool = true, authorization: EngineAuthorization = .authorized) throws -> Rig {
+    private func makeRig(
+        withExclusions: Bool = true,
+        authorization: EngineAuthorization = .authorized,
+        sleep: @escaping @Sendable (TimeInterval) async -> Void = { _ in }
+    ) throws -> Rig {
         let h = try SchedulerHarness(authorization: authorization)
         let registry = LabRegistry(defaults: h.defaults)
         if withExclusions {
@@ -45,9 +49,18 @@ final class AlarmKitLabTests: XCTestCase {
             catalog: Self.labCatalog,
             realScheduledCount: { scheduler.scheduledEntries().count },
             now: { clock.now },
-            libraryDirectory: libraryDirectory
+            libraryDirectory: libraryDirectory,
+            sleep: sleep
         )
         return Rig(h: h, registry: registry, lab: lab, libraryDirectory: libraryDirectory)
+    }
+
+    @MainActor
+    private final class ProbeSleeper {
+        var calls: [TimeInterval] = []
+        var awakeSamples: [Bool] = []
+        var registryCounts: [Int] = []
+        var onSleep: ((TimeInterval) -> Void)?
     }
 
     private func variant(_ rig: Rig, id: String) throws -> LabSoundVariant {
@@ -373,5 +386,189 @@ final class AlarmKitLabTests: XCTestCase {
         }
         // They are not tones, so they never show up in the tone picker.
         XCTAssertEqual(catalog.tones.count, 2)
+    }
+
+    // MARK: Phase 3 chain and cancel probes (D-15, HS-09)
+
+    func testChainBurstSchedulesSixChimeAlarmsOneMinuteApart() async throws {
+        let rig = try makeRig()
+        await rig.lab.scheduleBurst(count: 6, spacingMinutes: 1)
+
+        let fireDates = rig.h.requestsByFireDate.map(\.fireDate)
+        XCTAssertEqual(fireDates.count, 6)
+        XCTAssertEqual(rig.registry.all().count, 6)
+        for (index, date) in fireDates.enumerated() {
+            XCTAssertEqual(date, rig.h.clock.now.addingTimeInterval(Double((index + 1) * 60)))
+        }
+        XCTAssertTrue(rig.h.requestsByFireDate.allSatisfy { $0.toneFileName == "crisp_chime.caf" })
+    }
+
+    func testStoppingOlderAlertsLeavesRealAlarmsRinging() async throws {
+        let rig = try makeRig()
+        try rig.h.insertAlarm()
+        await rig.h.scheduler.resyncAll(reason: .launch)
+        let realID = try XCTUnwrap(rig.h.engine.scheduled.keys.first)
+
+        await rig.lab.scheduleBurst(count: 3, spacingMinutes: 1)
+        let orderedLab = rig.registry.all().sorted { $0.scheduledFor < $1.scheduledFor }
+        XCTAssertEqual(orderedLab.count, 3)
+
+        for entry in orderedLab {
+            rig.h.engine.setState(.alerting, for: entry.id)
+        }
+        rig.h.engine.setState(.alerting, for: realID)
+
+        // When the toggle is off, pollLive stops nothing.
+        XCTAssertFalse(rig.lab.stopsOlderAlerts)
+        await rig.lab.pollLive()
+        XCTAssertTrue(rig.h.engine.stoppedIDs.isEmpty)
+
+        rig.lab.stopsOlderAlerts = true
+        await rig.lab.pollLive()
+
+        XCTAssertEqual(Set(rig.h.engine.stoppedIDs), [orderedLab[0].id, orderedLab[1].id])
+        XCTAssertFalse(rig.h.engine.stoppedIDs.contains(orderedLab[2].id))
+        XCTAssertFalse(rig.h.engine.stoppedIDs.contains(realID))
+        XCTAssertNotNil(rig.h.engine.scheduled[orderedLab[2].id])
+        XCTAssertNotNil(rig.h.engine.scheduled[realID])
+    }
+
+    func testCancelProbeCancelsOnlyItsOwnAlarms() async throws {
+        let sleeper = ProbeSleeper()
+        let rig = try makeRig(sleep: { seconds in
+            await MainActor.run {
+                sleeper.calls.append(seconds)
+                sleeper.onSleep?(seconds)
+            }
+        })
+        let clock = rig.h.clock
+        let start = clock.now
+        sleeper.onSleep = { seconds in
+            clock.now = clock.now.addingTimeInterval(seconds)
+        }
+
+        // A real alarm and an unrelated lab alarm must both stay untouched.
+        try rig.h.insertAlarm()
+        await rig.h.scheduler.resyncAll(reason: .launch)
+        let realIDs = Set(rig.h.engine.scheduled.keys)
+        await rig.lab.scheduleTest(try variant(rig, id: "crisp_chime"))
+        let otherLabID = try XCTUnwrap(rig.registry.all().first?.id)
+
+        await rig.lab.scheduleCancelProbe()
+
+        let cancelled = rig.h.engine.cancelledIDs
+        XCTAssertEqual(cancelled.count, 3)
+        XCTAssertFalse(cancelled.contains(otherLabID))
+        XCTAssertFalse(cancelled.contains { realIDs.contains($0) })
+        XCTAssertNotNil(rig.h.engine.scheduled[otherLabID])
+        for id in realIDs {
+            XCTAssertNotNil(rig.h.engine.scheduled[id])
+        }
+
+        // Sleeps land at +50, +115, +178, then 30 s after the +180 s alarm (+210).
+        XCTAssertEqual(sleeper.calls, [50, 65, 63, 32])
+        XCTAssertEqual(clock.now, start.addingTimeInterval(210))
+
+        // Log contains one line per cancel with each lead.
+        for lead in [10, 5, 2] {
+            XCTAssertTrue(
+                rig.lab.log.contains { $0.contains("cancelled \(lead) s before") },
+                "missing cancel log for \(lead) s lead: \(rig.lab.log)"
+            )
+        }
+
+        // The probe removed its own entries from the registry after the tail wait,
+        // leaving the unrelated lab alarm in place.
+        XCTAssertEqual(rig.registry.ids, [otherLabID])
+
+        // If a cancelled probe alarm alerts anyway later in the same visit, pollLive logs it.
+        let probeID = cancelled[0]
+        rig.h.engine.insertUntracked(id: probeID, fireDate: start.addingTimeInterval(60))
+        rig.h.engine.setState(.alerting, for: probeID)
+        await rig.lab.pollLive()
+        XCTAssertTrue(
+            rig.lab.log.contains { $0.contains("rang although it was cancelled") },
+            "expected cancelled-ring warning: \(rig.lab.log)"
+        )
+    }
+
+    func testALateCancelIsNotMeasured() async throws {
+        let sleeper = ProbeSleeper()
+        let rig = try makeRig(sleep: { seconds in
+            await MainActor.run {
+                sleeper.calls.append(seconds)
+                sleeper.onSleep?(seconds)
+            }
+        })
+        let clock = rig.h.clock
+        sleeper.onSleep = { seconds in
+            // First wait wakes up 2 seconds late (simulating suspension).
+            let extra: TimeInterval = sleeper.calls.count == 1 ? 2 : 0
+            clock.now = clock.now.addingTimeInterval(seconds + extra)
+        }
+
+        await rig.lab.scheduleCancelProbe()
+
+        XCTAssertTrue(
+            rig.lab.log.contains { $0.contains("10 s lead") && $0.contains("not measured: Birdi was not running") },
+            "expected late cancel log: \(rig.lab.log)"
+        )
+        XCTAssertFalse(
+            rig.lab.log.contains { $0.contains("cancelled 10 s before") },
+            "late cancel must not record a measured lead: \(rig.lab.log)"
+        )
+        XCTAssertTrue(
+            rig.lab.log.contains { $0.contains("cancelled 5 s before") },
+            "on-time cancel should still be recorded: \(rig.lab.log)"
+        )
+        XCTAssertTrue(
+            rig.lab.log.contains { $0.contains("cancelled 2 s before") },
+            "on-time cancel should still be recorded: \(rig.lab.log)"
+        )
+
+        // A late-cancelled probe alarm carries no measured result even if seen alerting later.
+        let lateProbeID = rig.h.engine.cancelledIDs[0]
+        rig.h.engine.insertUntracked(id: lateProbeID, fireDate: clock.now)
+        rig.h.engine.setState(.alerting, for: lateProbeID)
+        await rig.lab.pollLive()
+        XCTAssertFalse(
+            rig.lab.log.contains { $0.contains("10 s lead") && $0.contains("rang although it was cancelled") },
+            "late cancel must not log a lead result: \(rig.lab.log)"
+        )
+    }
+
+    func testTheScreenStaysAwakeOnlyWhileAProbeNeedsIt() async throws {
+        let sleeper = ProbeSleeper()
+        let rig = try makeRig(sleep: { seconds in
+            await MainActor.run {
+                sleeper.calls.append(seconds)
+                sleeper.onSleep?(seconds)
+            }
+        })
+        let clock = rig.h.clock
+        let lab = rig.lab
+        let registry = rig.registry
+        sleeper.onSleep = { seconds in
+            sleeper.awakeSamples.append(lab.needsScreenAwake)
+            sleeper.registryCounts.append(registry.all().count)
+            clock.now = clock.now.addingTimeInterval(seconds)
+        }
+
+        XCTAssertFalse(lab.needsScreenAwake)
+
+        lab.stopsOlderAlerts = true
+        XCTAssertTrue(lab.needsScreenAwake)
+
+        lab.stopsOlderAlerts = false
+        XCTAssertFalse(lab.needsScreenAwake)
+
+        await lab.scheduleCancelProbe()
+
+        // Screen stayed awake through all 3 cancel waits and the 30 s tail wait after the last alarm.
+        XCTAssertEqual(sleeper.awakeSamples, [true, true, true, true])
+        // The last probe entry stayed in the registry during the final 30 s wait.
+        XCTAssertEqual(sleeper.registryCounts.last, 1)
+        XCTAssertFalse(lab.needsScreenAwake)
+        XCTAssertTrue(registry.all().isEmpty)
     }
 }

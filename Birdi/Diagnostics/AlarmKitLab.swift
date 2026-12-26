@@ -51,6 +51,13 @@ final class AlarmKitLab {
     /// The result of the last limit probe, for the view.
     private(set) var probeSummary: String?
     private(set) var isProbing = false
+    /// When on, `pollLive()` stops older alerting lab alarms so only the newest keeps ringing (P3).
+    var stopsOlderAlerts = false
+    private(set) var isRunningCancelProbe = false
+    /// True while a probe needs the Lab screen to stay open so iOS does not suspend Birdi.
+    var needsScreenAwake: Bool {
+        stopsOlderAlerts || isRunningCancelProbe
+    }
 
     @ObservationIgnored private let engine: any AlarmEngine
     @ObservationIgnored private let registry: LabRegistry
@@ -59,8 +66,11 @@ final class AlarmKitLab {
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let bundle: Bundle
     @ObservationIgnored private let libraryDirectory: URL?
+    @ObservationIgnored private let sleep: @Sendable (TimeInterval) async -> Void
     /// Lab alarm IDs already seen alerting, so each one is logged once.
     @ObservationIgnored private var observedAlerting: Set<UUID> = []
+    /// Probe IDs cancelled on time in this visit, mapped to their labels, to report any ring that came anyway.
+    @ObservationIgnored private var cancelledProbes: [UUID: String] = [:]
 
     /// `realScheduledCount` says how many real Birdi alarms are scheduled, for the limit report. `bundle` and
     /// `libraryDirectory` default to the app bundle and the app's Library folder; tests pass their own.
@@ -71,7 +81,10 @@ final class AlarmKitLab {
         realScheduledCount: @escaping () -> Int,
         now: @escaping () -> Date = { Date() },
         bundle: Bundle = .main,
-        libraryDirectory: URL? = nil
+        libraryDirectory: URL? = nil,
+        sleep: @escaping @Sendable (TimeInterval) async -> Void = { seconds in
+            try? await Task.sleep(for: .seconds(seconds))
+        }
     ) {
         self.engine = engine
         self.registry = registry
@@ -80,6 +93,7 @@ final class AlarmKitLab {
         self.now = now
         self.bundle = bundle
         self.libraryDirectory = libraryDirectory
+        self.sleep = sleep
         self.variants = Self.makeVariants(catalog: catalog)
     }
 
@@ -144,6 +158,71 @@ final class AlarmKitLab {
         for index in 1...count {
             let fireDate = start.addingTimeInterval(TimeInterval(index * spacingMinutes * 60))
             await scheduleLabAlarm(label: "Burst \(index) of \(count)", toneFileName: tone, fireDate: fireDate)
+        }
+    }
+
+    /// Schedules one lab alarm per lead (at +60 s, +120 s, +180 s, ...), cancels each `lead` seconds before
+    /// its fire time, and stays active for 30 s after the last alarm to catch late rings. A cancel that runs
+    /// more than 1 s past its target time is logged as not measured and left out of the late-ring check.
+    func scheduleCancelProbe(leads: [Int] = [10, 5, 2]) async {
+        guard !leads.isEmpty else { return }
+        guard await ensureAuthorized() else { return }
+        isRunningCancelProbe = true
+        defer { isRunningCancelProbe = false }
+
+        let tone = catalog.alarmToneFileName(for: "crisp_chime")
+        let start = now()
+        var probes: [(id: UUID, lead: Int, label: String, fireDate: Date)] = []
+
+        for (index, lead) in leads.enumerated() {
+            let fireDate = start.addingTimeInterval(TimeInterval((index + 1) * 60))
+            let label = "Cancel probe (\(lead) s lead)"
+            if let id = await scheduleLabAlarm(label: label, toneFileName: tone, fireDate: fireDate) {
+                probes.append((id: id, lead: lead, label: label, fireDate: fireDate))
+            }
+        }
+        guard !probes.isEmpty else { return }
+
+        let ordered = probes.sorted { $0.fireDate < $1.fireDate }
+        var unremoved = ordered
+
+        func removeExpiredEntries(at current: Date) {
+            unremoved.removeAll { probe in
+                guard current >= probe.fireDate.addingTimeInterval(30) else { return false }
+                registry.remove(probe.id)
+                return true
+            }
+        }
+
+        for probe in ordered {
+            let target = probe.fireDate.addingTimeInterval(-TimeInterval(probe.lead))
+            let wait = max(0, target.timeIntervalSince(now()))
+            if wait > 0 {
+                await sleep(wait)
+            }
+            let woke = now()
+            removeExpiredEntries(at: woke)
+            let lateness = woke.timeIntervalSince(target)
+            await engine.cancel(id: probe.id)
+            if lateness > 1 {
+                note(
+                    "\(probe.label): not measured: Birdi was not running (late by \(Int(lateness.rounded())) s)"
+                )
+            } else {
+                cancelledProbes[probe.id] = probe.label
+                note("\(probe.label): cancelled \(probe.lead) s before \(Self.clockString(probe.fireDate))")
+            }
+        }
+
+        if let last = ordered.last {
+            let tailEnd = last.fireDate.addingTimeInterval(30)
+            let tailWait = max(0, tailEnd.timeIntervalSince(now()))
+            if tailWait > 0 {
+                await sleep(tailWait)
+            }
+        }
+        for probe in unremoved {
+            registry.remove(probe.id)
         }
     }
 
@@ -227,7 +306,19 @@ final class AlarmKitLab {
     func pollLive() async {
         let live = await engine.liveAlarms()
         let entries = Dictionary(registry.all().map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var alertingLabEntries: [LabEntry] = []
+
         for alarm in live where alarm.state == .alerting {
+            if let entry = entries[alarm.id] {
+                alertingLabEntries.append(entry)
+            }
+            if let label = cancelledProbes[alarm.id] {
+                if !observedAlerting.contains(alarm.id) {
+                    observedAlerting.insert(alarm.id)
+                    note("\(label): rang although it was cancelled")
+                }
+                continue
+            }
             guard let entry = entries[alarm.id], !observedAlerting.contains(alarm.id) else { continue }
             observedAlerting.insert(alarm.id)
             let observed = now()
@@ -236,6 +327,14 @@ final class AlarmKitLab {
                 "\(entry.variant): alerting first seen at \(Self.clockString(observed)), scheduled for "
                     + "\(Self.clockString(entry.scheduledFor)), late by \(lateness) s"
             )
+        }
+
+        if stopsOlderAlerts, alertingLabEntries.count > 1 {
+            let newest = alertingLabEntries.max { $0.scheduledFor < $1.scheduledFor }
+            for entry in alertingLabEntries where entry.id != newest?.id {
+                await engine.stop(id: entry.id)
+                note("Stopped older lab alarm \(entry.variant)")
+            }
         }
     }
 
@@ -377,7 +476,7 @@ final class AlarmKitLab {
     }
 
     @discardableResult
-    private func scheduleLabAlarm(label: String, toneFileName: String?, fireDate: Date) async -> Bool {
+    private func scheduleLabAlarm(label: String, toneFileName: String?, fireDate: Date) async -> UUID? {
         let id = UUID()
         // Register before scheduling, so a resync that runs in between already knows the ID.
         registry.add(LabEntry(id: id, variant: label, scheduledFor: fireDate))
@@ -392,11 +491,11 @@ final class AlarmKitLab {
             note(
                 "Scheduled \(label) for \(Self.clockString(fireDate)) with tone \(toneFileName ?? "system default")"
             )
-            return true
+            return id
         } catch {
             registry.remove(id)
             note("FAILED to schedule \(label): \(error)")
-            return false
+            return nil
         }
     }
 

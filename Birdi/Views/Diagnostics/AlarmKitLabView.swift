@@ -6,8 +6,9 @@ import UIKit
 ///
 /// Settings gets an entry for it in plan 01-13.
 struct AlarmKitLabView: View {
-    let lab: AlarmKitLab
+    @Bindable var lab: AlarmKitLab
 
+    @State private var screen = UIKitScreen()
     @State private var libraryStatus: String?
     @State private var copied = false
 
@@ -39,10 +40,23 @@ struct AlarmKitLabView: View {
                 Button("Burst: 5 alarms, 2 min apart") {
                     Task { await lab.scheduleBurst() }
                 }
+                Button("Chain test: 6 alarms, 1 min apart") {
+                    Task { await lab.scheduleBurst(count: 6, spacingMinutes: 1) }
+                }
+                Toggle("Stop older alarms while this screen is open", isOn: $lab.stopsOlderAlerts)
+                Button("Cancel test: 3 alarms") {
+                    Task { await lab.scheduleCancelProbe() }
+                }
+                .disabled(lab.isRunningCancelProbe)
             } header: {
                 Text("Timing")
             } footer: {
-                Text("Keep this screen open to measure lateness. The log shows when each alarm was first seen ringing.")
+                Text(
+                    "Keep this screen open to measure lateness. The log shows when each alarm was first seen ringing. "
+                        + "Chain test schedules 6 alarms a minute apart for the lock-screen test. "
+                        + "Stop older alarms stops earlier lab alarms when a newer one starts ringing, leaving your real alarms alone. "
+                        + "Cancel test schedules 3 alarms and cancels them 10, 5 and 2 seconds before they would ring."
+                )
             }
 
             Section {
@@ -101,6 +115,15 @@ struct AlarmKitLabView: View {
         }
         .navigationTitle("AlarmKit Lab")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            screen.isIdleTimerDisabled = lab.needsScreenAwake
+        }
+        .onChange(of: lab.needsScreenAwake) { _, needed in
+            screen.isIdleTimerDisabled = needed
+        }
+        .onDisappear {
+            screen.isIdleTimerDisabled = false
+        }
         .task {
             // Watch for lab alarms that start ringing while this screen is open.
             while !Task.isCancelled {
