@@ -3,7 +3,7 @@ status: partial
 phase: 02-sunrise-engine-audio
 source: [02-VERIFICATION.md]
 started: 2026-12-22T19:18:00Z
-updated: 2026-12-26T04:42:12.308Z
+updated: 2026-12-26T05:08:40.783Z
 ---
 
 ## Current Test
@@ -129,7 +129,8 @@ result: pass
 
 ### 26. (02-13) Not blocking, same build: during the sunrise, with a phone or FaceTime call running, swipe home, then open Birdi again.
 expected: The old brightness is back on the Home Screen while the call goes on. Back in Birdi, the sunrise continues at its level for that time.
-result: issue
+result: pass
+retest: "pass, 2026-12-26, build from 1944f68 (D-25)"
 reported: "The sounds are playing in sunrise during the call now, and yes the old brightness is back. quick question though, when ending the call and returning to birdi, the bedside mode seems to get stopped and exits. I have to re-enter it when swiping back to birdi"
 severity: major
 correction: "nevermind, it didn't exit. only when I go to the home screen, and then open the app switcher, and then switch back to birdi, does the sunrise disappear, and then i have to enter bedside mode again."
@@ -164,8 +165,8 @@ reported: "pass"
 ## Summary
 
 total: 32
-passed: 24
-issues: 4
+passed: 25
+issues: 3
 pending: 0
 skipped: 3
 blocked: 1
@@ -239,7 +240,9 @@ blocked: 1
 
 - gap_id: G-02-26
   truth: "The old brightness is back on the Home Screen while the call goes on. Back in Birdi, the sunrise continues at its level for that time."
-  status: failed
+  status: resolved
+  resolved_by: 1944f68 (D-25)
+  resolved_at: 2026-12-26
   reason: "User corrected the first report (ending the call does not exit Bedside Mode): nevermind, it didn't exit. only when I go to the home screen, and then open the app switcher, and then switch back to birdi, does the sunrise disappear, and then i have to enter bedside mode again."
   severity: major
   test: 26
