@@ -140,6 +140,147 @@ final class ChallengeWindowTests: XCTestCase {
         XCTAssertNotEqual(expected, first)
     }
 
+    // MARK: The escape hatch (HS-08)
+
+    /// Sleeps that end only when the test says so.
+    @MainActor
+    private final class HeldSleeper {
+        private var waits: [CheckedContinuation<Void, Never>] = []
+        private(set) var seconds: [TimeInterval] = []
+
+        var sleep: WakeUpPromptCoordinator.Sleeper {
+            { duration in await self.wait(duration) }
+        }
+
+        private func wait(_ duration: TimeInterval) async {
+            await withCheckedContinuation { continuation in
+                waits.append(continuation)
+                seconds.append(duration)
+            }
+        }
+
+        /// Ends the oldest wait, once `count` waits have been asked for.
+        func wake(_ count: Int) async {
+            _ = await waitUntil { self.seconds.count >= count }
+            guard !waits.isEmpty else { return }
+            waits.removeFirst().resume()
+            for _ in 0..<50 { await Task.yield() }
+        }
+    }
+
+    func testTheHoldCompletesOnceAfterFiveSeconds() async {
+        let sleeper = HeldSleeper()
+        let hold = HoldTimer(sleep: sleeper.sleep)
+        var completions = 0
+        hold.start { completions += 1 }
+
+        for second in 1...5 {
+            XCTAssertEqual(hold.secondsLeft, 6 - second)
+            XCTAssertEqual(completions, 0)
+            await sleeper.wake(second)
+        }
+
+        XCTAssertEqual(completions, 1)
+        XCTAssertNil(hold.secondsLeft)
+        let slept = sleeper.seconds
+        XCTAssertEqual(slept, [1, 1, 1, 1, 1])
+    }
+
+    func testLettingGoBeforeFiveSecondsChangesNothing() async {
+        let sleeper = HeldSleeper()
+        let hold = HoldTimer(sleep: sleeper.sleep)
+        var completions = 0
+        hold.start { completions += 1 }
+        for second in 1...4 { await sleeper.wake(second) }
+
+        hold.cancel()
+        XCTAssertNil(hold.secondsLeft)
+        // The wait that was still out wakes up late.
+        await sleeper.wake(5)
+        XCTAssertEqual(completions, 0)
+
+        hold.start { completions += 1 }
+        XCTAssertEqual(hold.secondsLeft, 5)
+        for second in 6...9 { await sleeper.wake(second) }
+        XCTAssertEqual(completions, 0)
+        await sleeper.wake(10)
+        XCTAssertEqual(completions, 1)
+    }
+
+    func testTheHatchIsNotShownOnATapThatStaysInPlace() {
+        var session = ChallengeSession(ref: OccurrenceRef(alarmID: UUID(), originalFireDate: Date()))
+        XCTAssertEqual(ChallengeHost.hatchDetail(for: session), ChallengeText.escapeHatchDetail)
+        session.type = .tap
+        session.config.challengeType = .tap
+        XCTAssertNil(ChallengeHost.hatchDetail(for: session))
+        session.config.movingTapTarget = true
+        XCTAssertEqual(ChallengeHost.hatchDetail(for: session), ChallengeText.escapeHatchStillDetail)
+        session.switchToTap(.escapeHatch)
+        XCTAssertNil(ChallengeHost.hatchDetail(for: session))
+    }
+
+    func testTheHatchSwitchesShakeToTapFromZero() async throws {
+        let rig = ChallengeRig()
+        try await rig.create(type: .shake)
+        try await rig.ring(.primary)
+        rig.challenges.startChallenge()
+        rig.challenges.attempt(adding: 30)
+        let progressed = try XCTUnwrap(rig.shown?.lastProgressAt)
+        rig.clock.now = rig.t(0, 20)
+
+        rig.challenges.switchToTap(.escapeHatch)
+
+        let session = try XCTUnwrap(rig.shown)
+        XCTAssertEqual(session.type, .tap)
+        XCTAssertEqual(session.progress, 0)
+        XCTAssertEqual(session.target, 50)
+        XCTAssertEqual(ChallengeHost.message(for: session), "Birdi switched to Tap. Tap the button 50 times.")
+        XCTAssertEqual(session.lastProgressAt, progressed, "holding is not progress")
+    }
+
+    func testTheHatchStopsAMovingButtonAndKeepsTheCount() async throws {
+        let rig = ChallengeRig()
+        var draft = rig.draft()
+        draft.heavySleeper.movingTapTarget = true
+        await rig.services.library.create(draft)
+        try await rig.ring(.primary)
+        rig.challenges.startChallenge()
+        rig.challenges.attempt(adding: 30)
+
+        rig.challenges.switchToTap(.escapeHatch)
+
+        let session = try XCTUnwrap(rig.shown)
+        XCTAssertFalse(ChallengeHost.isMoving(session))
+        XCTAssertEqual(session.progress, 30)
+        XCTAssertEqual(ChallengeHost.message(for: session), ChallengeText.buttonStaysStillMessage)
+    }
+
+    // MARK: The end screens (HS-02, HS-10)
+
+    func testTheDoneScreenClosesByItselfUnlessVoiceOverIsOn() {
+        let done = ChallengeScreen.done(ChallengeResult(hasCheckAhead: false))
+        XCTAssertTrue(ChallengeEndView.closesItself(done, voiceOver: false))
+        XCTAssertFalse(ChallengeEndView.closesItself(done, voiceOver: true))
+        XCTAssertFalse(ChallengeEndView.closesItself(.ended(hasOtherAlarm: true), voiceOver: false))
+    }
+
+    func testTheDoneScreenClosesAfterThreeSeconds() async throws {
+        let sleeper = HeldSleeper()
+        var environment = ChallengeEnvironment()
+        environment.sleep = sleeper.sleep
+        let rig = ChallengeRig(environment: environment)
+        try await startChallenge(rig, type: .tap)
+
+        rig.challenges.attempt(adding: 50)
+
+        _ = await waitUntil { sleeper.seconds.contains(3) }
+        let slept = sleeper.seconds
+        XCTAssertEqual(slept, [3])
+        XCTAssertEqual(alarmWindows.count, 1)
+        await sleeper.wake(1)
+        await wait("the window stayed") { self.alarmWindows.isEmpty }
+    }
+
     // MARK: Ring to the end
 
     func testTheChallengeReplacesTheRingingScreenInTheSameWindow() async throws {
