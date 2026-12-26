@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 03
 current_phase_name: Heavy Sleeper Challenges
 status: executing
-stopped_at: Completed 03-09-PLAN.md
-last_updated: "2026-12-26T19:36:20.464Z"
+stopped_at: Completed 03-10-PLAN.md
+last_updated: "2026-12-26T20:25:33.717Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 03 execution started
-state_head: 5b5ff74a74c9b16cb4720c196bdaf9104197c2d6
+state_head: 86f15534f51c268100951136f905358f5a6a5c82
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 53
-  completed_plans: 44
+  completed_plans: 45
   percent: 33
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-17)
 ## Current Position
 
 Phase: 03 (Heavy Sleeper Challenges) — EXECUTING
-Plan: 10 of 18
+Plan: 11 of 18
 Status: Ready to execute
 Last activity: 2026-12-26 — Phase 03 execution started
 
@@ -99,6 +99,7 @@ Progress: [███░░░░░░░] 33%
 | Phase Phase 03 PP07 | 43 min | 2 tasks | 6 files |
 | Phase Phase 03 PP08 | 18 min | 2 tasks | 4 files |
 | Phase Phase 03 PP09 | 21 min | 3 tasks | 9 files |
+| Phase 03 P10 | 46min | 3 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -184,6 +185,8 @@ Recent decisions affecting current work:
 - [Phase 02]: 02-14: a system dismissal of the Bedside cover ends Bedside Mode only; the Active Alarm closes by Slide to Wake or when the ring ends
 - [Phase 02]: 02-15: during a call the pre-alarm sound uses .playback with .mixWithOthers and no speaker override; if iOS refuses, it pauses and resumes as before (D-16 amended 2026-12-24)
 - [Phase 02]: 02-15: Birdi holds the sound when it is suspended and gives the audio session back; after three interruptions in one call it waits for the call to end
+- [Phase 03]: 03-10: a primary or check refused at the AlarmKit limit evicts the latest backup of a chain that has not started
+- [Phase 03]: 03-10: the check alarm carries the challenge flag only while the scheduler has a record store
 
 ### Pending Todos
 
@@ -205,6 +208,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-12-26T19:36:20.135Z
-Stopped at: Completed 03-09-PLAN.md
+Last session: 2026-12-26T20:25:33.386Z
+Stopped at: Completed 03-10-PLAN.md
 Resume file: None
