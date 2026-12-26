@@ -147,6 +147,7 @@ public struct HeavySleeperConfig: Codable, Hashable, Sendable {
         copy.mantraPhrase =
             HeavySleeperConfig.wordCount(phrase) < HeavySleeperConfig.minPhraseWords
             ? HeavySleeperConfig.defaultPhrase : phrase
+        copy.photoTargetObjects = PhotoObjectCatalog.migrated(photoTargetObjects)
         return copy
     }
 
@@ -168,7 +169,7 @@ public struct HeavySleeperConfig: Codable, Hashable, Sendable {
         targetCount: Int = 50,
         movingTapTarget: Bool = false,
         mantraPhrase: String = HeavySleeperConfig.defaultPhrase,
-        photoTargetObjects: [String] = ["coffee mug", "toothbrush", "shoe", "chair", "sink"],
+        photoTargetObjects: [String] = PhotoObjectCatalog.defaultIDs,
         usePrivacyPhotoPicker: Bool = false
     ) {
         self.isEnabled = isEnabled
