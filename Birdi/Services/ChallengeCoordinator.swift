@@ -90,7 +90,17 @@ final class ChallengeCoordinator {
 
     /// The same for a list, with one read of the records.
     func silentIDs(in entries: [ScheduledOccurrence]) -> Set<UUID> {
-        []
+        guard let services else { return [] }
+        let now = services.scheduler.now()
+        let all = records()
+        let cancelled = all.flatMap(\.cancelledSlots)
+        let finished = Set(all.filter { $0.completedAt != nil && !$0.isActive(now: now) }.map(\.ref))
+        let silent = entries.filter { entry in
+            entry.occurrence.kind == .backup
+                && (finished.contains(entry.occurrence.ref)
+                    || cancelled.contains { isSameSlot($0, entry.occurrence.fireDate) })
+        }
+        return Set(silent.map(\.alarmKitID))
     }
 
     // MARK: Which screen (HS-14)
@@ -210,13 +220,15 @@ final class ChallengeCoordinator {
         guard let services else { return }
         let type = finished.type
         let now = services.scheduler.now()
-        var all = records()
+        // Records that cannot be read are never written over; this challenge still ends.
+        let stored = try? store.load()
+        var all = stored ?? [finished]
         var refs: Set<OccurrenceRef> = []
         for index in all.indices where all[index].isActive(now: now) {
             all[index].complete(now: now)
             refs.insert(all[index].ref)
         }
-        store.save(all)
+        if stored != nil { store.save(all) }
         // Before the first suspension, so the recorder finds these rows and adds none.
         record(refs, type: type, at: now)
 
@@ -302,8 +314,20 @@ final class ChallengeCoordinator {
 
     /// Follows AlarmKit's live alarms, through the scheduler's `ringObserver`.
     func handleLive(_ live: [LiveAlarm]) {
+        guard let services else { return }
         let ids = birdiAlarmIDs()
-        isRinging = live.contains { $0.state == .alerting && ids.contains($0.id) }
+        let alerting = live.filter { $0.state == .alerting && ids.contains($0.id) }.map(\.id)
+        isRinging = !alerting.isEmpty
+        // While a challenge shows, only the newest of several rings goes on.
+        guard case .challenge? = screen, isSceneActive, alerting.count > 1 else { return }
+        let fireDates = Dictionary(
+            services.scheduler.scheduledEntries().map { ($0.alarmKitID, $0.occurrence.fireDate) },
+            uniquingKeysWith: { first, _ in first })
+        let older = alerting.sorted { (fireDates[$0] ?? .distantPast) < (fireDates[$1] ?? .distantPast) }.dropLast()
+        let engine = services.engine
+        Task {
+            for id in older { await engine.stop(id: id) }
+        }
     }
 
     // MARK: Scene and tick
@@ -326,18 +350,61 @@ final class ChallengeCoordinator {
     }
 
     /// Once a second while the challenge is on screen: the deadline and the next backup.
-    func tick() {}
+    func tick() {
+        guard isSceneActive else { return }
+        evaluate()
+        cancelNextBackup()
+    }
 
     /// Cancels the next backup when it is due within the lead time and the user was just busy (D-01). Only ever
     /// the next one, so someone who falls asleep again is still woken (T-03-22).
-    private func cancelNextBackup() {}
+    private func cancelNextBackup() {
+        guard let services, isSceneActive, case .challenge(let shown)? = screen else { return }
+        let now = services.scheduler.now()
+        var all = records()
+        let cancelled = all.flatMap(\.cancelledSlots)
+        let backups = services.scheduler.scheduledEntries().filter { entry in
+            entry.occurrence.kind == .backup
+                && !cancelled.contains { isSameSlot($0, entry.occurrence.fireDate) }
+        }
+        let progress = all.first { $0.ref == shown.ref }?.lastProgressAt
+        guard
+            let slot = BackupChain.nextToCancel(
+                scheduled: backups.map(\.occurrence.fireDate), now: now, lastProgressAt: progress)
+        else { return }
+        let due = backups.filter { isSameSlot($0.occurrence.fireDate, slot) }
+        // The record first, so a resync in between cannot put the alarm back.
+        let refs = Set(due.map(\.occurrence.ref)).union([shown.ref])
+        for index in all.indices where refs.contains(all[index].ref) {
+            all[index].cancelledSlots.append(slot)
+        }
+        store.save(all)
+        if let session = all.first(where: { $0.ref == shown.ref }) {
+            screen = .challenge(session)
+        }
+        let engine = services.engine
+        Task {
+            for entry in due { await engine.cancel(id: entry.alarmKitID) }
+        }
+    }
 
     private func isSameSlot(_ a: Date, _ b: Date) -> Bool {
         abs(a.timeIntervalSince(b)) < BackupChain.collisionDistance
     }
 
     /// Keeps auto-lock off and the loop running exactly while a challenge needs them.
-    private func updateScreenHold() {}
+    private func updateScreenHold() {
+        if needsScreen {
+            display.isIdleTimerDisabled = true
+        } else if services?.bedside.holdsScreen != true {
+            display.isIdleTimerDisabled = false
+        }
+        if isSceneActive, case .challenge? = screen {
+            startTicking()
+        } else {
+            stopTicking()
+        }
+    }
 
     private func startTicking() {
         guard tickTask == nil else { return }

@@ -317,7 +317,11 @@ final class BedsideCoordinator {
         }
 
         var targets: [UUID: Date] = [:]
-        for entry in entries where !services.labRegistry.ids.contains(entry.alarmKitID) {
+        // A backup cancelled for the pause, or of a finished challenge, never rings: its time passing is no
+        // end of a ring.
+        let lab = services.labRegistry.ids
+        let silent = services.challenges.silentIDs(in: entries)
+        for entry in entries where !lab.contains(entry.alarmKitID) && !silent.contains(entry.alarmKitID) {
             targets[entry.alarmKitID] = entry.occurrence.fireDate
         }
         if let session, let target = bedsideTargetID, targets[target] == nil,

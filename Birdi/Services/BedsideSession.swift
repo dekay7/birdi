@@ -25,6 +25,8 @@ struct BedsideEnvironment {
     var readOutputVolume: @MainActor () -> Float = { 1 }
     /// Whether a call is active (D-24). The default has none, so only the live app asks the system.
     var calls: any CallObserving = FakeCalls()
+    /// Whether a challenge on screen still needs auto-lock off. Auto-lock has this one owner when a session ends.
+    var challengeNeedsScreen: @MainActor () -> Bool = { false }
 
     /// A wait that is cancelled with the tick loop, never reached in a test.
     nonisolated static let hourSleep: WakeUpPromptCoordinator.Sleeper = { _ in
@@ -189,7 +191,7 @@ final class BedsideSession {
         if let saved = savedBrightness ?? defaults.object(forKey: Self.savedBrightnessKey) as? Double {
             confirmed = screen.setBrightness(saved)
         }
-        screen.isIdleTimerDisabled = false
+        screen.isIdleTimerDisabled = environment.challengeNeedsScreen()
         if confirmed {
             savedBrightness = nil
             defaults.removeObject(forKey: Self.savedBrightnessKey)

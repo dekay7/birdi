@@ -207,11 +207,12 @@ final class AppServices {
         // Setting the store is what turns backup chains and challenge records on.
         let challengeStore = ChallengeSessionStore(defaults: defaults)
         scheduler.challengeSessions = challengeStore
-        let bedsideSeams = bedsideEnvironment ?? .fake(screen: FakeScreen())
+        var bedsideSeams = bedsideEnvironment ?? .fake(screen: FakeScreen())
         let challenges = ChallengeCoordinator(
             services: services, store: challengeStore, environment: services.challengeEnvironment,
             display: bedsideSeams.screen, launch: challengeLaunch ?? ChallengeLaunch())
         services.challenges = challenges
+        bedsideSeams.challengeNeedsScreen = { [weak challenges] in challenges?.needsScreen ?? false }
         scheduler.afterResync = { [weak coordinator, weak prompts, weak challenges] entries in
             await coordinator?.sync(entries: entries)
             challenges?.evaluate()
