@@ -11,6 +11,10 @@ struct HeavySleeperSection: View {
     }
 
     @Binding var draft: AlarmDraft
+    @Environment(AppServices.self) private var services
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
+    @State private var model: HeavySleeperEditorModel?
 
     var body: some View {
         Section {
@@ -48,6 +52,20 @@ struct HeavySleeperSection: View {
         switch row {
         case .toggle:
             Toggle(ChallengeText.editorTitle, isOn: $draft.heavySleeper.isEnabled)
+                .task {
+                    guard model == nil else { return }
+                    let created = HeavySleeperEditorModel(environment: services.challengeEnvironment)
+                    model = created
+                    await created.opened(with: draft.heavySleeper)
+                }
+                .onChange(of: draft.heavySleeper.isEnabled) { _, isOn in
+                    // Turning it on picks the challenge that is already selected.
+                    if isOn { choose(draft.heavySleeper.challengeType) }
+                }
+                .onChange(of: scenePhase) { _, phase in
+                    guard phase == .active else { return }
+                    Task { await model?.becameActive(draft.heavySleeper) }
+                }
         case .challenge:
             Picker(ChallengeText.typePickerTitle, selection: $draft.heavySleeper.challengeType) {
                 Text(ChallengeText.shakeTypeName).tag(ChallengeType.shake)
@@ -55,12 +73,89 @@ struct HeavySleeperSection: View {
                 Text(ChallengeText.mantraTypeName).tag(ChallengeType.mantra)
                 Text(ChallengeText.photoHuntTypeName).tag(ChallengeType.photoHunt)
             }
+            .onChange(of: draft.heavySleeper.challengeType) { _, type in
+                choose(type)
+            }
         case .count:
             countRow
         case .movingTarget:
             Toggle(ChallengeText.movingTargetTitle, isOn: $draft.heavySleeper.movingTapTarget)
-        case .state, .phrase, .phraseLine, .objects, .advanced:
+        case .state:
+            if let notice = model?.notice {
+                stateRow(notice)
+            }
+        case .phrase, .phraseLine, .objects, .advanced:
             EmptyView()
+        }
+    }
+
+    private func choose(_ type: ChallengeType) {
+        Task { await model?.typeChanged(to: type, draft: $draft) }
+    }
+
+    // MARK: Permission and speech states
+
+    @ViewBuilder
+    private func stateRow(_ notice: HeavySleeperEditorModel.Notice) -> some View {
+        switch notice {
+        case .microphoneDenied:
+            stateLabel("mic.slash", ChallengeText.microphoneOffMessage)
+            settingsButton
+        case .cameraDenied:
+            stateLabel("camera", ChallengeText.cameraOffMessage)
+            settingsButton
+            Button(ChallengeText.usePickerTitle) { model?.usePhotoPicker(draft: $draft) }
+        case .microphoneOffLater:
+            stateLabel("mic.slash", ChallengeText.savedMantraAccessOff)
+            settingsButton
+        case .cameraOffLater:
+            stateLabel("camera", ChallengeText.savedPhotoAccessOff)
+            settingsButton
+        case .speechDownloading(let fraction):
+            VStack(alignment: .leading, spacing: 6) {
+                ProgressView(value: fraction) {
+                    Text(ChallengeText.speechProgress(fraction))
+                }
+                Text(ChallengeText.speechDownloadLine)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        case .speechFailed:
+            stateLabel("exclamationmark.triangle", ChallengeText.speechDownloadFailed)
+            Button(ChallengeText.speechRetryTitle) {
+                let phrase = draft.heavySleeper.normalized().mantraPhrase
+                Task { await model?.retryDownload(phrase: phrase) }
+            }
+        case .speechReady:
+            stateLabel("checkmark.circle", ChallengeText.speechReady)
+        case .mantraUnsupportedDevice:
+            stateLabel("mic.slash", ChallengeText.mantraUnsupportedDevice)
+        case .mantraUnsupportedLanguage:
+            stateLabel("mic.slash", ChallengeText.mantraUnsupportedLanguage)
+        }
+    }
+
+    private func stateLabel(_ symbol: String, _ text: String) -> some View {
+        Label {
+            Text(text)
+        } icon: {
+            Image(systemName: symbol)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    /// The button and, under it, why to save first.
+    private var settingsButton: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button(ChallengeText.openSettingsTitle) {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    openURL(url)
+                }
+            }
+            .buttonStyle(.borderless)
+            Text(ChallengeText.saveFirstLine)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
         }
     }
 
