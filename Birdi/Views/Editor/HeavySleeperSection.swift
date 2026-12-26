@@ -47,9 +47,15 @@ struct HeavySleeperSection: View {
         )
     }
 
-    static func phraseLine(for phrase: String) -> String { "" }
+    /// Under the phrase: the warning instead of the hint while it is too short to check.
+    static func phraseLine(for phrase: String) -> String {
+        HeavySleeperConfig.wordCount(phrase) < HeavySleeperConfig.minPhraseWords
+            ? ChallengeText.phraseTooShort : ChallengeText.phraseLine
+    }
 
-    static func limited(_ phrase: String) -> String { "" }
+    static func limited(_ phrase: String) -> String {
+        String(phrase.prefix(HeavySleeperConfig.maxPhraseLength))
+    }
 
     @ViewBuilder
     private func view(for row: Row) -> some View {
@@ -88,9 +94,42 @@ struct HeavySleeperSection: View {
             if let notice = model?.notice {
                 stateRow(notice)
             }
-        case .phrase, .phraseLine, .objects, .advanced:
-            EmptyView()
+        case .phrase:
+            TextField(ChallengeText.phraseTitle, text: phrase, prompt: Text(HeavySleeperConfig.defaultPhrase), axis: .vertical)
+                .lineLimit(1...3)
+        case .phraseLine:
+            Text(Self.phraseLine(for: draft.heavySleeper.mantraPhrase))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        case .objects:
+            NavigationLink {
+                PhotoObjectList(draft: $draft)
+            } label: {
+                LabeledContent(
+                    ChallengeText.objectsTitle,
+                    value: ChallengeText.chosenCount(
+                        PhotoObjectCatalog.migrated(draft.heavySleeper.photoTargetObjects).count))
+            }
+        case .advanced:
+            DisclosureGroup(ChallengeText.advancedTitle) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Toggle(ChallengeText.pickerToggleTitle, isOn: $draft.heavySleeper.usePrivacyPhotoPicker)
+                        .onChange(of: draft.heavySleeper.usePrivacyPhotoPicker) { _, usesPicker in
+                            Task { await model?.photoPickerChanged(to: usesPicker, draft: $draft) }
+                        }
+                    Text(ChallengeText.pickerToggleLine)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
         }
+    }
+
+    private var phrase: Binding<String> {
+        Binding(
+            get: { draft.heavySleeper.mantraPhrase },
+            set: { draft.heavySleeper.mantraPhrase = Self.limited($0) }
+        )
     }
 
     private func choose(_ type: ChallengeType) {
