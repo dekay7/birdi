@@ -1,6 +1,6 @@
 # Phase 3 AlarmKit Backup Chain Probe (HS-09, D-15)
 
-Status: build pending. Observations from the user's phone will be filled in after TestFlight testing.
+Status: TestFlight build 16 uploaded. Waiting for phone test observations.
 
 ## Header
 
@@ -8,8 +8,8 @@ Status: build pending. Observations from the user's phone will be filled in afte
 | ---- | ----- |
 | Date | 2026-12-26 |
 | Approved app commit | f96128f606ae364fb8775273a37667a5fe7929c4 |
-| Deploy run id | PENDING |
-| Build number (CFBundleVersion) | PENDING |
+| Deploy run id | 51925111690 (deploy.yml, push to main, run number 16, success) |
+| Build number (CFBundleVersion) | 16 |
 | macOS CI run on the same app code | 51923118971 (ci-macos.yml, success) |
 | Phone model | PENDING |
 | iOS version | PENDING |
