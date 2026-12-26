@@ -56,7 +56,7 @@ coverage:
         ref: "Packages/BirdiCore/Tests/BirdiCoreTests/ChallengeTextTests.swift"
         status: pass
     human_judgment: false
-duration: 20min
+duration: 14min
 completed: 2026-12-26
 status: complete
 ---
