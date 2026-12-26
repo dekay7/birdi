@@ -19,7 +19,7 @@ struct ChallengeRig {
     let calendar: Calendar
 
     /// `phone` is an earlier rig whose engine and defaults outlive the process.
-    init(phone: ChallengeRig? = nil) {
+    init(phone: ChallengeRig? = nil, environment: ChallengeEnvironment? = nil) {
         let calendar = SchedulerHarness.newCalendar()
         let clock = phone?.clock
             ?? TestClock(calendar.date(from: DateComponents(year: 2026, month: 12, day: 21, hour: 12))!)
@@ -29,7 +29,7 @@ struct ChallengeRig {
         let launch = ChallengeLaunch()
         self.services = AppServices.make(
             engine: engine, inMemory: true, defaults: defaults, isPad: false,
-            bedsideEnvironment: .fake(screen: screen), challengeLaunch: launch,
+            bedsideEnvironment: .fake(screen: screen), challengeEnvironment: environment, challengeLaunch: launch,
             now: { clock.now }, calendar: { calendar })
         self.engine = engine
         self.defaults = defaults

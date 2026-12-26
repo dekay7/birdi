@@ -69,6 +69,77 @@ final class ChallengeWindowTests: XCTestCase {
         return try XCTUnwrap(alarmWindows.first, file: file, line: line)
     }
 
+    /// A rig whose Shake challenge reads `source`.
+    private func shakeRig(_ source: FakeShakeSource) -> ChallengeRig {
+        var environment = ChallengeEnvironment()
+        environment.makeShakeSource = { source }
+        return ChallengeRig(environment: environment)
+    }
+
+    /// Home on screen, a ringing alarm of `type`, and its challenge started.
+    private func startChallenge(_ rig: ChallengeRig, type: ChallengeType) async throws {
+        try await rig.create(type: type)
+        _ = try await showHome(rig)
+        try await rig.ring(.primary)
+        _ = try await alarmWindow(showing: "startChallenge")
+        rig.challenges.startChallenge()
+        _ = try await alarmWindow(showing: "challenge")
+    }
+
+    private func wait(
+        _ what: String, file: StaticString = #filePath, line: UInt = #line, until condition: @MainActor () -> Bool
+    ) async {
+        let done = await waitUntil(timeout: Self.timeout, condition)
+        XCTAssertTrue(done, what, file: file, line: line)
+    }
+
+    // MARK: Shake and the moving button
+
+    func testShakesRaiseTheCountOneByOneWhileTheScreenShows() async throws {
+        let source = FakeShakeSource()
+        let rig = shakeRig(source)
+        try await startChallenge(rig, type: .shake)
+        await wait("the source did not start") { source.isRunning }
+
+        for count in 1...3 {
+            source.emitShakes(1)
+            XCTAssertEqual(rig.shown?.progress, count)
+        }
+
+        rig.challenges.handleScenePhase(.background)
+        await wait("the source runs off screen") { !source.isRunning }
+        rig.challenges.handleScenePhase(.active)
+        await wait("the source did not start again") { source.isRunning }
+        rig.challenges.switchToTap(.escapeHatch)
+        await wait("the source runs for another type") { !source.isRunning }
+    }
+
+    func testShakeToUndoIsOffOnlyWhileShakeShows() async throws {
+        let before = UIApplication.shared.applicationSupportsShakeToEdit
+        UIApplication.shared.applicationSupportsShakeToEdit = true
+        addTeardownBlock { @MainActor in UIApplication.shared.applicationSupportsShakeToEdit = before }
+        let rig = shakeRig(FakeShakeSource())
+        try await startChallenge(rig, type: .shake)
+        await wait("Shake to Undo stayed on") { !UIApplication.shared.applicationSupportsShakeToEdit }
+
+        rig.challenges.attempt(adding: 50)
+
+        await wait("Shake to Undo was not restored") { UIApplication.shared.applicationSupportsShakeToEdit }
+    }
+
+    func testTheMovingButtonFollowsTheSeedAndTheCount() {
+        let field = CGSize(width: 342, height: 320)
+        var expected = TapChallenge.next(after: nil, index: 0, seed: 7, fieldWidth: 342, fieldHeight: 320)
+        let first = expected
+        XCTAssertEqual(TapChallengeView.position(count: 0, seed: 7, field: field), first)
+        for count in 1...12 {
+            expected = TapChallenge.next(after: expected, index: count, seed: 7, fieldWidth: 342, fieldHeight: 320)
+            XCTAssertEqual(TapChallengeView.position(count: count, seed: 7, field: field), expected, "\(count)")
+        }
+        // After a relaunch at 12 the button is not back at its first spot.
+        XCTAssertNotEqual(expected, first)
+    }
+
     // MARK: Ring to the end
 
     func testTheChallengeReplacesTheRingingScreenInTheSameWindow() async throws {
