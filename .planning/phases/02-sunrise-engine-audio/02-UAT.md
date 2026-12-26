@@ -1,9 +1,9 @@
 ---
-status: diagnosed
+status: partial
 phase: 02-sunrise-engine-audio
 source: [02-VERIFICATION.md]
 started: 2026-12-22T19:18:00Z
-updated: 2026-12-25T01:43:27Z
+updated: 2026-12-26T04:42:12.308Z
 ---
 
 ## Current Test
@@ -125,42 +125,48 @@ result: pass
 
 ### 25. (02-13) Not blocking, on a TestFlight build, with Auto-Brightness on as usual: set the brightness to about half and note the Control Center slider. Start Bedside Mode, wait 5 seconds and swipe home. Look at the brightness on the Home Screen and at the slider before you open Birdi again.
 expected: The old brightness is back on the Home Screen at once. If it is only a little off, repeat with Auto-Brightness off (Settings, Accessibility, Display and Text Size) and say whether that changes it.
-result: [pending]
+result: pass
 
 ### 26. (02-13) Not blocking, same build: during the sunrise, with a phone or FaceTime call running, swipe home, then open Birdi again.
 expected: The old brightness is back on the Home Screen while the call goes on. Back in Birdi, the sunrise continues at its level for that time.
-result: [pending]
+result: issue
+reported: "The sounds are playing in sunrise during the call now, and yes the old brightness is back. quick question though, when ending the call and returning to birdi, the bedside mode seems to get stopped and exits. I have to re-enter it when swiping back to birdi"
+severity: major
+correction: "nevermind, it didn't exit. only when I go to the home screen, and then open the app switcher, and then switch back to birdi, does the sunrise disappear, and then i have to enter bedside mode again."
 
 ### 27. (02-13) Not blocking, same build: in Bedside Mode open and close Control Center. Then let the alarm ring with Bedside Mode open.
 expected: The screen brightens while Control Center is open and dims again after it. Bedside Mode stays on. At the ring the screen stays at full brightness; tell Claude if AlarmKit's banner makes it drop.
-result: [pending]
+result: pass
 
 ### 28. (02-14) Not blocking, on a TestFlight build: set an alarm two minutes out. Tap + to add another alarm, type a label and leave the keyboard open until the alarm rings. Slide to Wake, then look at the editor.
 expected: The Active Alarm view covers the editor and the keyboard is gone. After the slide the ring stops and the editor is still open with the label you typed. Save works.
-result: [pending]
+result: pass
 
 ### 29. (02-14) Not blocking, same build: let an alarm ring with Settings open, once on Alarms Home with nothing open, and once in Bedside Mode. Stop one of them on AlarmKit's banner instead of sliding.
 expected: The Active Alarm view appears each time and goes away when the alarm stops. In Bedside Mode it fades in over the sunrise, and the old brightness is back after the slide.
-result: [pending]
+result: pass
 
 ### 30. (02-15) Not blocking, on a TestFlight build, with a helper on another phone: Bedside Mode on, in the last 10 minutes of a sunrise with a pre-alarm sound. Have the helper call you. Answer, minimize the call and stay in Birdi for a minute, once with the phone at your ear and once on speaker. Repeat once with FaceTime.
 expected: The sound pauses as the call comes in and is back within about 5 seconds. Tell Claude: can you hear it, does it come from the earpiece or the speaker, does the call stay clear and on the output you chose, and does the helper hear the sound? If it never comes back during the call, iOS refused, and it should return after you hang up.
-result: [pending]
+result: pass
+reported: "pass yes!"
 
 ### 31. (02-15) Not blocking, same build: stay on a call in Bedside Mode until the alarm rings.
 expected: The pre-alarm sound is gone within about a second of the ring, and Slide to Wake works. Note whether you hear the alarm during the call.
-result: [pending]
+result: pass
+reported: "pass"
 
 ### 32. (02-15) Not blocking, same build: with the sound playing during a call, go to the Home Screen, wait 10 seconds, return to Birdi, then hang up before the alarm time. If you have Bluetooth earbuds, do it once with them connected but in their case.
 expected: No sound on the Home Screen. It returns with Birdi, and after the call it plays from the speaker.
-result: [pending]
+result: pass
+reported: "pass"
 
 ## Summary
 
 total: 32
-passed: 17
-issues: 3
-pending: 8
+passed: 24
+issues: 4
+pending: 0
 skipped: 3
 blocked: 1
 
@@ -168,7 +174,9 @@ blocked: 1
 
 - gap_id: G-02-2
   truth: "Bedside Mode survives Control Center. Under D-23 the brightness comes back at once or at the next open."
-  status: failed
+  status: resolved
+  resolved_by: 02-13-PLAN.md
+  resolved_at: 2026-12-25
   reason: "User reported: the brightness comes back but not fully to what was before entering bedside mode"
   severity: minor
   test: 2
@@ -183,7 +191,9 @@ blocked: 1
 
 - gap_id: G-02-17
   truth: "The old brightness is back at once or at the next open."
-  status: failed
+  status: resolved
+  resolved_by: 02-13-PLAN.md
+  resolved_at: 2026-12-25
   reason: "User reported: im on a facetime call right now with the alarm running in the background. [...] also, the brightness does not reset when i leave the app during the bedside sunrise mode. it inly resets if i reopen the birdi app and dismiss the sunrise screen"
   severity: major
   test: 17
@@ -197,7 +207,9 @@ blocked: 1
 
 - gap_id: G-02-20
   truth: "The Active Alarm view appears."
-  status: failed
+  status: resolved
+  resolved_by: 02-14-PLAN.md
+  resolved_at: 2026-12-25
   reason: "User reported: active alarm screen did not show up in the alarm editor. the alarm screen did not show up in the settings."
   severity: major
   test: 20
@@ -212,7 +224,9 @@ blocked: 1
 
 - gap_id: G-02-19
   truth: "The pre-alarm sound keeps playing during a phone call."
-  status: failed
+  status: resolved
+  resolved_by: 02-15-PLAN.md
+  resolved_at: 2026-12-25
   reason: "User reported: I actually want the background sound to play even during the call. Yes, I like your brightness fix though."
   severity: major
   test: 19
@@ -222,6 +236,15 @@ blocked: 1
   missing:
     - "Try to keep the loop playing during a call; verify on device; amend AUD-03 and D-16"
   debug_session: ""
+
+- gap_id: G-02-26
+  truth: "The old brightness is back on the Home Screen while the call goes on. Back in Birdi, the sunrise continues at its level for that time."
+  status: failed
+  reason: "User corrected the first report (ending the call does not exit Bedside Mode): nevermind, it didn't exit. only when I go to the home screen, and then open the app switcher, and then switch back to birdi, does the sunrise disappear, and then i have to enter bedside mode again."
+  severity: major
+  test: 26
+  artifacts: []
+  missing: []
 
 ## Deferred Follow-Ups
 
