@@ -242,7 +242,10 @@ final class AlarmScheduler {
     }
 
     private func performPass(reason: ResyncReason) async {
+        let startedAt = now()
         await runPass(reason: reason)
+        // The one place for this rule: the store says what is really scheduled, however the pass ended.
+        matchRecords(at: startedAt)
         // Every way out of a pass, including ring-off and denied, ends here, so notifications are removed
         // when the alarms behind them are.
         await afterResync?(store.load())
@@ -331,15 +334,14 @@ final class AlarmScheduler {
             handled: handled,
             includeWakeUpChecks: includeWakeUpChecks
         )
-        var plan = resyncPlan(desired: desired, scheduled: result.future)
-
         // A Wake-Up Check is scheduled ahead of time and has to survive the ring that precedes it.
         // `desiredOccurrences` only builds checks for primaries that have not fired yet, so once the
         // primary has rung the check is no longer "desired" and the diff would cancel it before it could
         // ring. Keep it while the alarm still has the check on and the check has no answer.
+        var retained: [ScheduledOccurrence] = []
         if includeWakeUpChecks {
             let checkSpecs = Dictionary(specs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            plan.toCancel.removeAll { entry in
+            retained = result.future.filter { entry in
                 let occurrence = entry.occurrence
                 return occurrence.kind == .wakeUpCheck
                     && occurrence.originalFireDate <= passNow
@@ -347,6 +349,15 @@ final class AlarmScheduler {
                     && !handled.resolvedWakeUpChecks.contains(occurrence.ref)
             }
         }
+
+        let alarmsByID = Dictionary(alarms.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let specsByID = Dictionary(specs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let backups = planChains(
+            desired: desired, retained: retained, result: result, alarms: alarmsByID, specs: specsByID, now: passNow)
+
+        var plan = resyncPlan(desired: desired + backups, scheduled: result.future)
+        let retainedIDs = Set(retained.map(\.alarmKitID))
+        plan.toCancel.removeAll { retainedIDs.contains($0.alarmKitID) }
 
         // What the store should hold: everything still live, minus what gets cancelled below. Protected
         // entries (alerting or already due) are never part of the plan, so they are never cancelled.
@@ -374,29 +385,11 @@ final class AlarmScheduler {
             await engine.cancel(id: liveAlarm.id)
         }
 
-        let alarmsByID = Dictionary(alarms.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let specsByID = Dictionary(specs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for occurrence in plan.toSchedule {
-            let request = makeRequest(
-                for: occurrence,
-                alarm: alarmsByID[occurrence.alarmID],
-                spec: specsByID[occurrence.alarmID]
-            )
-            let id = UUID()
-            do {
-                try await engine.schedule(id: id, request: request)
-                entries.append(ScheduledOccurrence(alarmKitID: id, occurrence: occurrence))
-                store.save(entries)
-            } catch AlarmEngineError.maximumLimitReached {
-                // Keep what is already scheduled (the nearest first) and stop adding more.
-                lastIssue = .limitReached(scheduled: entries.count)
-                break
-            } catch AlarmEngineError.notAuthorized {
-                authorization = .denied
-                break
-            } catch {
-                lastIssue = .engine(String(describing: error))
-            }
+            let goOn = await add(
+                occurrence, alarm: alarmsByID[occurrence.alarmID], spec: specsByID[occurrence.alarmID],
+                entries: &entries, now: passNow)
+            if !goOn { break }
         }
 
         store.save(entries)
@@ -436,6 +429,122 @@ final class AlarmScheduler {
         return true
     }
 
+    // MARK: Scheduling one alarm
+
+    /// Schedules one occurrence and records it. Returns false when nothing more can be added.
+    private func add(
+        _ occurrence: Occurrence, alarm: WakeAlarm?, spec: AlarmSpec?, entries: inout [ScheduledOccurrence], now: Date
+    ) async -> Bool {
+        let request = makeRequest(for: occurrence, alarm: alarm, spec: spec)
+        let id = UUID()
+        while true {
+            do {
+                try await engine.schedule(id: id, request: request)
+                entries.append(
+                    ScheduledOccurrence(
+                        alarmKitID: id, occurrence: occurrence,
+                        signature: signature(of: request, alarm: alarm, spec: spec)))
+                store.save(entries)
+                return true
+            } catch AlarmEngineError.maximumLimitReached {
+                // Backups never take the room of an alarm: the last one of a chain that has not started
+                // goes, and the alarm is tried again.
+                if occurrence.kind != .backup, let spare = spareBackup(in: entries, now: now) {
+                    await engine.cancel(id: spare.alarmKitID)
+                    entries.removeAll { $0.alarmKitID == spare.alarmKitID }
+                    store.save(entries)
+                    continue
+                }
+                // Keep what is already scheduled (the nearest first) and stop adding more.
+                lastIssue = .limitReached(scheduled: entries.count)
+                return false
+            } catch AlarmEngineError.notAuthorized {
+                authorization = .denied
+                return false
+            } catch {
+                lastIssue = .engine(String(describing: error))
+                return true
+            }
+        }
+    }
+
+    private func spareBackup(in entries: [ScheduledOccurrence], now: Date) -> ScheduledOccurrence? {
+        entries
+            .filter { $0.occurrence.kind == .backup && $0.occurrence.originalFireDate > now }
+            .max { $0.occurrence.fireDate < $1.occurrence.fireDate }
+    }
+
+    // MARK: Backup chains and challenge records (HS-09, HS-12)
+
+    /// Brings the records in step with the plan and returns the backups that should exist. Load, sync and
+    /// save happen without suspending, because the challenge changes the records too.
+    private func planChains(
+        desired: [Occurrence], retained: [ScheduledOccurrence], result: ReconcileResult,
+        alarms: [UUID: WakeAlarm], specs: [UUID: AlarmSpec], now: Date
+    ) -> [Occurrence] {
+        guard let challengeSessions, let records = try? challengeSessions.load() else { return [] }
+        let protected = result.protected.map(\.occurrence)
+        let kept = desired + retained.map(\.occurrence) + protected
+
+        var checkTimes: [OccurrenceRef: Date] = [:]
+        for occurrence in kept where occurrence.kind == .wakeUpCheck {
+            checkTimes[occurrence.ref] = occurrence.fireDate
+        }
+        func heavy(_ ref: OccurrenceRef) -> HeavyOccurrence {
+            HeavyOccurrence(
+                ref: ref, label: alarms[ref.alarmID]?.label ?? "",
+                config: alarms[ref.alarmID]?.heavySleeper.normalized() ?? HeavySleeperConfig(),
+                checkAt: checkTimes[ref])
+        }
+
+        let upcoming = desired
+            .filter { $0.kind == .primary && specs[$0.alarmID]?.heavySleeperEnabled == true }
+            .map { heavy($0.ref) }
+        // An alarm that began to ring during this pass is no longer desired. It counts only if it was a
+        // Heavy Sleeper alarm when it was scheduled, whatever is saved now.
+        let known = Set(records.map(\.ref))
+        let ringing = result.protected
+            .filter { known.contains($0.occurrence.ref) || $0.wasScheduledWithChallenge }
+            .map { heavy($0.occurrence.ref) }
+
+        var sessions = ChallengeSessions.synced(
+            existing: records, upcoming: upcoming, ringingRefs: ringing, now: now, using: &randomSource)
+        // The backups of the last pass do not count here: they must not keep a deleted alarm alive.
+        sessions = ChallengeSessions.matched(sessions, to: kept, canRing: true, now: now)
+        if sessions != records { challengeSessions.save(sessions) }
+
+        return BackupChain.backups(
+            for: sessions.compactMap { chainSource($0, now: now) }, others: kept.map(\.fireDate), now: now)
+    }
+
+    /// Nil when the record needs no backups: finished with no Wake-Up Check to come, or past its deadline.
+    private func chainSource(_ session: ChallengeSession, now: Date) -> ChainSource? {
+        guard now < session.deadline else { return nil }
+        var startAfter = session.alarmTime
+        if let completedAt = session.completedAt {
+            guard let checkAt = session.checkAt, completedAt < checkAt else { return nil }
+            startAfter = checkAt
+        }
+        return ChainSource(
+            ref: session.ref, startAfter: startAfter, cancelled: session.cancelledSlots,
+            isActive: session.isActive(now: now))
+    }
+
+    /// After a pass a record stays only if something of its occurrence rings or will ring here.
+    private func matchRecords(at time: Date) {
+        guard let challengeSessions, let records = try? challengeSessions.load() else { return }
+        let matched = ChallengeSessions.matched(
+            records, to: store.load().map(\.occurrence), canRing: authorization != .denied, now: time)
+        if matched != records { challengeSessions.save(matched) }
+    }
+
+    private func signature(of request: EngineAlarmRequest, alarm: WakeAlarm?, spec: AlarmSpec?) -> String {
+        alarmSignature(
+            label: alarm?.label ?? "", toneID: spec?.toneID ?? "",
+            sunriseMinutes: request.metadata.sunriseTime == nil ? nil : spec?.sunriseDurationMinutes,
+            hasChallenge: request.metadata.hasChallenge)
+    }
+
     // MARK: Helpers
 
     /// Changes `lastPause` only when the value differs, so the banner does not redraw on every pass.
@@ -455,13 +564,15 @@ final class AlarmScheduler {
                 fireDate: occurrence.fireDate,
                 title: title,
                 toneFileName: toneFileName,
-                metadata: BirdiAlarmMetadata(label: title, sunriseTime: nil, hasChallenge: false)
+                metadata: BirdiAlarmMetadata(
+                    label: title, sunriseTime: nil,
+                    hasChallenge: challengeSessions != nil && alarm?.heavySleeper.isEnabled == true)
             )
         }
 
         var sunriseTime: Date?
         if let spec, spec.sunriseEnabled {
-            sunriseTime = occurrence.fireDate.addingTimeInterval(-Double(spec.sunriseDurationMinutes) * 60)
+            sunriseTime = occurrence.originalFireDate.addingTimeInterval(-Double(spec.sunriseDurationMinutes) * 60)
         }
         return EngineAlarmRequest(
             fireDate: occurrence.fireDate,
@@ -470,7 +581,7 @@ final class AlarmScheduler {
             metadata: BirdiAlarmMetadata(
                 label: label,
                 sunriseTime: sunriseTime,
-                hasChallenge: alarm?.heavySleeper.isEnabled ?? false
+                hasChallenge: occurrence.kind == .backup || alarm?.heavySleeper.isEnabled == true
             )
         )
     }
