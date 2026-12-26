@@ -1,5 +1,6 @@
 import BirdiCore
 import SwiftUI
+import UIKit
 
 /// Turns the coordinator's state into the plain challenge views.
 struct ChallengeHost: View {
@@ -8,14 +9,40 @@ struct ChallengeHost: View {
 
     @Environment(\.calendar) private var calendar
     @Environment(\.locale) private var locale
+    @State private var shakes = ShakeRunner()
 
     var body: some View {
+        content
+            .onAppear { syncShakes() }
+            .onChange(of: isShake) { syncShakes() }
+            .onChange(of: coordinator.isSceneActive) { syncShakes() }
+            .onDisappear { shakes.end() }
+    }
+
+    @ViewBuilder
+    private var content: some View {
         if case .challenge(let session)? = coordinator.screen {
             // Keyed on the occurrence: a new backup keeps the view and its state.
             challenge(session).id(session.ref)
         } else {
             ActiveAlarmView.background.ignoresSafeArea()
         }
+    }
+
+    private var isShake: Bool {
+        if case .challenge(let session)? = coordinator.screen { return session.type == .shake }
+        return false
+    }
+
+    /// The accelerometer runs while Shake is on screen and Birdi is in front.
+    private func syncShakes() {
+        guard isShake else {
+            shakes.end()
+            return
+        }
+        let coordinator = coordinator
+        shakes.show(
+            environment.makeShakeSource, running: coordinator.isSceneActive, onShake: { coordinator.attempt() })
     }
 
     private func challenge(_ session: ChallengeSession) -> some View {
@@ -37,11 +64,25 @@ struct ChallengeHost: View {
     @ViewBuilder
     private func area(_ session: ChallengeSession, windowHeight: CGFloat) -> some View {
         switch session.type {
+        case .shake:
+            ShakeChallengeView(count: session.progress)
         case .tap:
-            TapChallengeView(windowHeight: windowHeight, onTap: { coordinator.attempt() })
-        case .shake, .mantra, .photoHunt:
+            TapChallengeView(
+                windowHeight: windowHeight, movingSeed: Self.isMoving(session) ? session.tapSeed : nil,
+                count: session.progress, onTap: { coordinator.attempt() })
+        case .mantra, .photoHunt:
             Color.clear
         }
+    }
+
+    /// A button that moves after each tap (D-12). After a switch it stays in one place.
+    static func isMoving(_ session: ChallengeSession) -> Bool {
+        session.type == .tap && session.config.challengeType == .tap && session.config.movingTapTarget
+            && !session.isTapFixed
+    }
+
+    static func hatchDetail(for session: ChallengeSession) -> String? {
+        nil
     }
 
     static func instruction(for session: ChallengeSession) -> String {
@@ -75,5 +116,44 @@ struct ChallengeHost: View {
             }
         }
         return session.progress == 0 ? ChallengeText.statusBeforeFirstAttempt : ChallengeText.statusKeepGoing
+    }
+}
+
+/// Owns the accelerometer and the detector while Shake is on screen. Shake to Undo is off for that time, or a
+/// shake could bring up an undo alert from an editor underneath.
+@MainActor
+private final class ShakeRunner {
+    private var source: (any ShakeSampling)?
+    private var detector = ShakeDetector()
+    private var shakeToUndo: Bool?
+
+    func show(_ makeSource: () -> any ShakeSampling, running: Bool, onShake: @escaping () -> Void) {
+        if shakeToUndo == nil {
+            shakeToUndo = UIApplication.shared.applicationSupportsShakeToEdit
+            UIApplication.shared.applicationSupportsShakeToEdit = false
+        }
+        let source = source ?? makeSource()
+        self.source = source
+        source.onSample = { [weak self] sample in
+            guard let self else { return }
+            if detector.ingest(timestamp: sample.timestamp, x: sample.x, y: sample.y, z: sample.z) {
+                onShake()
+            }
+        }
+        if running {
+            source.start()
+        } else {
+            source.stop()
+        }
+    }
+
+    func end() {
+        source?.stop()
+        source?.onSample = nil
+        source = nil
+        if let shakeToUndo {
+            UIApplication.shared.applicationSupportsShakeToEdit = shakeToUndo
+        }
+        shakeToUndo = nil
     }
 }

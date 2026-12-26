@@ -44,7 +44,7 @@ final class ChallengeCoordinator {
     /// and call banners only make the scene inactive, so they are not the user opening Birdi.
     @ObservationIgnored private var wasInBackground = true
     /// Alarms are only stopped while Birdi is on screen.
-    @ObservationIgnored private var isSceneActive = false
+    private(set) var isSceneActive = false
     @ObservationIgnored private var tickTask: Task<Void, Never>?
 
     init(
