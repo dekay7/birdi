@@ -37,6 +37,12 @@ Project decisions DEC-01 to DEC-14 and earlier phase decisions still apply.
 - **D-13:** Mantra matching is forgiving: most words right, small slips allowed.
 - **D-14:** The Mantra is said three times.
 
+### Decided after research (2026-12-26)
+- **D-15:** Plan the whole phase, but the first plan is a test of the backup chain on the user's phone (locked, untouched). If backups go silent, stop there and ask the user; nothing that depends on the 60 s chain is built before it passes.
+- **D-16:** Ringing may resume 1 to 2 minutes after progress stops (refines D-01), because backups are only cancelled one at a time and never rescheduled.
+- **D-17:** No new ring starts at or after 30 minutes (refines D-04). If Birdi is closed and the phone is untouched, the last ring (T+29) may run past 30 minutes.
+- **D-18:** Backup rings after an unanswered Wake-Up Check end 30 minutes after the original alarm, not after the check.
+
 ### Notes for the planner
 - D-01 refines DEC-02 and HS-09 (backups about every 60 s). Force-quit protection must survive the pause: backups stay scheduled at all times, so a killed or suspended app still rings. Whether AlarmKit allows this reliably needs research; if it does not, ask the user.
 - D-02 means opening the challenge also silences the current ring and any pre-alarm sound.
