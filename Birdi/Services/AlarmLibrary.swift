@@ -13,6 +13,10 @@ import SwiftData
 final class AlarmLibrary {
     /// The reason the last save failed, or nil when it worked.
     private(set) var lastSaveError: String?
+    /// The alarm a change was just refused for, for the alert, or nil.
+    var refusedAlarmID: UUID?
+    /// Whether an unfinished challenge locks this alarm (D-05).
+    @ObservationIgnored var isLocked: (UUID) -> Bool = { _ in false }
 
     // Not private: the Skip Next, Undo and I'm Up actions live in AlarmLibrary+Actions.swift.
     @ObservationIgnored let modelContext: ModelContext
@@ -36,27 +40,33 @@ final class AlarmLibrary {
     }
 
     /// Applies an edit. Saving any change is a fresh start, so a pending Skip Next is cleared (D-02).
-    func update(_ alarm: WakeAlarm, with draft: AlarmDraft) async {
+    @discardableResult
+    func update(_ alarm: WakeAlarm, with draft: AlarmDraft) async -> Bool {
         alarm.apply(draft)
         alarm.skippedOccurrence = applyingEdit(alarm.spec).skippedOccurrence
         save()
         await scheduler.resyncAll(reason: .edit)
+        return true
     }
 
     /// Switches an alarm on or off from the list. Like an edit, this clears a pending skip.
-    func setEnabled(_ alarm: WakeAlarm, _ enabled: Bool) async {
+    @discardableResult
+    func setEnabled(_ alarm: WakeAlarm, _ enabled: Bool) async -> Bool {
         let updated = settingEnabled(alarm.spec, enabled)
         alarm.isEnabled = updated.isEnabled
         alarm.skippedOccurrence = updated.skippedOccurrence
         save()
         await scheduler.resyncAll(reason: .edit)
+        return true
     }
 
     /// Removes an alarm. The resync cancels its AlarmKit alarms because they are no longer desired.
-    func delete(_ alarm: WakeAlarm) async {
+    @discardableResult
+    func delete(_ alarm: WakeAlarm) async -> Bool {
         modelContext.delete(alarm)
         save()
         await scheduler.resyncAll(reason: .edit)
+        return true
     }
 
     func save() {

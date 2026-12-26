@@ -21,23 +21,27 @@ extension AlarmLibrary {
     ///
     /// Only that single occurrence changes: the BirdiCore rule stores its fire date in `skippedOccurrence`,
     /// and the resync cancels just that one. Nothing happens when a skip is already pending.
-    func skipNext(_ alarm: WakeAlarm) async {
+    @discardableResult
+    func skipNext(_ alarm: WakeAlarm) async -> Bool {
         let now = scheduler.now()
         let current = alarm.spec
-        guard canSkipNext(current, now: now) else { return }
+        guard canSkipNext(current, now: now) else { return false }
 
         let skipped = skipNextRule(current, now: now, calendar: scheduler.calendar())
         alarm.skippedOccurrence = skipped.skippedOccurrence
         alarm.isEnabled = skipped.isEnabled
         save()
         await scheduler.resyncAll(reason: .edit)
+        return true
     }
 
     /// Takes a pending skip back. The occurrence returns to the schedule on the resync (D-01).
-    func undoSkip(_ alarm: WakeAlarm) async {
+    @discardableResult
+    func undoSkip(_ alarm: WakeAlarm) async -> Bool {
         alarm.skippedOccurrence = undoSkipRule(alarm.spec).skippedOccurrence
         save()
         await scheduler.resyncAll(reason: .edit)
+        return true
     }
 
     /// "I'm Up": the user is already awake, so the alarm at `fireDate` should not ring (ACT-02, ACT-03).

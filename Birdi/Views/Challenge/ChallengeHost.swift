@@ -19,13 +19,36 @@ struct ChallengeHost: View {
             .onDisappear { shakes.end() }
     }
 
-    @ViewBuilder
     private var content: some View {
-        if case .challenge(let session)? = coordinator.screen {
-            // Keyed on the occurrence: a new backup keeps the view and its state.
-            challenge(session).id(session.ref)
-        } else {
-            ActiveAlarmView.background.ignoresSafeArea()
+        ZStack {
+            switch coordinator.screen {
+            case .challenge(let session)?:
+                // Keyed on the occurrence: a new backup keeps the view and its state.
+                challenge(session)
+                    .id(session.ref)
+                    .transition(.opacity)
+            case .done?, .ended?:
+                if let screen = coordinator.screen {
+                    ChallengeEndView(
+                        screen: screen, sleep: environment.sleep, onClose: { coordinator.closeResult() })
+                        .transition(.opacity)
+                }
+            case nil:
+                ActiveAlarmView.background.ignoresSafeArea()
+            }
+        }
+        .animation(.easeInOut(duration: 0.3), value: phase)
+        // Kept on the view that stays, so the last of them is felt after the challenge is gone.
+        .sensoryFeedback(.success, trigger: phase) { _, new in new.hasPrefix("done") || new.hasSuffix("switched") }
+    }
+
+    /// Changes exactly when the screen crossfades: to another screen, or to Tap after the hatch.
+    private var phase: String {
+        switch coordinator.screen {
+        case .challenge(let session)?: session.switchReason == nil ? "challenge" : "challenge.switched"
+        case .done?: "done"
+        case .ended?: "ended"
+        case nil: "none"
         }
     }
 
@@ -56,7 +79,13 @@ struct ChallengeHost: View {
             target: session.target,
             status: Self.status(for: session, isRinging: coordinator.isRinging),
             area: { height in area(session, windowHeight: height) },
-            hatch: { EmptyView() }
+            hatch: {
+                if let detail = Self.hatchDetail(for: session) {
+                    EscapeHatch(
+                        secondLine: detail, sleep: environment.sleep,
+                        onComplete: { coordinator.switchToTap(.escapeHatch) })
+                }
+            }
         )
         .sensoryFeedback(.impact(weight: .light), trigger: session.progress)
     }
@@ -81,8 +110,10 @@ struct ChallengeHost: View {
             && !session.isTapFixed
     }
 
+    /// The second line of the escape hatch, or nil on a Tap that stays in place, which is already the fallback.
     static func hatchDetail(for session: ChallengeSession) -> String? {
-        nil
+        if session.type != .tap { return ChallengeText.escapeHatchDetail }
+        return isMoving(session) ? ChallengeText.escapeHatchStillDetail : nil
     }
 
     static func instruction(for session: ChallengeSession) -> String {
