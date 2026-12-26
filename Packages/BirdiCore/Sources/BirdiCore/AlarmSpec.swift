@@ -44,7 +44,7 @@ public struct AlarmSpec: Sendable, Hashable, Codable {
         self.wakeUpCheckEnabled = wakeUpCheckEnabled
         self.wakeUpCheckDelayMinutes = wakeUpCheckDelayMinutes
         self.toneID = toneID
-        self.heavySleeperEnabled = false
+        self.heavySleeperEnabled = heavySleeperEnabled
     }
 
     /// A one-time alarm has no repeat days.

@@ -66,7 +66,8 @@ public struct ReconcileResult: Sendable, Equatable {
 /// 2. live -> `future`
 /// 3. not live and `fireDate > now` -> `vanished`
 /// 4. not live and past: `.primary` -> `dismissed` unless in `recordedPrimaries`;
-///    `.wakeUpCheck` -> `unansweredWakeUpChecks` unless in `resolvedWakeUpChecks`
+///    `.wakeUpCheck` -> `unansweredWakeUpChecks` unless in `resolvedWakeUpChecks`;
+///    `.backup` -> nothing
 public func reconcile(
     scheduled: [ScheduledOccurrence],
     live: [LiveAlarm],
@@ -110,7 +111,8 @@ public func reconcile(
             case .primary:
                 if !recordedPrimaries.contains(occurrence.ref) { dismissed.append(entry) }
             case .backup:
-                dismissed.append(entry)
+                // A backup only repeats its alarm: nothing to record.
+                break
             case .wakeUpCheck:
                 if !resolvedWakeUpChecks.contains(occurrence.ref) { unanswered.append(entry) }
             }
