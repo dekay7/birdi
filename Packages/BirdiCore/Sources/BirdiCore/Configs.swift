@@ -113,14 +113,42 @@ public struct AudioConfig: Codable, Hashable, Sendable {
 }
 
 public struct HeavySleeperConfig: Codable, Hashable, Sendable {
-    public static let countOptions: [Int] = []
-    public static let defaultPhrase = ""
-    public static let maxPhraseLength = 0
-    public static let minPhraseWords = 0
+    /// D-11: the shake and tap counts the editor offers.
+    public static let countOptions = [25, 50, 100, 200]
+    /// The mantra phrase used when none is set, or the stored one is too short to check.
+    public static let defaultPhrase = "I am awake and ready for the day"
+    /// Longest phrase kept, counted in Characters.
+    public static let maxPhraseLength = 100
+    public static let minPhraseWords = 3
 
-    public static func nearestCount(_ value: Int) -> Int { value }
-    public static func wordCount(_ phrase: String) -> Int { 0 }
-    public func normalized() -> HeavySleeperConfig { self }
+    /// The count option closest to `value`. Halfway between two options takes the lower one.
+    public static func nearestCount(_ value: Int) -> Int {
+        // Clamping first keeps the distance from overflowing. `min(by:)` keeps the first of two equal ones.
+        let bounded = min(max(value, countOptions[0]), countOptions[countOptions.count - 1])
+        return countOptions.min { abs($0 - bounded) < abs($1 - bounded) } ?? countOptions[0]
+    }
+
+    /// Words are whitespace-separated parts with at least one letter or digit.
+    public static func wordCount(_ phrase: String) -> Int {
+        phrase.split(whereSeparator: \.isWhitespace)
+            .filter { part in part.contains { $0.isLetter || $0.isNumber } }
+            .count
+    }
+
+    /// Returns a copy that can be used for a challenge. Idempotent. The decoder never does this.
+    public func normalized() -> HeavySleeperConfig {
+        var copy = self
+        copy.targetCount = HeavySleeperConfig.nearestCount(targetCount)
+
+        // Trimmed again after the cut, so that a second pass changes nothing.
+        let cut = mantraPhrase.trimmingCharacters(in: .whitespacesAndNewlines)
+            .prefix(HeavySleeperConfig.maxPhraseLength)
+        let phrase = String(cut).trimmingCharacters(in: .whitespacesAndNewlines)
+        copy.mantraPhrase =
+            HeavySleeperConfig.wordCount(phrase) < HeavySleeperConfig.minPhraseWords
+            ? HeavySleeperConfig.defaultPhrase : phrase
+        return copy
+    }
 
     public var isEnabled: Bool
     public var challengeType: ChallengeType
@@ -139,7 +167,7 @@ public struct HeavySleeperConfig: Codable, Hashable, Sendable {
         challengeType: ChallengeType = .shake,
         targetCount: Int = 50,
         movingTapTarget: Bool = false,
-        mantraPhrase: String = "I am awake and ready for the day",
+        mantraPhrase: String = HeavySleeperConfig.defaultPhrase,
         photoTargetObjects: [String] = ["coffee mug", "toothbrush", "shoe", "chair", "sink"],
         usePrivacyPhotoPicker: Bool = false
     ) {

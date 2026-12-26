@@ -82,7 +82,7 @@ public struct AlarmDraft: Codable, Hashable, Sendable {
         }
 
         copy.wakeUpCheckDelayMinutes = WakeUpCheckTiming.normalizedDelay(wakeUpCheckDelayMinutes)
-        copy.heavySleeper.targetCount = max(heavySleeper.targetCount, 1)
+        copy.heavySleeper = heavySleeper.normalized()
         return copy
     }
 
