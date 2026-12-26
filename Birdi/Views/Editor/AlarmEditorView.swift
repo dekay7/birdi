@@ -42,6 +42,7 @@ struct AlarmEditorView: View {
                 scheduleSection
                 SunriseSection(draft: $draft)
                 AudioSection(draft: $draft, catalog: services.catalog)
+                HeavySleeperSection(draft: $draft)
                 WakeUpCheckSection(draft: $draft)
                 if case .edit = mode {
                     Section {
