@@ -52,6 +52,13 @@ extension AlarmEngine {
     }
 }
 
+/// One change the fake engine made, in the order it happened.
+enum EngineCall: Equatable {
+    case schedule(UUID, Date)
+    case cancel(UUID)
+    case stop(UUID)
+}
+
 /// In-memory engine used by tests and previews. It keeps its alarms in a dictionary and can be told to
 /// refuse after a limit, to answer an authorization request with a chosen value, or to report an alarm
 /// as alerting.
@@ -77,6 +84,7 @@ final class FakeAlarmEngine: AlarmEngine {
     private(set) var scheduleCallCount = 0
     private(set) var cancelledIDs: [UUID] = []
     private(set) var stoppedIDs: [UUID] = []
+    private(set) var calls: [EngineCall] = []
     private var states: [UUID: LiveAlarmState] = [:]
     private var authorizationContinuations: [AsyncStream<EngineAuthorization>.Continuation] = []
     private var liveContinuations: [AsyncStream<[LiveAlarm]>.Continuation] = []

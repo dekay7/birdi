@@ -653,4 +653,104 @@ final class BackupChainSchedulerTests: XCTestCase {
         XCTAssertEqual(c.ahead(.backup), (4...29).map { c.t($0) })
         XCTAssertEqual(c.engine.cancelledIDs.count, cancelled)
     }
+
+    // MARK: Replacing outdated alarms
+
+    /// The primary as it was scheduled, then `change`, then one more pass.
+    private func stageAnEdit(
+        heavy: Bool = false, _ change: (inout AlarmDraft) -> Void
+    ) async throws -> (c: ChainHarness, old: ScheduledOccurrence, new: ScheduledOccurrence) {
+        let c = try ChainHarness()
+        let alarm = try c.alarm(heavy: heavy)
+        await c.resync()
+        let old = try XCTUnwrap(c.entries(.primary).first)
+        try c.edit(alarm, change)
+        await c.resync()
+        XCTAssertEqual(c.entries(.primary).count, 1)
+        let new = try XCTUnwrap(c.entries(.primary).first)
+        return (c, old, new)
+    }
+
+    private func assertReplaced(
+        _ c: ChainHarness, _ old: ScheduledOccurrence, _ new: ScheduledOccurrence, line: UInt = #line
+    ) {
+        let scheduled = c.engine.calls.firstIndex(of: .schedule(new.alarmKitID, c.t()))
+        let cancelled = c.engine.calls.firstIndex(of: .cancel(old.alarmKitID))
+        XCTAssertNotEqual(old.alarmKitID, new.alarmKitID, line: line)
+        XCTAssertNotNil(scheduled, line: line)
+        XCTAssertNotNil(cancelled, line: line)
+        XCTAssertLessThan(scheduled ?? .max, cancelled ?? .min, line: line)
+        XCTAssertNil(c.engine.scheduled[old.alarmKitID], line: line)
+    }
+
+    func testAReplacementIsScheduledBeforeTheOldAlarmIsCancelled() async throws {
+        let (c, old, new) = try await stageAnEdit { $0.heavySleeper.isEnabled = true }
+
+        assertReplaced(c, old, new)
+        XCTAssertEqual(c.engine.scheduled[new.alarmKitID]?.metadata.hasChallenge, true)
+        XCTAssertEqual(c.live(.backup).count, 29)
+    }
+
+    func testAToneOrLabelChangeReplacesTheAlarm() async throws {
+        let tone = try await stageAnEdit { $0.audio.primaryAlarmSoundID = "soft_bell" }
+        assertReplaced(tone.c, tone.old, tone.new)
+        XCTAssertEqual(tone.c.engine.scheduled[tone.new.alarmKitID]?.toneFileName, "soft_bell.caf")
+
+        let label = try await stageAnEdit { $0.label = "Gym" }
+        assertReplaced(label.c, label.old, label.new)
+        XCTAssertEqual(label.c.engine.scheduled[label.new.alarmKitID]?.title, "Gym")
+    }
+
+    func testAnEntryWithoutASignatureIsReplacedOnce() async throws {
+        let c = try ChainHarness()
+        try c.alarm()
+        await c.resync()
+        c.h.store.save(c.h.store.load().map {
+            ScheduledOccurrence(alarmKitID: $0.alarmKitID, occurrence: $0.occurrence)
+        })
+        let old = Set(c.h.store.load().map(\.alarmKitID))
+
+        await c.resync()
+
+        XCTAssertTrue(old.isDisjoint(with: c.engine.scheduled.keys))
+        XCTAssertEqual(c.engine.scheduled.count, 30)
+        let calls = c.engine.calls
+        await c.resync()
+        XCTAssertEqual(c.engine.calls, calls)
+    }
+
+    func testAnAlarmAboutToRingOrRingingIsNotReplaced() async throws {
+        for ringing in [false, true] {
+            let c = try ChainHarness()
+            let alarm = try c.alarm(heavy: false)
+            await c.resync()
+            let old = try XCTUnwrap(c.entries(.primary).first)
+            if ringing {
+                c.engine.setState(.alerting, for: old.alarmKitID)
+            } else {
+                c.h.clock.now = c.t(-1, -30)
+            }
+            try c.edit(alarm) { $0.label = "Gym" }
+
+            await c.resync()
+
+            XCTAssertNotNil(c.engine.scheduled[old.alarmKitID], "ringing \(ringing)")
+            XCTAssertFalse(c.engine.cancelledIDs.contains(old.alarmKitID), "ringing \(ringing)")
+        }
+    }
+
+    func testARefusedReplacementKeepsTheOldAlarm() async throws {
+        let c = try ChainHarness()
+        let alarm = try c.alarm(heavy: false)
+        await c.resync()
+        let old = try XCTUnwrap(c.entries(.primary).first)
+        c.engine.scheduleFailure = .other("refused")
+        try c.edit(alarm) { $0.label = "Gym" }
+
+        await c.resync()
+
+        XCTAssertNotNil(c.engine.scheduled[old.alarmKitID])
+        XCTAssertEqual(c.entries(.primary), [old])
+        XCTAssertNotNil(c.h.scheduler.lastIssue)
+    }
 }
